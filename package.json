@@ -28,6 +28,8 @@
     "test": "turbo run test",
     "security:check": "tsx scripts/check-public-files.ts",
     "security:test": "node --import tsx --test scripts/check-public-files.test.ts",
+    "analyze:source": "tsx scripts/check-source-budget.ts",
+    "analyze:source:check": "tsx scripts/check-source-budget.ts --changed --check",
     "release:check": "node scripts/check-release.mjs",
     "release:tag": "node scripts/check-release.mjs --tag",
     "e2e": "pnpm --filter @agentdesk/desktop e2e",
