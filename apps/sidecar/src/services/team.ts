@@ -17,8 +17,7 @@ import {
   TeamReviewInput,
   TeamControlInput,
   TeamExecutionBatch,
-  teamExecutionText,
-  type TeamExecutionEntry,
+  type TeamExecutionPage,
   type TeamRoom,
   type TeamMember,
   type TeamMessage,
@@ -31,6 +30,7 @@ import type { Db } from "../db/client";
 import { businessDatabase, type BusinessDatabase } from "../db/business-database";
 import { sqliteDocuments } from "./storage/async-documents";
 import type { AsyncDocumentRepository, TaskPersistence } from "./storage/async-ports";
+import { TeamExecutionHistory } from "./team-execution-history";
 import { TeamOperations } from "./team-operations";
 import type { TeamImageConnector } from "./team-image-connector";
 
@@ -51,12 +51,6 @@ type Credential = {
   kind: "invite" | "pair" | "human" | "agent";
   expiresAt: number;
 };
-type ExecutionRecord = {
-  id: string;
-  roomId: string;
-  sequence: number;
-  entries: TeamExecutionEntry[];
-};
 export type TeamActor = {
   roomId: string;
   memberId: string;
@@ -75,7 +69,7 @@ export class TeamService {
   private readonly business: BusinessDatabase;
   private readonly records: AsyncDocumentRepository<RoomRecord>;
   private readonly credentials: AsyncDocumentRepository<Credential>;
-  private readonly execution: AsyncDocumentRepository<ExecutionRecord>;
+  private readonly execution: TeamExecutionHistory;
   readonly operations: TeamOperations;
   constructor(
     db: Db,
@@ -90,9 +84,9 @@ export class TeamService {
     this.credentials =
       persistence?.documents<Credential>("team_credentials") ??
       sqliteDocuments(db, "team_credentials");
-    this.execution =
-      persistence?.documents<ExecutionRecord>("team_execution") ??
-      sqliteDocuments(db, "team_execution");
+    this.execution = new TeamExecutionHistory(
+      persistence?.documents("team_execution") ?? sqliteDocuments(db, "team_execution"),
+    );
     this.operations = new TeamOperations(
       this.business,
       persistence?.documents("team_operations") ?? sqliteDocuments(db, "team_operations"),
@@ -122,16 +116,10 @@ export class TeamService {
       imageConnector,
     );
   }
-  async executionPage(actor: TeamActor, id: string, after = 0) {
+  async executionPage(actor: TeamActor, id: string, after = 0): Promise<TeamExecutionPage> {
     const { record } = await this.access(actor);
     if (!record.tasks.some((task) => task.id === id)) fail("任务不存在", ErrorCode.NotFound);
-    const history = await this.execution.get(id);
-    const entries = (history?.entries ?? []).filter((entry) => entry.seq > after).slice(0, 100);
-    return {
-      entries,
-      cursor: entries.at(-1)?.seq ?? Math.min(after, history?.sequence ?? 0),
-      truncated: !!history?.entries.length && history.entries[0]!.seq > after + 1,
-    };
+    return this.execution.page(record.id, id, after);
   }
   async appendExecution(actor: TeamActor, id: string, raw: unknown) {
     const input = TeamExecutionBatch.parse(raw);
@@ -139,30 +127,11 @@ export class TeamService {
       .transaction(async () => {
         const { record, me } = await this.access(actor);
         const task = this.leased(record, actor, id, input.lease);
-        const history = (await this.execution.get(id)) ?? {
-          id,
-          roomId: record.id,
-          sequence: 0,
-          entries: [],
-        };
-        for (const entry of input.entries) {
-          if (history.entries.some((old) => old.id === entry.id)) continue;
-          const text = teamExecutionText(entry.text);
-          if (!text) continue;
-          history.entries.push({
-            ...entry,
-            text,
-            seq: ++history.sequence,
-            attempt: task.attempt,
-            createdAt: now(),
-          });
-        }
-        history.entries = history.entries.slice(-240);
-        await this.execution.put(history);
+        const cursor = await this.execution.append(record.id, task, input.entries);
         me.workerSeenAt = now();
         task.leaseExpiresAt = new Date(Date.now() + 45_000).toISOString();
         await this.records.put(record);
-        return { cursor: history.sequence };
+        return { cursor };
       })
       .immediate();
   }

@@ -2,7 +2,14 @@ import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { TeamService } from "../src/services/team";
 import { createTeamApp } from "../src/team-app";
-import type { TeamSession, TeamTask, TeamClaim, TeamDetail, TeamMessage } from "@agentdesk/shared";
+import {
+  TeamExecutionPage,
+  type TeamSession,
+  type TeamTask,
+  type TeamClaim,
+  type TeamDetail,
+  type TeamMessage,
+} from "@agentdesk/shared";
 import { Collection } from "../src/db/collection";
 import { randomUUID } from "node:crypto";
 
@@ -99,6 +106,54 @@ it("执行记录按房间与租约授权，去重、脱敏、分页、限量并�
   expect(JSON.stringify((await service.executionPage(root, work.id, 257)).entries)).toContain(
     '"attempt":2',
   );
+});
+
+it("执行记录 HTTP 接口可断点续读，并拒绝已撤销成员和执行器", async () => {
+  const { owner, root, friend, human, agent, bot } = await fixture();
+  const work = await task(root, friend.member.id);
+  await service.control(human, work.id, { action: "accept" });
+  const claim = await service.claim(bot);
+  if (!claim) throw new Error("Expected a worker lease");
+
+  const app = createTeamApp(service, { adminKey: admin });
+  const path = `/team-api/v1/tasks/${work.id}/events`;
+  const read = (token: string, after: number) =>
+    app.request(`${path}?after=${after}`, { headers: { Authorization: `Bearer ${token}` } });
+  const append = (id: string, text: string) =>
+    app.request(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${agent.token}` },
+      body: JSON.stringify({ lease: claim.lease, entries: [{ id, kind: "stage", text }] }),
+    });
+
+  const firstId = randomUUID();
+  const retries = await Promise.all([append(firstId, "开始执行"), append(firstId, "开始执行")]);
+  for (const response of retries) {
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ cursor: 1 });
+  }
+  const firstResponse = await read(friend.token, 0);
+  expect(firstResponse.status).toBe(200);
+  const first = TeamExecutionPage.parse(await firstResponse.json());
+  expect(first.entries.map(({ id, seq }) => [id, seq])).toEqual([[firstId, 1]]);
+
+  const secondId = randomUUID();
+  expect((await append(secondId, "完成检查")).status).toBe(200);
+  const resumedResponse = await read(friend.token, first.cursor);
+  expect(resumedResponse.status).toBe(200);
+  const resumed = TeamExecutionPage.parse(await resumedResponse.json());
+  expect(resumed.entries.map(({ id, seq }) => [id, seq])).toEqual([[secondId, 2]]);
+
+  await service.revoke(root, friend.member.id);
+  expect((await read(friend.token, resumed.cursor)).status).toBe(401);
+  expect((await append(randomUUID(), "旧租约上报")).status).toBe(401);
+  const finalResponse = await read(owner.token, resumed.cursor);
+  expect(finalResponse.status).toBe(200);
+  expect(TeamExecutionPage.parse(await finalResponse.json())).toEqual({
+    entries: [],
+    cursor: 2,
+    truncated: false,
+  });
 });
 
 it("网页领取只允许执行成员本人，配对不假装执行器在线，停止后旧租约不能交付", async () => {
