@@ -13,6 +13,13 @@ export interface SourceBudgetResult {
   explicitAny: number;
 }
 
+export interface SourceBudgetRegression {
+  file: string;
+  reason: "line-budget-regression" | "explicit-any";
+  current: SourceBudgetResult;
+  baseline?: SourceBudgetResult;
+}
+
 const sourceExtensions = new Set([".ts", ".tsx", ".mts", ".cts", ".mjs"]);
 
 function git(args: string[]): string {
@@ -90,6 +97,32 @@ function changedFiles(): string[] {
   );
 }
 
+function baselineFor(file: string): SourceBudgetResult | undefined {
+  try {
+    return inspectSource(file, git(["show", `HEAD:${file}`]));
+  } catch {
+    return undefined;
+  }
+}
+
+export function findRegressions(
+  results: SourceBudgetResult[],
+  baselines: ReadonlyMap<string, SourceBudgetResult | undefined>,
+): SourceBudgetRegression[] {
+  const regressions: SourceBudgetRegression[] = [];
+  for (const current of results) {
+    const baseline = baselines.get(current.file);
+    if (current.explicitAny > (baseline?.explicitAny ?? 0))
+      regressions.push({ file: current.file, reason: "explicit-any", current, baseline });
+    if (
+      current.codeLines > current.lineBudget &&
+      current.codeLines > (baseline ? baseline.codeLines : current.lineBudget)
+    )
+      regressions.push({ file: current.file, reason: "line-budget-regression", current, baseline });
+  }
+  return regressions;
+}
+
 function allFiles(): string[] {
   return git(["ls-files", "--cached", "--others", "--exclude-standard", "--"])
     .split(/\r?\n/)
@@ -101,7 +134,11 @@ export function scanFiles(files: string[]): SourceBudgetResult[] {
   return files.map((file) => inspectSource(file, readFileSync(resolve(root, file), "utf8")));
 }
 
-function printReport(results: SourceBudgetResult[], changed: boolean): number {
+function printReport(
+  results: SourceBudgetResult[],
+  changed: boolean,
+  regressions: SourceBudgetRegression[] = [],
+): number {
   const oversized = results.filter((result) => result.codeLines > result.lineBudget);
   const anyFiles = results.filter((result) => result.explicitAny > 0);
   const scope = changed ? "changed source" : "source";
@@ -118,12 +155,27 @@ function printReport(results: SourceBudgetResult[], changed: boolean): number {
     console.info("Files containing explicit any:");
     for (const result of anyFiles) console.info("  %s: %d", result.file, result.explicitAny);
   }
-  return oversized.length + anyFiles.length;
+  if (changed && regressions.length) {
+    console.info("Changed-source regressions:");
+    for (const regression of regressions) {
+      if (regression.reason === "explicit-any")
+        console.info(`  ${regression.file}: explicit any increased`);
+      else
+        console.info(
+          `  ${regression.file}: ${regression.current.codeLines} lines (HEAD ${regression.baseline?.codeLines})`,
+        );
+    }
+  }
+  return changed ? regressions.length : oversized.length + anyFiles.length;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const changed = process.argv.includes("--changed");
   const check = process.argv.includes("--check");
-  const issues = printReport(scanFiles(changed ? changedFiles() : allFiles()), changed);
+  const files = changed ? changedFiles() : allFiles();
+  const results = scanFiles(files);
+  const baselines = new Map(files.map((file) => [file, baselineFor(file)]));
+  const regressions = findRegressions(results, baselines);
+  const issues = printReport(results, changed, regressions);
   if (check && issues > 0) process.exitCode = 1;
 }

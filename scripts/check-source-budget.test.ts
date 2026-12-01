@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
-import { inspectSource } from "./check-source-budget";
+import { findRegressions, inspectSource } from "./check-source-budget";
 
 test("counts code lines without counting comment-only lines", () => {
   const result = inspectSource(
@@ -19,4 +19,18 @@ test("reports explicit any and applies test budgets", () => {
   );
   assert.equal(result.explicitAny, 1);
   assert.equal(result.lineBudget, 800);
+});
+
+test("only treats growth over an existing budget as a changed-source regression", () => {
+  const current = inspectSource(
+    "apps/example/src/legacy.ts",
+    Array.from({ length: 301 }, (_, index) => `export const value${index} = ${index};`).join("\n"),
+  );
+  const baseline = { ...current, codeLines: 350 };
+  assert.deepEqual(findRegressions([current], new Map([[current.file, baseline]])), []);
+  assert.equal(
+    findRegressions([current], new Map([[current.file, { ...current, codeLines: 300 }]])).length,
+    1,
+  );
+  assert.equal(findRegressions([current], new Map()).length, 1);
 });
