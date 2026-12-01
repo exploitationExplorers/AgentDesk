@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
-import { AppError, httpStatusOf, type Artifact } from "@agentdesk/shared";
+import { AppError, httpStatusOf } from "@agentdesk/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { EventHub } from "../src/events";
@@ -197,7 +197,7 @@ describe("成果版本与访问范围", () => {
     });
     expect(artifactDownloadName(diff)).toBe("report.md.diff");
   });
-  it("HTTP 返回下载附件并将版本冲突映射到 409", async () => {
+  it("HTTP 返回下载附件并拒绝并发写入的重复版本", async () => {
     const { tasks, task, run } = await setup();
     const first = await tasks.recordArtifact({
       taskId: task.id,
@@ -225,9 +225,11 @@ describe("成果版本与访问范围", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ baseVersion: 1, content: "# 定稿" }),
       });
-    const created = await edit();
-    expect(created.status).toBe(201);
-    expect(((await created.json()) as Artifact).version).toBe(2);
+    const responses = await Promise.all([edit(), edit()]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
+    const created = responses.find(({ status }) => status === 201);
+    expect(await created?.json()).toMatchObject({ version: 2 });
+    expect((await tasks.listArtifacts(task.id)).map(({ version }) => version)).toEqual([1, 2]);
     expect((await edit()).status).toBe(409);
     expect((await app.request(`/api/tasks/other/artifacts/${first.id}/content`)).status).toBe(404);
   });

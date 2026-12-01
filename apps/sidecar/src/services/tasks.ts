@@ -6,13 +6,13 @@ import type {
 } from "./storage/async-ports";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { SqliteTaskPersistence } from "./storage/sqlite-task-persistence";
-import { resolve } from "node:path";
 import {
   AppError,
   ErrorCode,
   type AgentName,
   type AutomationStatus,
   type Artifact,
+  type ArtifactContent,
   type ArtifactKind,
   type ArtifactVersionInput,
   type Run,
@@ -25,7 +25,7 @@ import {
   type TaskStreamEvent,
   type ToolCallRecord,
 } from "@agentdesk/shared";
-import { artifactContent } from "./artifact-files";
+import { TaskArtifacts, type RecordArtifactInput } from "./task-artifacts";
 import { conversationActivity } from "./conversation-activity";
 import { TaskEventHistory } from "./task-event-history";
 import { TaskRunSlots } from "./task-run-slots";
@@ -33,6 +33,8 @@ import type { Db } from "../db/client";
 import type { EventHub } from "../events";
 import type { DocumentRepository, EventFilter, EventStore } from "./storage/ports";
 import { errorMessage, newId, nowIso, toJsonSafe } from "../util";
+export type { RecordArtifactInput } from "./task-artifacts";
+
 /** 任务状态机的合法迁移表，迁移前必须在此声明。 */
 const TASK_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
   pending: ["queued"],
@@ -86,17 +88,6 @@ export interface CreateRunInput {
   /** 仅供已持有本会话执行锁的内部聊天入口使用，仍须通过活动 Run 校验。 */
   conversationLockHeld?: boolean;
 }
-export interface RecordArtifactInput {
-  taskId: string;
-  runId?: string | null;
-  kind: ArtifactKind;
-  title: string;
-  content?: string | null;
-  filePath?: string | null;
-  mimeType?: string | null;
-  metadata?: unknown;
-  artifactKey?: string;
-}
 export interface AppendEventInput {
   taskId: string;
   runId: string;
@@ -146,7 +137,7 @@ export class TaskService {
   >(name: string) {
     return this.persistence.documents<T>(name);
   }
-  private readonly artifactRoot?: string;
+  private readonly artifacts: TaskArtifacts;
   readonly ready: Promise<void>;
   private readonly persistence: TaskPersistence;
   private readonly tasks: AsyncDocumentRepository<Task>;
@@ -214,7 +205,20 @@ export class TaskService {
       : this.persistence.events;
     this.eventHistory = new TaskEventHistory(this.eventStore);
     this.beforeRun = options.beforeRun;
-    this.artifactRoot = options.artifactRoot;
+    this.artifacts = new TaskArtifacts({
+      repository: this.persistence.artifacts,
+      root: options.artifactRoot,
+      getTask: (taskId) => this.get(taskId),
+      getRun: (runId) => this.getRun(runId),
+      transaction: (action) => this.transaction(action),
+      onRecorded: async (run, artifact) => {
+        await this.appendRunEvent(run, {
+          type: "artifact_ready",
+          artifactId: artifact.id,
+          title: artifact.title,
+        });
+      },
+    });
     this.slots = new TaskRunSlots(options.maxConcurrentRuns ?? DEFAULT_MAX_CONCURRENT_RUNS);
     this.executor = options.executor ?? placeholderExecutor;
     this.authorizeRemoteRun = options.authorizeRemoteRun;
@@ -798,45 +802,8 @@ export class TaskService {
     await this.ready;
     await this.admission?.(workspace);
   }
-  async recordArtifact(input: RecordArtifactInput): Promise<Artifact> {
-    return await this.transaction(async () => {
-      if (!(await this.get(input.taskId))) throw new AppError(ErrorCode.NotFound, "任务不存在");
-      const run = input.runId ? await this.getRun(input.runId) : undefined;
-      if (input.runId && run?.taskId !== input.taskId) {
-        throw new AppError(ErrorCode.BadRequest, "成果运行不属于当前任务");
-      }
-      const metadata =
-        input.metadata && typeof input.metadata === "object" && !Array.isArray(input.metadata)
-          ? (input.metadata as Record<string, unknown>)
-          : {};
-      const key =
-        input.artifactKey ??
-        (typeof metadata.artifactKey === "string" ? metadata.artifactKey : undefined) ??
-        this.artifactKey(input.kind, input.filePath);
-      const version = await this.nextArtifactVersion(input.taskId, key);
-      const row: Artifact = {
-        id: newId(),
-        artifactKey: key,
-        taskId: input.taskId,
-        runId: run?.id ?? null,
-        kind: input.kind,
-        version,
-        title: input.title,
-        content: input.content ?? null,
-        filePath: input.filePath ?? null,
-        mimeType: input.mimeType ?? null,
-        metadata: { ...metadata, artifactKey: key },
-        createdAt: nowIso(),
-      };
-      await this.persistence.artifacts.insert(row);
-      if (run)
-        await this.appendRunEvent(run, {
-          type: "artifact_ready",
-          artifactId: row.id,
-          title: row.title,
-        });
-      return row;
-    });
+  recordArtifact(input: RecordArtifactInput): Promise<Artifact> {
+    return this.artifacts.record(input);
   }
   async latestArtifact(taskId: string, kind: ArtifactKind): Promise<Artifact | undefined> {
     await this.ready;
@@ -844,60 +811,15 @@ export class TaskService {
   }
   async getArtifact(taskId: string, id: string): Promise<Artifact> {
     await this.ready;
-    const row = await this.persistence.artifacts.get(taskId, id);
-    if (!row || !(await this.get(taskId)))
-      throw new AppError(ErrorCode.NotFound, "成果不存在或不属于当前任务");
-    return this.toArtifact(row);
+    return this.artifacts.get(taskId, id);
   }
-  async readArtifact(taskId: string, id: string) {
+  async readArtifact(taskId: string, id: string): Promise<ArtifactContent> {
     await this.ready;
-    const artifact = await this.getArtifact(taskId, id);
-    const run = artifact.runId ? await this.getRun(artifact.runId) : undefined;
-    if (run && run.taskId !== taskId)
-      throw new AppError(ErrorCode.BadRequest, "成果运行不属于当前任务");
-    const generated =
-      (
-        artifact.metadata as {
-          storage?: string;
-        } | null
-      )?.storage === "generated";
-    return await artifactContent(artifact, generated ? this.artifactRoot : run?.input.workspace);
+    return this.artifacts.read(taskId, id);
   }
   async reviseArtifact(taskId: string, id: string, input: ArtifactVersionInput): Promise<Artifact> {
     await this.ready;
-    const view = await this.readArtifact(taskId, id);
-    if (!view.editable) throw new AppError(ErrorCode.BadRequest, "该成果不支持文本编辑");
-    if (Buffer.byteLength(input.content, "utf8") > 2 * 1024 * 1024) {
-      throw new AppError(ErrorCode.BadRequest, "成果正文不能超过 2 MB");
-    }
-    return await this.transaction(async () => {
-      const current = await this.getArtifact(taskId, id);
-      const latest = (await this.listArtifacts(taskId))
-        .filter((item) => item.artifactKey === current.artifactKey)
-        .at(-1);
-      if (
-        !latest ||
-        current.version !== input.baseVersion ||
-        latest.version !== input.baseVersion
-      ) {
-        throw new AppError(ErrorCode.Conflict, "成果已更新，请切换到最新版本后再保存");
-      }
-      return await this.recordArtifact({
-        taskId,
-        runId: current.runId,
-        kind: current.kind,
-        title: input.title ?? current.title,
-        content: input.content,
-        filePath: current.filePath,
-        mimeType: view.mimeType,
-        artifactKey: current.artifactKey,
-        metadata: {
-          ...(current.metadata as Record<string, unknown> | null),
-          editedBy: "user",
-          baseArtifactId: current.id,
-        },
-      });
-    });
+    return this.artifacts.revise(taskId, id, input);
   }
   /**
    * 占位方法：独立 Agent 审查（reviewer）产出的审查结论落库入口。M2 阶段不会有任何代码路径
@@ -915,20 +837,7 @@ export class TaskService {
   }
   async listArtifacts(taskId: string, kind?: ArtifactKind): Promise<Artifact[]> {
     await this.ready;
-    return (await this.persistence.artifacts.list(taskId, kind)).map((row) => this.toArtifact(row));
-  }
-  private async nextArtifactVersion(taskId: string, key: string): Promise<number> {
-    return (
-      (await this.listArtifacts(taskId)).reduce(
-        (version, item) => (item.artifactKey === key ? Math.max(version, item.version) : version),
-        0,
-      ) + 1
-    );
-  }
-  private artifactKey(kind: ArtifactKind, filePath?: string | null): string {
-    if (!filePath) return kind;
-    const normalized = resolve(filePath);
-    return `${kind}:${process.platform === "win32" ? normalized.toLowerCase() : normalized}`;
+    return this.artifacts.list(taskId, kind);
   }
   private toRun(row: Run): Run {
     return {
@@ -939,18 +848,6 @@ export class TaskService {
       agent: row.agent as AgentName,
       input: row.input as Run["input"],
       toolCalls: row.toolCalls as Run["toolCalls"],
-    };
-  }
-  private toArtifact(row: Artifact): Artifact {
-    const metadata = row.metadata as Record<string, unknown> | null;
-    return {
-      ...row,
-      kind: row.kind as ArtifactKind,
-      metadata: row.metadata as Artifact["metadata"],
-      artifactKey:
-        typeof metadata?.artifactKey === "string"
-          ? metadata.artifactKey
-          : this.artifactKey(row.kind as ArtifactKind, row.filePath),
     };
   }
 }
