@@ -15,7 +15,7 @@ import {
   type Run,
   type Task,
 } from "@agentdesk/shared";
-import { ToolRegistry, type RegisteredAgentTool } from "@agentdesk/agent-core";
+import type { ToolRegistry } from "@agentdesk/agent-core";
 import type { ProjectService } from "../projects";
 import type { ApprovalService } from "../approvals";
 import type { TaskService } from "../tasks";
@@ -25,6 +25,7 @@ import { readRemoteTask } from "./task-contexts";
 import { RemoteApprovalService } from "./approvals";
 import { RepositoryLockManager } from "./repository-locks";
 import type { PermissionRuleService } from "../permission-rules";
+import { createRestrictedRegistry } from "./tool-restrictions";
 const activeRun = new AsyncLocalStorage<{
   taskId: string;
   runId: string;
@@ -341,93 +342,10 @@ export class CloudRunnerService {
     return await this.context(payload.taskId);
   }
   restrictedRegistry(source: ToolRegistry): ToolRegistry {
-    const target = new ToolRegistry();
-    const allowed = [
-      "projects.status",
-      "fs.read",
-      "fs.write",
-      "fs.patch",
-      "fs.glob",
-      "fs.search",
-      "shell.run",
-      "tasks.submit_plan",
-    ];
-    for (const name of allowed) {
-      const tool = source.get(name);
-      if (!tool) continue;
-      target.register(this.restrictTool(tool, name));
-    }
-    return target;
-  }
-  private restrictTool(tool: RegisteredAgentTool, name: string): RegisteredAgentTool {
-    const requireProject = async (args: unknown) => {
-      const { context, workspace } = await this.assertActiveRun();
-      if (this.permissionRules.match(name, args)?.decision === "deny")
-        throw new AppError(ErrorCode.Forbidden, "Tool is denied by the host permission policy");
-      if (typeof args === "object" && args !== null && "project" in args) {
-        const project = (
-          args as {
-            project?: unknown;
-          }
-        ).project;
-        if (
-          typeof project !== "string" ||
-          (await this.projects.find(project)).id !== context.projectId
-        )
-          throw new AppError(ErrorCode.Forbidden, "Tool project does not match the task workspace");
-      }
-      if (typeof args === "object" && args !== null) {
-        const values = args as {
-          cwd?: unknown;
-          path?: unknown;
-        };
-        if (
-          name === "shell.run" &&
-          values.cwd !== undefined &&
-          values.cwd !== workspace &&
-          values.cwd !== context.projectId
-        )
-          throw new AppError(
-            ErrorCode.Forbidden,
-            "Shell directory does not match the task workspace",
-          );
-        if (
-          name.startsWith("fs.") &&
-          typeof values.path === "string" &&
-          values.path.split(/[\\/]/).some((part) => part.toLowerCase() === ".git")
-        )
-          throw new AppError(
-            ErrorCode.Forbidden,
-            "Git metadata must be changed through repository operations",
-          );
-      }
-      return { context, workspace };
-    };
-    const original = tool;
-    const risk = name === "shell.run" ? "confirm" : tool.risk;
-    return {
-      ...tool,
-      risk,
-      riskFor: name === "shell.run" ? () => "confirm" : tool.riskFor,
-      describeApproval: async (args) => {
-        const { workspace } = await requireProject(args);
-        const normalized =
-          name === "shell.run" && typeof args === "object" && args !== null
-            ? { ...args, cwd: workspace }
-            : args;
-        return tool.describeApproval
-          ? tool.describeApproval(normalized)
-          : { title: `Execute ${name}`, detail: JSON.stringify(normalized) };
-      },
-      execute: async (args, ctx) => {
-        const { context, workspace } = await requireProject(args);
-        let safeArgs = args;
-        if (typeof args === "object" && args !== null && "project" in args)
-          safeArgs = { ...args, project: context.projectId };
-        if (name === "shell.run" && typeof safeArgs === "object" && safeArgs !== null)
-          safeArgs = { ...safeArgs, cwd: workspace };
-        return original.execute(safeArgs, ctx);
-      },
-    };
+    return createRestrictedRegistry(source, {
+      projects: this.projects,
+      permissionRules: this.permissionRules,
+      assertActiveRun: () => this.assertActiveRun(),
+    });
   }
 }
