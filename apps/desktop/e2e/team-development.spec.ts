@@ -123,6 +123,11 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
       expect(response.ok()).toBe(true);
     };
     await report("已进入独立 worktree，开始核对登录模块");
+    const mapToggle = assignments.getByRole("button", { name: /执行过程/ });
+    await expect(mapToggle).toHaveAttribute("aria-expanded", "false");
+    await mapToggle.click();
+    const mapLog = assignments.getByRole("log");
+    await expect(mapLog).toContainText("已进入独立 worktree");
     const eventsPath = `/team-api/v1/tasks/${claim.task.id}/events`;
     const subscription = friend.waitForResponse((response) =>
       new URL(response.url()).pathname.endsWith(`${eventsPath}/stream`),
@@ -136,6 +141,9 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
     const flow = ownTask.getByLabel("本机执行流向");
     await expect(flow.locator("[data-curve-kind=flight]")).toHaveCount(0);
     await report("登录接口单测通过", "check");
+    await expect(mapLog).toContainText("登录接口单测通过");
+    await mapToggle.click();
+    await expect(mapLog).toHaveCount(0);
     await expect(log).toContainText("登录接口单测通过");
     await expect(flow).toContainText("1 条上报");
     await flow.getByRole("button", { name: "暂停光线" }).click();

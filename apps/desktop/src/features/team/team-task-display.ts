@@ -1,4 +1,12 @@
-import type { TeamTask } from "@agentdesk/shared";
+import type { TeamMember, TeamTask } from "@agentdesk/shared";
+
+export function isTeamWorkerOnline(member: TeamMember | undefined): boolean {
+  return (
+    !!member?.workerSeenAt &&
+    !member.revoked &&
+    Date.now() - Date.parse(member.workerSeenAt) < 15_000
+  );
+}
 
 export const teamTaskStatus: Record<TeamTask["status"], string> = {
   queued: "待领取",

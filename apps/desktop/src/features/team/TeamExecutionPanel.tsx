@@ -22,10 +22,13 @@ type ExecutionPanelProps = {
   task: TeamTask;
   token: string;
   online: boolean;
+  initiallyOpen?: boolean;
 };
 
-function ExecutionPanel({ task, token, online }: ExecutionPanelProps) {
-  const [open, setOpen] = useState(task.status === "running" || !!task.executionRequestedAt);
+function ExecutionPanel({ task, token, online, initiallyOpen }: ExecutionPanelProps) {
+  const [open, setOpen] = useState(
+    initiallyOpen ?? (task.status === "running" || !!task.executionRequestedAt),
+  );
   const [follow, setFollow] = useState(true);
   const list = useRef<HTMLDivElement>(null);
   const { data, error, refetch } = useTeamExecution(task.id, token, open);

@@ -4,7 +4,8 @@ import type { TeamDetail, TeamMember, TeamTask } from "@agentdesk/shared";
 import claude from "../session-hub/assets/claude-desktop.png";
 import codex from "../session-hub/assets/codex.png";
 import cursor from "../session-hub/assets/cursor.png";
-import { teamTaskStatus } from "./team-task-display";
+import { isTeamWorkerOnline, teamTaskStatus } from "./team-task-display";
+import { TeamExecutionPanel } from "./TeamExecutionPanel";
 import "./team-collaboration-map.css";
 
 const priority: Record<TeamTask["status"], number> = {
@@ -34,12 +35,10 @@ function MemberIcon({ member }: { member: TeamMember }) {
 function presence(member: TeamMember) {
   if (member.revoked) return "权限已撤销";
   if (!member.connectedAt) return "尚未配对";
-  return member.workerSeenAt && Date.now() - Date.parse(member.workerSeenAt) < 15_000
-    ? "在线"
-    : "离线";
+  return isTeamWorkerOnline(member) ? "在线" : "离线";
 }
 
-export function TeamCollaborationMap({ detail }: { detail: TeamDetail }) {
+export function TeamCollaborationMap({ detail, token }: { detail: TeamDetail; token: string }) {
   const [selectedId, setSelectedId] = useState(detail.me.id);
   const selected = detail.members.find((member) => member.id === selectedId) ?? detail.members[0];
   const { byMember, byId } = useMemo(() => {
@@ -129,6 +128,12 @@ export function TeamCollaborationMap({ detail }: { detail: TeamDetail }) {
                   </button>
                 );
               })}
+              <TeamExecutionPanel
+                task={task}
+                token={token}
+                online={isTeamWorkerOnline(selected)}
+                initiallyOpen={false}
+              />
             </article>
           ))}
         </section>

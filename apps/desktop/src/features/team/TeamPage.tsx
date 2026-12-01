@@ -22,7 +22,7 @@ import { TeamCollaborationMap } from "./TeamCollaborationMap";
 import { TeamTaskForm } from "./TeamTaskForm";
 import { TeamRepositories } from "./TeamRepositories";
 import { TeamOperationsPanel } from "./TeamOperationsPanel";
-import { errorText, teamTaskStatus } from "./team-task-display";
+import { errorText, isTeamWorkerOnline, teamTaskStatus } from "./team-task-display";
 
 function Modal({
   title,
@@ -146,8 +146,7 @@ function TaskCard({
   const owner = detail.me.role === "owner";
   const mine = task.assigneeId === detail.me.id;
   const assignee = detail.members.find((member) => member.id === task.assigneeId);
-  const online =
-    !!assignee?.workerSeenAt && Date.now() - Date.parse(assignee.workerSeenAt) < 15_000;
+  const online = isTeamWorkerOnline(assignee);
   const waiting = task.status === "queued" && !!task.executionRequestedAt;
   const repository = teamRepositories(detail.room).find(
     (binding) => binding.id === (task.repositoryId ?? PrimaryTeamRepositoryId),
@@ -550,7 +549,9 @@ export function TeamPage() {
                   <button onClick={exit}>移除此浏览器记录</button>
                 </div>
               ) : null}
-              {data && tab === "map" && <TeamCollaborationMap key={data.room.id} detail={data} />}
+              {data && tab === "map" && (
+                <TeamCollaborationMap key={data.room.id} detail={data} token={session.token} />
+              )}
               {data && tab === "chat" ? (
                 <>
                   <div className="team-messages" aria-label="项目消息">
@@ -780,8 +781,7 @@ export function TeamPage() {
                         </p>
                         {member.connectedAt && !member.revoked ? (
                           <p className="team-muted">
-                            {member.workerSeenAt &&
-                            Date.now() - Date.parse(member.workerSeenAt) < 15_000
+                            {isTeamWorkerOnline(member)
                               ? "本机执行器在线"
                               : "已配对 · 本机执行器未在线"}
                           </p>

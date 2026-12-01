@@ -81,16 +81,17 @@
 .team-map-detail h3 {
   font-size: 15px;
 }
-.team-map-detail article {
+.team-map-detail > article {
   padding: 14px 0;
   border-bottom: 1px solid #d9dfe2;
 }
-.team-map-detail p {
+.team-map-detail > p,
+.team-map-detail > article > p {
   margin: 5px 0;
   white-space: pre-wrap;
   font-size: 13px;
 }
-.team-map-detail button {
+.team-map-detail > article > button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
