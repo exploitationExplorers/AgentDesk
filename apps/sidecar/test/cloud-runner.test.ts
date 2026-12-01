@@ -30,6 +30,7 @@ import { createContainer, type Container } from "../src/container";
 import { createCloudApp } from "../src/cloud-app";
 import { loadCloudConfig, type CloudConfig } from "../src/cloud-config";
 import { payloadDigest } from "../src/services/remote/digest";
+import { CloudRunnerService } from "../src/services/remote/runner";
 let root: string;
 let workspace: string;
 let config: CloudConfig;
@@ -193,6 +194,45 @@ afterEach(async () => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 describe("Dedicated cloud runner", () => {
+  it("requires cloud workspaces to be under the root and office workspaces to be confirmed", async () => {
+    const outside = `${config.workspaceRoot}-neighbor`;
+    mkdirSync(outside);
+    execFileSync("git", ["init", "-b", "main"], { cwd: outside, stdio: "ignore" });
+    const project = await container.projects.add(outside);
+    const outsideScope = { ...scope, projectId: project.id, workspaceId: project.id };
+    const denied = await call(
+      "/grants",
+      {
+        ...outsideScope,
+        capabilities: ["task.read"],
+        connectionEpoch: 1,
+        expiresAt: new Date(Date.now() + 45000).toISOString(),
+        revokedAt: null,
+      },
+      "PUT",
+    );
+    expect(denied.status).toBe(403);
+    expect(await denied.text()).toContain("Workspace is outside the configured root");
+    expect(await container.remoteGrants!.get(outsideScope)).toBeFalsy();
+
+    const office = new CloudRunnerService(
+      container.business,
+      config.hostId,
+      config.workspaceRoot,
+      60000,
+      container.projects,
+      container.remoteGrants!,
+      container.approvals,
+      () => container.tasks,
+      container.permissionRules,
+      { [project.id]: realpathSync(outside) },
+    );
+    await expect(office.resolveWorkspace(outsideScope)).resolves.toBe(realpathSync(outside));
+    await expect(office.resolveWorkspace(scope)).rejects.toThrow(
+      "locally confirmed device allowlist",
+    );
+  });
+
   it("ends SSE and rejects new requests while active tasks drain during shutdown", async () => {
     faux.setResponses([
       fauxAssistantMessage(

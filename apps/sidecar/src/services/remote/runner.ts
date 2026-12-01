@@ -1,8 +1,5 @@
 import { businessDatabase, type BusinessDatabase } from "../../db/business-database";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { realpathSync } from "node:fs";
-import { readdir, realpath, stat } from "node:fs/promises";
-import { relative, resolve, sep } from "node:path";
 import type Database from "better-sqlite3";
 import {
   AppError,
@@ -26,6 +23,7 @@ import { RemoteApprovalService } from "./approvals";
 import { RepositoryLockManager } from "./repository-locks";
 import type { PermissionRuleService } from "../permission-rules";
 import { createRestrictedRegistry } from "./tool-restrictions";
+import { RemoteWorkspaces } from "./workspaces";
 const activeRun = new AsyncLocalStorage<{
   taskId: string;
   runId: string;
@@ -33,6 +31,7 @@ const activeRun = new AsyncLocalStorage<{
 const LEASE_MS = 45000;
 export class CloudRunnerService {
   private readonly raw: BusinessDatabase;
+  private readonly workspaces: RemoteWorkspaces;
   readonly ready: Promise<void>;
   readonly locks = new RepositoryLockManager();
   constructor(
@@ -45,55 +44,17 @@ export class CloudRunnerService {
     private readonly approvals: ApprovalService,
     private readonly tasks: () => TaskService,
     private readonly permissionRules: PermissionRuleService,
-    private readonly officeProjects?: Readonly<Record<string, string>>,
+    officeProjects?: Readonly<Record<string, string>>,
   ) {
     this.raw = businessDatabase(raw);
+    this.workspaces = new RemoteWorkspaces(hostId, workspaceRoot, projects, officeProjects);
     this.ready = (async () => {})();
   }
-  async resolveWorkspace(scope: RemoteScope): Promise<string> {
-    if (scope.hostId !== this.hostId || scope.workspaceId !== scope.projectId)
-      throw new AppError(ErrorCode.Forbidden, "Workspace scope does not match the cloud project");
-    const project = await this.projects.get(scope.projectId);
-    const workspace = await realpath(project.path);
-    if (this.officeProjects) {
-      if (this.officeProjects[scope.projectId] !== workspace)
-        throw new AppError(
-          ErrorCode.Forbidden,
-          "Project is not in the locally confirmed device allowlist",
-        );
-      return workspace;
-    }
-    const root = await realpath(this.workspaceRoot);
-    const rel = relative(root, workspace);
-    if (
-      !rel ||
-      rel === "." ||
-      rel === ".." ||
-      rel.startsWith(`..${sep}`) ||
-      resolve(root, rel) !== workspace
-    )
-      throw new AppError(ErrorCode.Forbidden, "Workspace is outside the configured root");
-    if (!(await stat(workspace)).isDirectory())
-      throw new AppError(ErrorCode.NotFound, "Workspace is unavailable");
-    return workspace;
+  resolveWorkspace(scope: RemoteScope): Promise<string> {
+    return this.workspaces.resolve(scope);
   }
-  async registerConfiguredWorkspaces(): Promise<void> {
-    if (this.officeProjects) return;
-    const root = await realpath(this.workspaceRoot);
-    for (const entry of await readdir(root, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const candidate = await realpath(resolve(root, entry.name));
-      const rel = relative(root, candidate);
-      if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || resolve(root, rel) !== candidate)
-        continue;
-      try {
-        const gitStat = await stat(resolve(candidate, ".git"));
-        if (!gitStat.isDirectory() && !gitStat.isFile()) continue;
-      } catch {
-        continue;
-      }
-      await this.projects.add(candidate);
-    }
+  registerConfiguredWorkspaces(): Promise<void> {
+    return this.workspaces.registerConfigured();
   }
   async authorize(command: RemoteCommand, payload: unknown) {
     const authorized = await this.grants.authorize(command, payload);
@@ -237,20 +198,7 @@ export class CloudRunnerService {
       Date.parse(context.leaseExpiresAt) <= Date.now()
     )
       throw new AppError(ErrorCode.Forbidden, "Remote task lease or grant is no longer active");
-    const project = await this.projects.get(context.projectId);
-    const workspace = realpathSync(project.path);
-    if (this.officeProjects) {
-      if (this.officeProjects[context.projectId] !== workspace)
-        throw new AppError(
-          ErrorCode.Forbidden,
-          "Project is not in the locally confirmed device allowlist",
-        );
-      return { ...active, context, workspace };
-    }
-    const root = realpathSync(this.workspaceRoot);
-    const rel = relative(root, workspace);
-    if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || resolve(root, rel) !== workspace)
-      throw new AppError(ErrorCode.Forbidden, "Workspace is outside the configured root");
+    const workspace = await this.workspaces.resolveForActiveRun(context.projectId);
     return { ...active, context, workspace };
   }
   async bindApproval(approval: Approval, task: Task): Promise<void> {
