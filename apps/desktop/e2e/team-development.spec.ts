@@ -71,6 +71,11 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
     await expect(ownTask).toContainText("账号服务");
     await expect(ownTask.getByRole("button", { name: "领取任务", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "领取任务", exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "协作图", exact: true }).click();
+    const map = page.getByRole("region", { name: "成员协作图" });
+    await map.getByRole("button", { name: /朋友的 Codex/ }).click();
+    const assignments = map.getByRole("region", { name: "朋友的 Codex的任务" });
+    await expect(assignments).toContainText("开发 IM 账号模块");
     expect(
       await (
         await request.post("http://127.0.0.1:17950/team-api/v1/claim", {
@@ -81,6 +86,7 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
     ).toBeNull();
     await ownTask.getByRole("button", { name: "领取任务", exact: true }).click();
     await expect(ownTask.getByRole("status")).toHaveText("已领取 · 等待本机");
+    await expect(assignments).toContainText("等待本机");
     friend.on("dialog", (dialog) => void dialog.accept());
     await ownTask.getByRole("button", { name: "撤回领取", exact: true }).click();
     await expect(ownTask.getByRole("status")).toHaveText("已阻塞");
@@ -103,7 +109,7 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
       headers,
       data: { lease: claim.lease, progress: "正在开发登录接口并补充测试" },
     });
-    await expect(page.getByTestId("team-task")).toContainText("正在开发登录接口并补充测试");
+    await expect(assignments).toContainText("正在开发登录接口并补充测试");
     await expect(ownTask.getByRole("button", { name: "停止执行", exact: true })).toBeVisible();
     await expect(ownTask.getByRole("button", { name: "验收通过", exact: true })).toHaveCount(0);
     const report = async (text: string, kind = "stage") => {
@@ -174,6 +180,11 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
     await page.reload();
     await expect(page.getByRole("heading", { name: "IM 团队项目", exact: true })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "协作图", exact: true }).click();
+    await map.getByRole("button", { name: /朋友的 Codex/ }).click();
+    await expect(assignments).toContainText("已验收");
+    expect(await map.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath("team-map-mobile.png") });
     await page.getByRole("button", { name: "任务与进度", exact: true }).click();
     await expect(page.getByTestId("team-task")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(

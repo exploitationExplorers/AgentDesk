@@ -17,6 +17,7 @@ import { isTeamHost, readTeamSessions, storeTeamSessions, teamRequest } from "./
 import "../collaboration/collaboration.css";
 import "./team.css";
 import { TeamExecutionPanel } from "./TeamExecutionPanel";
+import { TeamCollaborationMap } from "./TeamCollaborationMap";
 
 import { TeamTaskForm } from "./TeamTaskForm";
 import { TeamRepositories } from "./TeamRepositories";
@@ -332,7 +333,7 @@ export function TeamPage() {
   const [code, setCode] = useState(search.invite ?? ""),
     [name, setName] = useState("");
   const [shared, setShared] = useState({ title: "", text: "", expiresAt: "" });
-  const [tab, setTab] = useState<"chat" | "tasks" | "operations" | "members">("chat");
+  const [tab, setTab] = useState<"chat" | "map" | "tasks" | "operations" | "members">("chat");
   const [operationSource, setOperationSource] = useState<string>();
   const [draft, setDraft] = useState(""),
     [reply, setReply] = useState<string | undefined>();
@@ -528,11 +529,12 @@ export function TeamPage() {
                 </div>
               </header>
               <nav className="team-tabs" aria-label="项目视图">
-                {(["chat", "tasks", "operations", "members"] as const).map((item) => (
+                {(["chat", "map", "tasks", "operations", "members"] as const).map((item) => (
                   <button key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>
                     {
                       {
                         chat: "群聊讨论",
+                        map: "协作图",
                         tasks: "任务与进度",
                         operations: "运营操作",
                         members: "成员与连接",
@@ -548,6 +550,7 @@ export function TeamPage() {
                   <button onClick={exit}>移除此浏览器记录</button>
                 </div>
               ) : null}
+              {data && tab === "map" && <TeamCollaborationMap key={data.room.id} detail={data} />}
               {data && tab === "chat" ? (
                 <>
                   <div className="team-messages" aria-label="项目消息">
