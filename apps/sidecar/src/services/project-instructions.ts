@@ -13,7 +13,8 @@ const MAX_FILE_BYTES = 32 * 1024;
 const MAX_TOTAL_BYTES = 64 * 1024;
 
 function pathKey(path: string): string {
-  const full = resolve(path);
+  let full = resolve(path);
+  if (process.platform === "darwin") full = full.replace(/^\/private\/(var|tmp)(?=\/|$)/, "/$1");
   return process.platform === "win32" ? full.toLowerCase() : full;
 }
 

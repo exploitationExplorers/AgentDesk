@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -63,7 +63,7 @@ beforeEach(() => {
     secrets,
     {
       add: vi.fn(async (path: string) => {
-        expect(path.startsWith(workspaces)).toBe(true);
+        expect(path.startsWith(realpathSync(workspaces))).toBe(true);
         return { id: "project-1" };
       }),
     } as unknown as ProjectService,
