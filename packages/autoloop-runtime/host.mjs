@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createLockServer } from "node:net";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
@@ -20,10 +21,21 @@ let server;
 let lock;
 let handler;
 let runtime;
+let lockPath;
+let lockAcquired = false;
 let stopping = false;
 
 function send(message) {
   process.stdout.write(JSON.stringify(message) + "\n");
+}
+
+async function releaseLock() {
+  if (!lock) return;
+  await new Promise((resolve) => lock.close(resolve));
+  if (lockAcquired && process.platform === "darwin" && lockPath && existsSync(lockPath))
+    unlinkSync(lockPath);
+  lockAcquired = false;
+  lock = undefined;
 }
 
 async function stop() {
@@ -33,7 +45,7 @@ async function stop() {
   server?.closeAllConnections();
   await new Promise((resolve) => (server ? server.close(resolve) : resolve()));
   runtime?.db.close();
-  await new Promise((resolve) => (lock ? lock.close(resolve) : resolve()));
+  await releaseLock();
   process.exit(0);
 }
 
@@ -77,15 +89,18 @@ async function main() {
     .digest("hex")
     .slice(0, 32);
   lock = createLockServer((socket) => socket.destroy());
-  const lockPath =
+  lockPath =
     process.platform === "win32"
       ? `\\\\.\\pipe\\AgentDesk.Autoloop.${lockId}`
       : process.platform === "linux"
         ? `\0agentdesk-autoloop-${lockId}`
-        : join(dataDir, "hub.lock.sock");
+        : join(tmpdir(), `agentdesk-${lockId.slice(0, 16)}.sock`);
   await new Promise((resolve, reject) => {
     lock.once("error", () => reject(new Error("该数据目录已有 Autoloop Hub，不能重复启动")));
-    lock.listen(lockPath, resolve);
+    lock.listen(lockPath, () => {
+      lockAcquired = true;
+      resolve();
+    });
   });
   // 在上游初始化数据库或生成密钥之前拦截不兼容升级，避免盲目重放旧状态。
   const dataVersionFile = join(dataDir, "data-version.json");
@@ -244,6 +259,6 @@ try {
   });
   handler?.close();
   runtime?.db.close();
-  lock?.close();
+  await releaseLock();
   process.exit(1);
 }
