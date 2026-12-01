@@ -22,9 +22,9 @@ export interface SourceBudgetRegression {
 
 const sourceExtensions = new Set([".ts", ".tsx", ".mts", ".cts", ".mjs"]);
 
-function git(args: string[]): string {
-  return execFileSync("git", ["-c", `safe.directory=${root}`, ...args], {
-    cwd: root,
+function git(repositoryRoot: string, args: string[]): string {
+  return execFileSync("git", ["-c", `safe.directory=${repositoryRoot}`, ...args], {
+    cwd: repositoryRoot,
     encoding: "utf8",
     stdio: ["pipe", "pipe", "pipe"],
   });
@@ -97,20 +97,49 @@ export function inspectSource(file: string, source: string): SourceBudgetResult 
   };
 }
 
-function changedFiles(): string[] {
-  const tracked = git(["diff", "--name-only", "--diff-filter=ACMR", "HEAD"]);
-  const untracked = git(["ls-files", "--others", "--exclude-standard"]);
-  return [...new Set(`${tracked}\n${untracked}`.split(/\r?\n/).filter(Boolean))].filter(
-    isSourceFile,
-  );
+function changedFiles(repositoryRoot: string, base: string): Map<string, string | undefined> {
+  const changes = git(repositoryRoot, [
+    "diff",
+    "--name-status",
+    "-z",
+    "--find-renames",
+    "--diff-filter=AMRT",
+    base,
+    "--",
+  ]).split("\0");
+  const files = new Map<string, string | undefined>();
+  for (let index = 0; index < changes.length - 1;) {
+    const status = changes[index++];
+    const previous = changes[index++];
+    const file = status?.startsWith("R") ? changes[index++] : previous;
+    if (!status || !previous || !file) throw new Error("Unexpected Git name-status output");
+    if (isSourceFile(file)) {
+      files.set(file, status === "A" || !isSourceFile(previous) ? undefined : previous);
+    }
+  }
+  for (const file of git(repositoryRoot, [
+    "ls-files",
+    "-z",
+    "--others",
+    "--exclude-standard",
+  ]).split("\0")) {
+    if (isSourceFile(file) && !files.has(file)) files.set(file, undefined);
+  }
+  return files;
 }
 
-function baselineFor(file: string): SourceBudgetResult | undefined {
-  try {
-    return inspectSource(file, git(["show", `HEAD:${file}`]));
-  } catch {
-    return undefined;
+export function inspectChangedSource(repositoryRoot: string, base: string) {
+  if (!base || base.startsWith("-")) throw new Error("--base requires a Git commit or ref");
+  const baseCommit = git(repositoryRoot, ["rev-parse", "--verify", `${base}^{commit}`]).trim();
+  const changes = changedFiles(repositoryRoot, baseCommit);
+  const results = scanFiles([...changes.keys()], repositoryRoot);
+  const baselines = new Map<string, SourceBudgetResult>();
+  for (const [file, previous] of changes) {
+    if (previous === undefined) continue;
+    const source = git(repositoryRoot, ["show", `${baseCommit}:${previous}`]);
+    baselines.set(file, inspectSource(file, source));
   }
+  return { results, regressions: findRegressions(results, baselines) };
 }
 
 export function findRegressions(
@@ -132,20 +161,23 @@ export function findRegressions(
 }
 
 function allFiles(): string[] {
-  return git(["ls-files", "--cached", "--others", "--exclude-standard", "--"])
-    .split(/\r?\n/)
+  return git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"])
+    .split("\0")
     .filter(Boolean)
     .filter(isSourceFile);
 }
 
-export function scanFiles(files: string[]): SourceBudgetResult[] {
-  return files.map((file) => inspectSource(file, readFileSync(resolve(root, file), "utf8")));
+function scanFiles(files: string[], repositoryRoot: string): SourceBudgetResult[] {
+  return files.map((file) =>
+    inspectSource(file, readFileSync(resolve(repositoryRoot, file), "utf8")),
+  );
 }
 
 function printReport(
   results: SourceBudgetResult[],
   changed: boolean,
   regressions: SourceBudgetRegression[] = [],
+  base = "HEAD",
 ): number {
   const oversized = results.filter((result) => result.codeLines > result.lineBudget);
   const anyFiles = results.filter((result) => result.explicitAny > 0);
@@ -170,7 +202,7 @@ function printReport(
         console.info(`  ${regression.file}: explicit any increased`);
       else
         console.info(
-          `  ${regression.file}: ${regression.current.codeLines} lines (HEAD ${regression.baseline?.codeLines})`,
+          `  ${regression.file}: ${regression.current.codeLines} lines (baseline ${base}: ${regression.baseline?.codeLines ?? "new file"})`,
         );
     }
   }
@@ -178,12 +210,17 @@ function printReport(
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const changed = process.argv.includes("--changed");
-  const check = process.argv.includes("--check");
-  const files = changed ? changedFiles() : allFiles();
-  const results = scanFiles(files);
-  const baselines = new Map(files.map((file) => [file, baselineFor(file)]));
-  const regressions = findRegressions(results, baselines);
-  const issues = printReport(results, changed, regressions);
+  const args = process.argv.slice(2);
+  const baseIndex = args.indexOf("--base");
+  const base = baseIndex === -1 ? "HEAD" : (args[baseIndex + 1] ?? "");
+  const changed = baseIndex !== -1 || args.includes("--changed");
+  const check = args.includes("--check");
+  let issues: number;
+  if (changed) {
+    const { results, regressions } = inspectChangedSource(root, base);
+    issues = printReport(results, true, regressions, base);
+  } else {
+    issues = printReport(scanFiles(allFiles(), root), false);
+  }
   if (check && issues > 0) process.exitCode = 1;
 }
