@@ -28,6 +28,7 @@ import {
 import { TaskArtifacts, type RecordArtifactInput } from "./task-artifacts";
 import { conversationActivity } from "./conversation-activity";
 import { TaskEventHistory } from "./task-event-history";
+import { isLocalQueuedRun, TaskRunQueue } from "./task-run-queue";
 import { TaskRunSlots } from "./task-run-slots";
 import type { Db } from "../db/client";
 import type { EventHub } from "../events";
@@ -148,9 +149,7 @@ export class TaskService {
   private readonly slots: TaskRunSlots;
   private readonly executor: RunExecutor;
   private readonly authorizeRemoteRun?: (run: Run) => void | Promise<void>;
-  private readonly queue = new Set<string>();
-  private readonly executions = new Set<Promise<void>>();
-  private pumping?: Promise<void>;
+  private readonly runQueue: TaskRunQueue;
   private readonly notifications = new AsyncLocalStorage<Array<() => void>>();
   /** 业务资源图与事件共用事务，广播只在最外层提交成功后发出。 */
   async transaction<T>(action: () => Promise<T>): Promise<T> {
@@ -164,10 +163,8 @@ export class TaskService {
     return result;
   }
   /** 停止领取排队任务，等待执行中的任务写完终态后再关闭数据库。 */
-  async shutdown(): Promise<void> {
-    this.slots.stop();
-    await this.pumping;
-    await Promise.allSettled([...this.executions]);
+  shutdown(): Promise<void> {
+    return this.runQueue.shutdown();
   }
   constructor(
     db: Db,
@@ -222,6 +219,17 @@ export class TaskService {
     this.slots = new TaskRunSlots(options.maxConcurrentRuns ?? DEFAULT_MAX_CONCURRENT_RUNS);
     this.executor = options.executor ?? placeholderExecutor;
     this.authorizeRemoteRun = options.authorizeRemoteRun;
+    this.runQueue = new TaskRunQueue(this.slots, {
+      getRun: (runId) => this.getRun(runId),
+      canStart: (run) => this.canStartQueuedRun(run),
+      execute: (runId, signal, markStarted) => this.executeQueuedRun(runId, signal, markStarted),
+      afterTransaction: (action) => {
+        // A slot can open inside a transaction. Schedule from outside its context after commit.
+        const pending = this.notifications.getStore();
+        if (pending) pending.push(() => this.notifications.exit(action));
+        else action();
+      },
+    });
     this.ready = this.recoverAfterRestart();
   }
   async create(input: TaskCreateInput): Promise<Task> {
@@ -455,53 +463,7 @@ export class TaskService {
     if (run?.executionOwner === "autoloop")
       throw new AppError(ErrorCode.Conflict, "托管执行不能进入本地调度队列");
     if (run && (await this.isRemoteTask(run.taskId))) await this.checkRemoteRun(run);
-    if (this.slots.has(runId)) return;
-    this.queue.add(runId);
-    await this.pump();
-  }
-  /** 从队首按序领取 Run，直到槛位占满或队列排空；每个槛位空出时会再调用一次自己。 */
-  private async pump(): Promise<void> {
-    if (this.pumping) return this.pumping;
-    this.pumping = this.drainQueue();
-    try {
-      await this.pumping;
-    } finally {
-      this.pumping = undefined;
-    }
-    // A release can race with the previous drain noticing that all slots were full.
-    if (this.queue.size && this.slots.available) this.schedulePump();
-  }
-  private schedulePump(): void {
-    const pending = this.notifications.getStore();
-    if (pending) {
-      pending.push(() => this.notifications.exit(async () => await this.schedulePump()));
-      return;
-    }
-    void this.pump().catch(() => {
-      this.slots.stop();
-      console.error("[tasks] Persistence failed; scheduling stopped");
-    });
-  }
-  private async drainQueue(): Promise<void> {
-    for (const runId of this.queue) {
-      if (!this.slots.available) break;
-      const run = await this.getRun(runId);
-      if (!this.isLocalQueuedRun(run)) {
-        this.queue.delete(runId);
-        continue;
-      }
-      if (!(await this.canStartQueuedRun(run))) {
-        this.queue.delete(runId);
-        continue;
-      }
-      // The authorization read can yield to an Autoloop reservation.
-      if (!this.slots.available) break;
-      this.queue.delete(runId);
-      await this.launchQueuedRun(runId);
-    }
-  }
-  private isLocalQueuedRun(run: Run | undefined): run is Run {
-    return run?.status === "queued" && run.executionOwner !== "autoloop";
+    await this.runQueue.enqueue(runId);
   }
   private async canStartQueuedRun(run: Run): Promise<boolean> {
     if (!(await this.isRemoteTask(run.taskId))) return true;
@@ -511,7 +473,7 @@ export class TaskService {
     } catch (error) {
       await this.transaction(async () => {
         const current = await this.getRun(run.id);
-        if (this.slots.stopping || !this.isLocalQueuedRun(current)) return;
+        if (this.slots.stopping || !isLocalQueuedRun(current)) return;
         await this.finalizeRun(
           current,
           current.cancelRequested
@@ -522,30 +484,10 @@ export class TaskService {
       return false;
     }
   }
-  private async launchQueuedRun(runId: string): Promise<void> {
-    const controller = new AbortController();
-    this.slots.track(runId, controller);
-    let markStarted!: () => void;
-    const started = new Promise<void>((resolve) => {
-      markStarted = resolve;
-    });
-    const execution = this.executeQueuedRun(runId, controller.signal, markStarted)
-      .catch(() => {
-        this.slots.stop();
-        console.error("[tasks] Run persistence failed; scheduling stopped");
-      })
-      .finally(() => {
-        this.executions.delete(execution);
-        this.slots.release(runId);
-        this.schedulePump();
-      });
-    this.executions.add(execution);
-    await started;
-  }
   private async claimQueuedRun(runId: string) {
     return await this.transaction(async () => {
       const run = await this.getRun(runId);
-      if (!this.isLocalQueuedRun(run)) return;
+      if (!isLocalQueuedRun(run)) return;
       let task = await this.tasks.get(run.taskId);
       if (this.slots.stopping) return;
       if (!task) throw new AppError(ErrorCode.NotFound, "任务不存在");
@@ -621,13 +563,13 @@ export class TaskService {
       await this.finalizeRun(run, outcome);
       this.business.afterCommit(() => {
         this.slots.release(runId);
-        this.schedulePump();
+        this.runQueue.schedulePump();
       });
     });
   }
   /** 先保留本机额度再向 Hub claim，避免领取后长时间排队。 */
   reserveExternalSlot(): (() => void) | undefined {
-    return this.slots.reserveExternal(() => this.schedulePump());
+    return this.slots.reserveExternal(() => this.runQueue.schedulePump());
   }
   async setAutomationStatus(
     taskId: string,
@@ -709,13 +651,15 @@ export class TaskService {
       }
       return queued;
     });
+    const localRunIds: string[] = [];
     for (const run of queued)
-      if (!(await this.persistence.isRemoteTask(run.taskId))) this.queue.add(run.id);
-    if (this.queue.size)
+      if (!(await this.persistence.isRemoteTask(run.taskId))) localRunIds.push(run.id);
+    this.runQueue.restore(localRunIds);
+    if (localRunIds.length)
       queueMicrotask(
         () =>
           void this.ready
-            .then(async () => await this.schedulePump())
+            .then(() => this.runQueue.schedulePump())
             .catch(() => {
               this.slots.stop();
               console.error("[tasks] Recovery failed; scheduling stopped");
