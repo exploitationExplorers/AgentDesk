@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type * as childProcess from "node:child_process";
@@ -57,7 +57,7 @@ describe("磁盘枚举与回收站范围", () => {
   });
 
   it("回收站统计与清空都绑定扫描的卷，移动文件不虚报释放空间", async () => {
-    root = mkdtempSync(join(tmpdir(), "agentdesk-recycle-"));
+    root = mkdtempSync(join(realpathSync(tmpdir()), "agentdesk-recycle-"));
     const localEnv = {
       ...env,
       home: join(root, "profile"),

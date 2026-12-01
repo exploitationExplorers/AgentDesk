@@ -1,4 +1,12 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  realpathSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  symlinkSync,
+} from "node:fs";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -140,7 +148,7 @@ describe("disk rules", () => {
 
 describe("disk service", () => {
   it("只删除勾选的缓存，密钥和版本库保留", async () => {
-    const root = mkdtempSync(join(tmpdir(), "agentdesk-disk-"));
+    const root = mkdtempSync(join(realpathSync(tmpdir()), "agentdesk-disk-"));
     home = root;
     const env = winEnv(root);
     mkdirSync(join(env.local, "npm-cache", "content"), { recursive: true });
@@ -202,7 +210,7 @@ describe("disk service", () => {
 });
 
 function multipleDisks(maxEntries = 5000) {
-  home = mkdtempSync(join(tmpdir(), "agentdesk-volumes-"));
+  home = mkdtempSync(join(realpathSync(tmpdir()), "agentdesk-volumes-"));
   const system = join(home, "system");
   const data = join(home, "data");
   const env = winEnv(join(system, "Users", "test"));
