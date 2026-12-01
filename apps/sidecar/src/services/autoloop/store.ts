@@ -58,10 +58,11 @@ export class AutoloopStore {
   readonly links: Collection<RunLink>;
   readonly checkpoints: Collection<CheckpointRecord>;
   readonly outbox: Collection<OutboxCommand>;
+  readonly claims: Collection<{ id: string; claim: string }>;
   readonly answers: Collection<AnswerRecord>;
   readonly state: Collection<{ id: string; value: number }>;
   readonly stopped: Collection<{ id: string; at: string }>;
-  readonly stoppedSynced: Collection<{ id: string }>;
+  readonly stoppedSynced: Collection<{ id: string; version?: 2 }>;
   readonly workspaces: Collection<{ id: string; realPath: string }>;
   readonly budgets: Collection<{ id: string; elapsedMs: number }>;
   readonly interactionKeys: Collection<{
@@ -84,6 +85,7 @@ export class AutoloopStore {
     this.links = new Collection(db, "autoloop_links_v1");
     this.checkpoints = new Collection(db, "autoloop_checkpoints_v1");
     this.outbox = new Collection(db, "autoloop_outbox_v1");
+    this.claims = new Collection(db, "autoloop_claim_v1");
     this.answers = new Collection(db, "autoloop_answers_v1");
     this.state = new Collection(db, "autoloop_state_v1");
     this.stopped = new Collection(db, "autoloop_stopped_v1");
@@ -126,6 +128,14 @@ export class AutoloopStore {
         return existing;
       }
       return this.outbox.put({ ...command, status: "pending" });
+    });
+  }
+  queueStoppedCardResolution(card: AutomationCard): OutboxCommand {
+    return this.enqueue({
+      id: stableId("resolve", card.id),
+      operation: "resolve",
+      target: Number(card.remoteCardId),
+      body: JSON.stringify({ reason: "任务已停止" }),
     });
   }
   stopTask(taskId: string): void {

@@ -297,7 +297,7 @@ test("选择文件审阅后提交，推送需要另一次预览与审批", async
     await route.fulfill({ json: { resolved: true } });
   });
   await page.goto("/cloud.html");
-  await page.getByRole("button", { name: /agentdesk main/ }).click();
+  await page.getByRole("button", { name: /^agentdesk\b.*\bmain$/ }).click();
   await page.getByRole("button", { name: /Git 操作/ }).click();
   await page.getByRole("checkbox", { name: /README.md/ }).check();
   await page.getByLabel("提交说明").fill("fix: mobile change");

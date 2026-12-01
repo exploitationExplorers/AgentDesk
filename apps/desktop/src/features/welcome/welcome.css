@@ -3169,6 +3169,11 @@
 .welcome-page .workbench-install p {
   line-height: 1.6;
 }
+.welcome-page .workbench-install .install-requirements {
+  margin-top: 8px;
+  font-size: 14px;
+  color: #5d665e;
+}
 .welcome-page .workbench-install pre {
   overflow-x: auto;
   background: #202722;

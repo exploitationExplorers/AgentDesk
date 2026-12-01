@@ -15,6 +15,6 @@ export default defineConfig({
     target: "es2022",
     outDir: "dist-cloud",
     sourcemap: false,
-    rollupOptions: { input: resolve(root, "cloud.html") },
+    rolldownOptions: { input: resolve(root, "cloud.html") },
   },
 });

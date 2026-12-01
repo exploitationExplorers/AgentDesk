@@ -30,6 +30,7 @@ import { BrowserService } from "./services/browser";
 import { ChatService } from "./services/chat";
 import { CollaborationService } from "./services/collaboration";
 import { TeamService } from "./services/team";
+import { loadTeamImageConnector } from "./services/team-image-connector";
 import { createCollaborationExecutor } from "./services/collaboration-executor";
 import { ConversationStore } from "./services/conversation-store";
 import { ConversationContextService } from "./services/conversation-context";
@@ -437,7 +438,11 @@ export async function createContainer(
     { persistence },
   );
   await collaboration.ready;
-  const team = new TeamService(db, persistence);
+  const team = new TeamService(
+    db,
+    persistence,
+    loadTeamImageConnector(process.env.TEAM_IMAGE_CONNECTOR_FILE),
+  );
   const insights = new ProjectInsightService(db, projects, tasks, providers, maskFactory);
   const scheduler = new Scheduler(db, settings, feed, workflows);
   return {

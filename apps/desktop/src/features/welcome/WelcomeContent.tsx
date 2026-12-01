@@ -708,11 +708,9 @@ export function WelcomeContent({ scrollTo }: { scrollTo: (id: string) => void })
                 aria-labelledby="install-title"
               >
                 <div>
-                  <h3 id="install-title">安装并打开工作台</h3>
-                  <p>
-                    在电脑上准备好 Node.js 22.12 或更高版本和
-                    Git，打开终端运行下面两行命令。已安装的用户只需运行第二行，工作台会在浏览器中打开。
-                  </p>
+                  <h3 id="install-title">打开本机工作台</h3>
+                  <p>在终端安装 AgentDesk，再用浏览器打开工作台。</p>
+                  <p className="install-requirements">需要 Node.js 22.12+ 和 Git。</p>
                 </div>
                 <pre>
                   <code>{"npm install -g chuxin-agentdesk\nagentdesk web"}</code>

@@ -1,15 +1,5 @@
 import { homedir } from "node:os";
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  normalize,
-  parse,
-  relative,
-  resolve,
-  sep,
-} from "node:path";
+import { join, posix, win32 } from "node:path";
 import type { DiskCategory, DiskMode, DiskTier } from "@agentdesk/shared";
 
 export interface DiskEnv {
@@ -86,8 +76,14 @@ export function detectDiskEnv(
   };
 }
 
+function diskPathFormat(target: string, platform: NodeJS.Platform) {
+  if (process.platform === "win32" || (platform === "win32" && /^(?:[A-Za-z]:|\\)/.test(target)))
+    return win32;
+  return posix;
+}
+
 export function pathKey(target: string, platform: NodeJS.Platform): string {
-  const normalized = normalize(resolve(target));
+  const normalized = diskPathFormat(target, platform).resolve(target);
   return platform === "win32" ? normalized.toLowerCase() : normalized;
 }
 
@@ -98,7 +94,8 @@ function samePath(a: string, b: string, platform: NodeJS.Platform): boolean {
 export function isStrictChild(parent: string, child: string, platform: NodeJS.Platform): boolean {
   const root = pathKey(parent, platform);
   const target = pathKey(child, platform);
-  const prefix = root.endsWith(sep) ? root : root + sep;
+  const separator = diskPathFormat(parent, platform).sep;
+  const prefix = root.endsWith(separator) ? root : root + separator;
   return target.startsWith(prefix);
 }
 
@@ -219,9 +216,11 @@ export function isSafeDeletionTarget(
 ): boolean {
   if (!target.trim()) return false;
   const platform = env.platform;
-  const resolved = resolve(target);
-  if (samePath(parse(resolved).root, resolved, platform)) return false;
-  if (samePath(parse(env.home).root, env.home, platform)) return false;
+  const paths = diskPathFormat(target, platform);
+  const resolved = paths.resolve(target);
+  if (samePath(paths.parse(resolved).root, resolved, platform)) return false;
+  if (samePath(diskPathFormat(env.home, platform).parse(env.home).root, env.home, platform))
+    return false;
   if (isProtectedPath(resolved, env, prefixes)) return false;
 
   const anchors = [env.home, env.local, env.roaming];
@@ -245,12 +244,12 @@ export function isSafeDeletionTarget(
   ];
   if (forbidden.some((item) => samePath(item, resolved, platform))) return false;
 
-  const rel = relative(resolve(anchor), resolved);
-  if (!rel || rel.startsWith("..") || isAbsolute(rel)) return false;
+  const rel = paths.relative(paths.resolve(anchor), resolved);
+  if (!rel || rel.startsWith("..") || paths.isAbsolute(rel)) return false;
 
-  const name = basename(resolved).toLowerCase();
+  const name = paths.basename(resolved).toLowerCase();
   if (DENY_ANY_BASENAME.has(name)) return false;
-  const parent = dirname(resolved);
+  const parent = paths.dirname(resolved);
   const parentIsRoot =
     samePath(parent, env.home, platform) ||
     samePath(parent, env.local, platform) ||
@@ -261,11 +260,7 @@ export function isSafeDeletionTarget(
   const fromLocal = relativeDepth(env.local, resolved, platform);
   const fromRoaming = relativeDepth(env.roaming, resolved, platform);
   if (fromHome >= 2 || fromLocal >= 2 || fromRoaming >= 2) return true;
-  if (
-    fromHome === 1 &&
-    ALLOW_HOME_CACHE.has(name) &&
-    samePath(dirname(resolved), env.home, platform)
-  ) {
+  if (fromHome === 1 && ALLOW_HOME_CACHE.has(name) && samePath(parent, env.home, platform)) {
     return true;
   }
   // 缓存目录有时直接放在 Local/Roaming，且这两处不在家目录下
@@ -355,10 +350,12 @@ export function isProtectedVolumePath(
     )
   )
     return true;
-  const parts = relative(resolve(root), resolve(target)).split(sep);
-  let current = resolve(root);
+  const paths = diskPathFormat(root, env.platform);
+  const absoluteRoot = paths.resolve(root);
+  const parts = paths.relative(absoluteRoot, paths.resolve(target)).split(paths.sep);
+  let current = absoluteRoot;
   return parts.some((part) => {
-    current = join(current, part);
+    current = paths.join(current, part);
     if (dependencyRoot && samePath(current, dependencyRoot, env.platform)) return false;
     return VOLUME_PROTECTED_NAMES.has(part.toLowerCase());
   });
@@ -366,9 +363,10 @@ export function isProtectedVolumePath(
 
 function relativeDepth(parent: string, child: string, platform: NodeJS.Platform): number {
   if (!isStrictChild(parent, child, platform)) return 0;
-  const rel = relative(resolve(parent), resolve(child));
-  if (!rel || rel.startsWith("..") || isAbsolute(rel)) return 0;
-  return rel.split(sep).filter(Boolean).length;
+  const paths = diskPathFormat(parent, platform);
+  const rel = paths.relative(paths.resolve(parent), paths.resolve(child));
+  if (!rel || rel.startsWith("..") || paths.isAbsolute(rel)) return 0;
+  return rel.split(paths.sep).filter(Boolean).length;
 }
 
 const RANK: Record<DiskTier, number> = { keep: 0, optional: 1, primary: 2 };

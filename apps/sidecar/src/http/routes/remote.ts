@@ -10,34 +10,28 @@ import {
   RemoteApprovalDecision,
   RemoteCommand,
   RemoteScope,
-  RemoteTaskInput,
   CloudProviderInput,
   RemoteActor,
   RemoteId,
-  type Approval,
-  type RemoteCapability,
+  RemoteCapability,
   type RemoteScope as RemoteScopeType,
 } from "@agentdesk/shared";
 import type { Container } from "../../container";
 import type { CloudConfig } from "../../cloud-config";
 import { RemoteOperationStore } from "../../services/remote/operations";
+import { RemoteTaskCommands } from "../../services/remote/task-commands";
+import { listRemoteTaskIds } from "../../services/remote/task-contexts";
 import { RemoteTaskSubmissionService } from "../../services/remote/task-submissions";
 import { GitCredentialInput, RepositoryImportInput } from "../../services/remote/repository-setup";
 import { cloudStorageRoutes } from "./cloud-storage";
 const Envelope = z.strictObject({ command: RemoteCommand, payload: z.unknown() });
 const TaskReadPayload = z.strictObject({ taskId: z.string().optional() });
-const LookupPayload = z.strictObject({ action: z.string(), requestId: z.string() });
+const LookupPayload = z.strictObject({ action: RemoteCapability, requestId: z.string() });
 const OperationPayload = z.strictObject({ operationId: z.string() });
 const LeasePayload = z.strictObject({ taskId: z.string(), leaseExpiresAt: z.iso.datetime() });
 const EventsPayload = z.strictObject({
   taskId: z.string(),
   after: z.number().int().min(0).optional(),
-});
-const CancelPayload = z.strictObject({ taskId: z.string(), clientRequestId: z.string() });
-const FollowupPayload = z.strictObject({
-  taskId: z.string(),
-  clientRequestId: z.string(),
-  message: z.string().trim().min(1).max(32000),
 });
 type Services = Container & {
   cloudConfig: CloudConfig;
@@ -50,44 +44,6 @@ function assertScope(command: RemoteCommand): RemoteScopeType {
     workspaceId: command.workspaceId,
   });
 }
-function publicApproval(approval: Approval, context: unknown) {
-  return { approval, context };
-}
-async function taskIdsForScope(container: Container, scope: RemoteScopeType): Promise<string[]> {
-  return (
-    (await container.business
-      .prepare(
-        `SELECT task_id FROM remote_task_contexts WHERE user_id=? AND host_id=? AND project_id=? AND workspace_id=? ORDER BY rowid DESC`,
-      )
-      .all(scope.userId, scope.hostId, scope.projectId, scope.workspaceId)) as Array<{
-      task_id: string;
-    }>
-  ).map((row) => row.task_id);
-}
-async function getTaskContextIds(container: Container, scope: RemoteScopeType): Promise<string[]> {
-  return (
-    (await container.business
-      .prepare(
-        `SELECT approval_id FROM remote_approval_contexts WHERE user_id=? AND host_id=? AND project_id=? AND workspace_id=? ORDER BY rowid DESC`,
-      )
-      .all(scope.userId, scope.hostId, scope.projectId, scope.workspaceId)) as Array<{
-      approval_id: string;
-    }>
-  ).map((row) => row.approval_id);
-}
-async function scopedTask(container: Container, command: RemoteCommand, taskId: string) {
-  const context = await container.cloudRunner!.context(taskId);
-  if (
-    context.userId !== command.userId ||
-    context.hostId !== command.hostId ||
-    context.projectId !== command.projectId ||
-    context.workspaceId !== command.workspaceId
-  )
-    throw new AppError(ErrorCode.NotFound, "Task not found");
-  const task = await container.tasks.get(taskId);
-  if (!task) throw new AppError(ErrorCode.NotFound, "Task not found");
-  return { task, context };
-}
 export function remoteRoutes(container: Services) {
   const app = new Hono();
   const runner = container.cloudRunner;
@@ -95,6 +51,21 @@ export function remoteRoutes(container: Services) {
   const remoteApprovals = container.remoteApprovals;
   if (!runner || !grants || !remoteApprovals) throw new Error("Cloud remote services are required");
   const operations = new RemoteOperationStore(container.business);
+  const tasks = new RemoteTaskCommands({
+    business: container.business,
+    tasks: container.tasks,
+    runner,
+    grants,
+    approvals: remoteApprovals,
+    operations,
+    submissions: new RemoteTaskSubmissionService(
+      container.dbHandle,
+      container.tasks,
+      grants,
+      (scope) => runner.resolveWorkspace(scope),
+      async () => Boolean((await container.codex!.status()).available),
+    ),
+  });
   const transfers = container.workspaceTransfers!;
   const capabilities = [
     "project.read",
@@ -369,7 +340,11 @@ export function remoteRoutes(container: Services) {
     )
       throw new AppError(ErrorCode.Forbidden, "Grant owner mismatch");
     await grants.revoke(scope);
-    for (const taskId of await taskIdsForScope(container, scope)) {
+    for (const taskId of await listRemoteTaskIds(container.business, scope)) {
+      // Wake existing task streams immediately. The stream re-checks the grant
+      // before reading or writing the next durable event, so this sentinel is
+      // only an in-process wake-up and is never exposed as a task event.
+      container.hub.publish(`task:${taskId}`, { type: "remote_access_revoked" });
       const task = await container.tasks.get(taskId);
       if (task?.currentRunId) await container.tasks.requestCancel(task.currentRunId);
     }
@@ -383,11 +358,7 @@ export function remoteRoutes(container: Services) {
     const body = LookupPayload.parse(payload);
     return c.json({
       operation:
-        (await operations.getByRequest(
-          assertScope(command),
-          body.action as RemoteCapability,
-          body.requestId,
-        )) ?? null,
+        (await operations.getByRequest(assertScope(command), body.action, body.requestId)) ?? null,
     });
   });
   app.post("/operations/:id", async (c) => {
@@ -573,34 +544,9 @@ export function remoteRoutes(container: Services) {
             }
           ).kind === "tasks"
         )
-          return c.json({
-            tasks: (
-              await Promise.all(
-                (await taskIdsForScope(container, scope)).map(
-                  async (id) => await container.tasks.get(id),
-                ),
-              )
-            ).filter(Boolean),
-          });
-        if (
-          (
-            payload as {
-              kind?: string;
-            }
-          ).kind === "approvals"
-        ) {
-          const approvals = (
-            await Promise.all(
-              (await getTaskContextIds(container, scope)).map(async (id) => ({
-                approval: await container.approvals.get(id),
-                context: await remoteApprovals.get(scope, id),
-              })),
-            )
-          ).filter((row) => row.approval && row.context);
-          return c.json({
-            approvals: approvals.map((row) => publicApproval(row.approval!, row.context)),
-          });
-        }
+          return c.json({ tasks: await tasks.list(scope) });
+        if ("kind" in payload && payload.kind === "approvals")
+          return c.json({ approvals: await remoteApprovals.list(scope) });
         if (
           (
             payload as {
@@ -614,7 +560,7 @@ export function remoteRoutes(container: Services) {
           const context = await remoteApprovals.get(scope, body.approvalId);
           const approval = context ? await container.approvals.get(body.approvalId) : undefined;
           if (!context || !approval) throw new AppError(ErrorCode.NotFound, "Approval not found");
-          return c.json(publicApproval(approval, context));
+          return c.json({ approval, context });
         }
         throw new AppError(ErrorCode.BadRequest, "Unsupported project.read query");
       }
@@ -627,156 +573,21 @@ export function remoteRoutes(container: Services) {
         ) {
           const body = LookupPayload.parse(payload);
           return c.json({
-            operation:
-              (await operations.getByRequest(
-                scope,
-                body.action as RemoteCapability,
-                body.requestId,
-              )) ?? null,
+            operation: (await operations.getByRequest(scope, body.action, body.requestId)) ?? null,
           });
         }
-        const body = TaskReadPayload.parse(payload);
-        if (!body.taskId) {
-          return c.json({
-            tasks: (
-              await Promise.all(
-                (await taskIdsForScope(container, scope)).map(
-                  async (id) => await container.tasks.get(id),
-                ),
-              )
-            ).filter(Boolean),
-          });
-        }
-        const { task, context } = await scopedTask(container, command, body.taskId);
-        const approvals = (
-          await Promise.all(
-            (await getTaskContextIds(container, scope)).map(async (id) => ({
-              approval: await container.approvals.get(id),
-              context: await remoteApprovals.get(scope, id),
-            })),
-          )
-        ).filter((item) => item.context?.taskId === task.id && item.approval);
-        return c.json({
-          task,
-          context,
-          runs: await container.tasks.listRuns(task.id),
-          approvals: approvals.map((row) => publicApproval(row.approval!, row.context)),
-        });
+        const { taskId } = TaskReadPayload.parse(payload);
+        if (!taskId) return c.json({ tasks: await tasks.list(scope) });
+        return c.json(await tasks.read(scope, taskId));
       }
       case "task.create": {
-        const input = RemoteTaskInput.parse(payload);
-        if (input.clientRequestId !== command.requestId)
-          throw new AppError(ErrorCode.BadRequest, "Request ID mismatch");
-        const service = new RemoteTaskSubmissionService(
-          container.dbHandle,
-          container.tasks,
-          grants,
-          async (s) => await runner.resolveWorkspace(s),
-          async () => Boolean((await container.codex!.status()).available),
-        );
-        const accepted = await service.submit(command, input);
-        if (accepted.run.status === "queued") await container.tasks.enqueue(accepted.run.id);
-        return c.json(
-          {
-            operation: accepted.operation,
-            replayed: accepted.replayed,
-            task: accepted.task,
-            run: accepted.run,
-          },
-          accepted.replayed ? 200 : 201,
-        );
+        const accepted = await tasks.create(command, payload);
+        return c.json(accepted, accepted.replayed ? 200 : 201);
       }
-      case "task.followup": {
-        const body = FollowupPayload.parse(payload);
-        if (body.clientRequestId !== command.requestId)
-          throw new AppError(ErrorCode.BadRequest, "Request ID mismatch");
-        const { task, context } = await scopedTask(container, command, body.taskId);
-        const workspace = await runner.resolveWorkspace(scope);
-        await authorize(command, payload);
-        const accepted = await operations.acceptAsync(
-          scope,
-          "task.followup",
-          body.clientRequestId,
-          body,
-          async (operationId) => {
-            const run = await container.tasks.createRun({
-              taskId: task.id,
-              kind: "root",
-              agent: task.agent ?? "orchestrator",
-              trigger: "followup",
-              idempotencyKey: body.clientRequestId,
-              input: { userMessage: body.message, workspace },
-            });
-            const leaseExpiresAt = new Date(
-              Math.min(Date.now() + 45000, Date.parse((await grants.get(scope))!.expiresAt)),
-            ).toISOString();
-            await container.business
-              .prepare(
-                `UPDATE remote_task_contexts SET session_id=?,recent_auth_at=?,lease_expires_at=?,connection_epoch=? WHERE task_id=? AND session_id=?`,
-              )
-              .run(
-                command.actor.sessionId,
-                command.actor.recentAuthAt,
-                leaseExpiresAt,
-                command.connectionEpoch,
-                task.id,
-                context.actor.sessionId,
-              );
-            for (const id of await getTaskContextIds(container, scope)) {
-              const approval = await container.approvals.get(id);
-              if (
-                (await remoteApprovals.get(scope, id))?.taskId === task.id &&
-                approval?.status === "pending"
-              )
-                await container.approvals.resolve(id, false, "expired");
-            }
-            return { taskId: task.id, runId: run.id, followupOperationId: operationId };
-          },
-          async (action) => await container.tasks.transaction(action),
-        );
-        const result = accepted.operation.result as {
-          runId?: string;
-        } | null;
-        const run = result?.runId ? await container.tasks.getRun(result.runId) : undefined;
-        if (!run) throw new AppError(ErrorCode.Conflict, "Followup run could not be recovered");
-        if (run.status === "queued") await container.tasks.enqueue(run.id);
-        return c.json({
-          operation: accepted.operation,
-          replayed: accepted.replayed,
-          task: await container.tasks.get(task.id),
-          run,
-        });
-      }
-      case "task.cancel": {
-        const body = CancelPayload.parse(payload);
-        if (body.clientRequestId !== command.requestId)
-          throw new AppError(ErrorCode.BadRequest, "Request ID mismatch");
-        const { task } = await scopedTask(container, command, body.taskId);
-        const accepted = await operations.accept(
-          scope,
-          "task.cancel",
-          body.clientRequestId,
-          body,
-          () => ({ taskId: task.id, runId: task.currentRunId }),
-        );
-        const runId = (
-          accepted.operation.result as {
-            runId?: string;
-          } | null
-        )?.runId;
-        const run = runId
-          ? accepted.replayed
-            ? await container.tasks.getRun(runId)
-            : await container.tasks.requestCancel(runId)
-          : undefined;
-        return c.json({
-          operation: accepted.operation,
-          replayed: accepted.replayed,
-          task,
-          run: run ?? null,
-          cancelRequested: run?.cancelRequested ?? false,
-        });
-      }
+      case "task.followup":
+        return c.json(await tasks.followup(scope, command, payload));
+      case "task.cancel":
+        return c.json(await tasks.cancel(scope, command, payload));
       case "approval.resolve": {
         const body = z
           .strictObject({ approvalId: z.string(), ...RemoteApprovalDecision.shape })

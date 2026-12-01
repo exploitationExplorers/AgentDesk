@@ -15,7 +15,7 @@ import {
   type Run,
   type Task,
 } from "@agentdesk/shared";
-import { ToolRegistry, type AnyAgentTool } from "@agentdesk/agent-core";
+import { ToolRegistry, type RegisteredAgentTool } from "@agentdesk/agent-core";
 import type { ProjectService } from "../projects";
 import type { ApprovalService } from "../approvals";
 import type { TaskService } from "../tasks";
@@ -359,7 +359,7 @@ export class CloudRunnerService {
     }
     return target;
   }
-  private restrictTool(tool: AnyAgentTool, name: string): AnyAgentTool {
+  private restrictTool(tool: RegisteredAgentTool, name: string): RegisteredAgentTool {
     const requireProject = async (args: unknown) => {
       const { context, workspace } = await this.assertActiveRun();
       if (this.permissionRules.match(name, args)?.decision === "deny")
@@ -428,6 +428,6 @@ export class CloudRunnerService {
           safeArgs = { ...safeArgs, cwd: workspace };
         return original.execute(safeArgs, ctx);
       },
-    } as AnyAgentTool;
+    };
   }
 }

@@ -4,8 +4,8 @@
   pointer-events: none;
 }
 .welcome-page .mac-model canvas {
-  --left-edge: max(0%, calc(41% * (1 - var(--desk-side, 0)) - 27% * var(--desk-open, 0)));
-  --right-edge: min(100%, calc(100% - 41% * var(--desk-side, 0) + 27% * var(--desk-open, 0)));
+  --left-edge: max(0%, calc(35% * (1 - var(--desk-side, 0)) - 30% * var(--desk-open, 0)));
+  --right-edge: min(100%, calc(100% - 35% * var(--desk-side, 0) + 30% * var(--desk-open, 0)));
   display: block;
   width: 100%;
   height: 100%;
@@ -14,20 +14,23 @@
   mask-image: linear-gradient(
     to right,
     transparent var(--left-edge),
-    #000 calc(var(--left-edge) + 7% * (1 - var(--desk-side, 0))),
-    #000 calc(var(--right-edge) - 7% * var(--desk-side, 0)),
+    #000 calc(var(--left-edge) + 2% + 8% * (1 - var(--desk-side, 0))),
+    #000 calc(var(--right-edge) - 2% - 8% * var(--desk-side, 0)),
     transparent var(--right-edge)
   );
 }
 .welcome-page .mac-model .mac-poster {
   position: absolute;
-  top: 53%;
-  left: calc(71.5% - 43% * var(--desk-side, 0) - 57% * var(--phone-travel, 0));
+  top: 50%;
+  left: calc(72.5% - 45% * var(--desk-side, 0) - 57% * var(--phone-travel, 0));
   transform: translate(-50%, -50%);
-  width: min(57%, 108dvh);
+  width: min(54%, 87dvh);
   height: auto;
   opacity: clamp(0, calc(3 - 3 * var(--phone-travel, 0)), 1);
-  mask-image: radial-gradient(ellipse, #000 52%, transparent 76%);
+  mask-image:
+    linear-gradient(to right, transparent, #000 4%, #000 97%, transparent),
+    linear-gradient(to bottom, transparent, #000 1%, #000 97%, transparent);
+  mask-composite: intersect;
 }
 .welcome-page .mac-model[data-rendered] .mac-poster {
   visibility: hidden;

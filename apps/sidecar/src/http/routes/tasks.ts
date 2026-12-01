@@ -28,6 +28,8 @@ const CreateRunBody = z.object({
   idempotencyKey: z.string().optional(),
   workspace: z.string().min(1).max(4096).optional(),
 });
+const EventCursor = z.coerce.number().int().min(0);
+const EventPageSize = z.coerce.number().int().min(1).max(1000);
 const ReviewBody = z.object({
   approved: z.boolean(),
   /** 仅在 approved=false 时有意义：retry 回到 running 继续修，abandon 直接判失败。 */
@@ -79,17 +81,8 @@ export function taskRoutes({ tasks, approvals, hub, dbHandle, projectInstruction
     const id = c.req.param("id");
     const task = await tasks.get(id);
     if (!task) throw new AppError(ErrorCode.NotFound, "任务不存在");
-    const after = z.coerce
-      .number()
-      .int()
-      .min(0)
-      .parse(c.req.query("after") ?? 0);
-    const limit = z.coerce
-      .number()
-      .int()
-      .min(1)
-      .max(1000)
-      .parse(c.req.query("limit") ?? 200);
+    const after = EventCursor.parse(c.req.query("after") ?? 0);
+    const limit = EventPageSize.parse(c.req.query("limit") ?? 200);
     return c.json(await tasks.eventsAfter({ taskId: id, after, limit }));
   });
   app.get("/tasks/:id/runs", async (c) => {
@@ -103,7 +96,7 @@ export function taskRoutes({ tasks, approvals, hub, dbHandle, projectInstruction
     if (!task) throw new AppError(ErrorCode.NotFound, "任务不存在");
     // EventSource 断线自动重连时会在请求头带上 Last-Event-ID（即上次收到的 seq），
     // 优先用它续传，浏览器原生重连就不用再自己拼 ?after= 查询参数。
-    const after = Number(c.req.header("Last-Event-ID") ?? c.req.query("after") ?? 0);
+    const after = EventCursor.parse(c.req.header("Last-Event-ID") ?? c.req.query("after") ?? 0);
     return taskChannelToSse(
       c,
       hub,
@@ -111,8 +104,11 @@ export function taskRoutes({ tasks, approvals, hub, dbHandle, projectInstruction
       `task:${id}`,
       { taskId: id },
       after,
-      (record) =>
-        !task.automationId && record.event.type === "run_ended" && record.parentRunId === null,
+      async (record) =>
+        !task.automationId &&
+        record.event.type === "run_ended" &&
+        record.parentRunId === null &&
+        (await tasks.get(id))?.currentRunId === record.runId,
     );
   });
   app.post("/tasks/:id/cancel", async (c) => {
@@ -170,15 +166,15 @@ export function taskRoutes({ tasks, approvals, hub, dbHandle, projectInstruction
     const id = c.req.param("id");
     const run = await tasks.getRun(id);
     if (!run) throw new AppError(ErrorCode.NotFound, "运行不存在");
-    const after = Number(c.req.query("after") ?? 0);
-    const limit = Number(c.req.query("limit") ?? 200);
+    const after = EventCursor.parse(c.req.query("after") ?? 0);
+    const limit = EventPageSize.parse(c.req.query("limit") ?? 200);
     return c.json(await tasks.eventsAfter({ runId: id, after, limit }));
   });
   app.get("/runs/:id/stream", async (c) => {
     const id = c.req.param("id");
     const run = await tasks.getRun(id);
     if (!run) throw new AppError(ErrorCode.NotFound, "运行不存在");
-    const after = Number(c.req.header("Last-Event-ID") ?? c.req.query("after") ?? 0);
+    const after = EventCursor.parse(c.req.header("Last-Event-ID") ?? c.req.query("after") ?? 0);
     return taskChannelToSse(
       c,
       hub,

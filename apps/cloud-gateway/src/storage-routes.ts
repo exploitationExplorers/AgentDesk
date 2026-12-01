@@ -9,6 +9,7 @@ import {
 } from "@agentdesk/shared";
 import type { RunnerClient } from "./remote/client";
 import type { GatewayStore } from "./db/store";
+import { requireRecentAuthentication } from "./auth/access";
 export function registerStorageRoutes<E extends Env>(
   app: Hono<E>,
   deps: {
@@ -28,9 +29,7 @@ export function registerStorageRoutes<E extends Env>(
     const tail = new URL(c.req.url).pathname.slice("/api/v1/hosts/cloud/storage".length);
     if (!tail && c.req.method === "GET")
       return c.json(await runner.json("/host/storage/status", { actor }));
-    const age = Date.now() - Date.parse(actor.recentAuthAt);
-    if (!Number.isFinite(age) || age > 15 * 60000 || age < -5000)
-      throw new AppError(ErrorCode.Unauthorized, "管理存储需要重新验证邮箱");
+    requireRecentAuthentication(actor.recentAuthAt, "管理存储需要重新验证邮箱");
     if (tail === "/policy" && c.req.method === "PUT") {
       const policy = StoragePolicy.strict().parse(await c.req.json());
       const result = await runner.json("/host/storage/policy", { actor, policy }, "PUT");

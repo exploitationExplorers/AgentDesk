@@ -72,14 +72,8 @@ export async function projectFact(
         updatedAt: nowIso(),
       };
       store.cards.put(card);
-      if (card.taskId && store.stopped.get(card.taskId) && card.state === "open") {
-        store.enqueue({
-          id: stableId("resolve", card.id),
-          operation: "resolve",
-          target: remote.id,
-          body: JSON.stringify({ reason: "任务已停止" }),
-        });
-      }
+      if (card.taskId && store.stopped.get(card.taskId) && card.state === "open")
+        store.queueStoppedCardResolution(card);
       if (card.taskId && link) {
         await tasks.appendEvent({
           taskId: card.taskId,
@@ -89,15 +83,11 @@ export async function projectFact(
             card,
           },
         });
-        if (
-          card.state === "open" &&
-          card.kind === "ask" &&
-          !store.stopped.get(card.taskId) &&
-          (await tasks.get(card.taskId))?.currentRunId === link.runId
-        )
+        if (card.state === "open" && card.kind === "ask" && !store.stopped.get(card.taskId))
           await tasks.setAutomationStatus(
             card.taskId,
             card.interactionKind === "authorization" ? "waiting_authorization" : "waiting_input",
+            link.runId,
           );
       }
     }

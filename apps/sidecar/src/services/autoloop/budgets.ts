@@ -1,7 +1,47 @@
 import type { DurableCheckpoint } from "@agentdesk/agent-core";
+import type { HubResult } from "@agentdesk/integrations";
 import { AppError, ErrorCode, type AutomationBinding } from "@agentdesk/shared";
 
-export function checkpointUsage(checkpoint?: DurableCheckpoint): {
+import type { AutoloopStore } from "./store";
+
+export const EXECUTION_TIME_EXHAUSTED = "已达到自动化执行时长预算";
+
+export function remainingRunTime(
+  store: AutoloopStore,
+  binding: AutomationBinding,
+  taskId: string,
+): number {
+  const rounds = store.links.list().filter((link) => link.taskId === taskId).length;
+  if (rounds > binding.maxRounds) throw new AppError(ErrorCode.Conflict, "已达到自动化轮次预算");
+  const remaining = binding.maxMinutes * 60_000 - (store.budgets.get(taskId)?.elapsedMs ?? 0);
+  if (remaining <= 0) throw new AppError(ErrorCode.Conflict, EXECUTION_TIME_EXHAUSTED);
+  return remaining;
+}
+
+/** 调用方在拥有当前 epoch 的写事务内记账。 */
+export function addRunTime(store: AutoloopStore, taskId: string, elapsedMs: number): void {
+  if (elapsedMs === 0) return;
+  const previous = store.budgets.get(taskId)?.elapsedMs ?? 0;
+  store.budgets.put({ id: taskId, elapsedMs: previous + elapsedMs });
+}
+
+export function runUsage(
+  before: DurableCheckpoint | undefined,
+  after: DurableCheckpoint | undefined,
+): NonNullable<HubResult["usage"]> {
+  const previous = checkpointUsage(before);
+  const current = checkpointUsage(after);
+  return {
+    ...(current.tokens !== null && previous.tokens !== null
+      ? { tokens: Math.max(0, current.tokens - previous.tokens) }
+      : {}),
+    ...(current.costUsd !== null && previous.costUsd !== null
+      ? { cost: Math.max(0, current.costUsd - previous.costUsd) }
+      : {}),
+  };
+}
+
+function checkpointUsage(checkpoint?: DurableCheckpoint): {
   tokens: number | null;
   costUsd: number | null;
 } {

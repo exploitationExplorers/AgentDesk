@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { TeamClaim, TeamSession } from "@agentdesk/shared";
 
-test("两位真实成员邀请入群、Agent 配对、分工开发、群聊、进度与验收", async ({
+test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、进度与验收", async ({
   page,
   browser,
   request,
@@ -21,6 +21,15 @@ test("两位真实成员邀请入群、Agent 配对、分工开发、群聊、�
   await create.getByRole("button", { name: "创建项目群", exact: true }).click();
   await expect(create).not.toBeVisible();
   await expect(page.getByRole("heading", { name: "IM 团队项目", exact: true })).toBeVisible();
+  const repository = "https://github.com/team/im-accounts.git";
+  const baseRevision = "c".repeat(40);
+  await page.getByRole("button", { name: "成员与连接", exact: true }).click();
+  const repositories = page.getByRole("region", { name: "项目仓库" });
+  await repositories.getByLabel("仓库名称").fill("账号服务");
+  await repositories.getByLabel("仓库 HTTPS 地址").fill(repository);
+  await repositories.getByLabel("起始提交 SHA").fill(baseRevision);
+  await repositories.getByRole("button", { name: "添加仓库" }).click();
+  await expect(repositories.getByText(repository, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "邀请成员", exact: true }).click();
   const invite = page.getByRole("dialog", { name: "邀请团队成员" });
   const link = await invite.getByLabel("项目邀请链接").inputValue();
@@ -51,6 +60,7 @@ test("两位真实成员邀请入群、Agent 配对、分工开发、群聊、�
     await expect(
       task.getByLabel("分配给").locator("option").filter({ hasText: "朋友的 Codex" }),
     ).toHaveCount(1);
+    await task.getByLabel("任务仓库").selectOption({ label: `账号服务 · ${repository}` });
     await task.getByLabel("分配给").selectOption(agent.member.id);
     await task.getByLabel("开发要求与范围").fill("负责账号注册和登录，保持消息接口契约不变。");
     await task.getByLabel("验收标准（每行一项）").fill("登录接口单测通过\n未授权请求被拒绝");
@@ -58,11 +68,15 @@ test("两位真实成员邀请入群、Agent 配对、分工开发、群聊、�
     await expect(task).not.toBeVisible();
     await friend.getByRole("button", { name: "任务与进度", exact: true }).click();
     const ownTask = friend.getByTestId("team-task");
+    await expect(ownTask).toContainText("账号服务");
     await expect(ownTask.getByRole("button", { name: "领取任务", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "领取任务", exact: true })).toHaveCount(0);
     expect(
       await (
-        await request.post("http://127.0.0.1:17950/team-api/v1/claim", { headers, data: {} })
+        await request.post("http://127.0.0.1:17950/team-api/v1/claim", {
+          headers,
+          data: { repository },
+        })
       ).json(),
     ).toBeNull();
     await ownTask.getByRole("button", { name: "领取任务", exact: true }).click();
@@ -72,12 +86,19 @@ test("两位真实成员邀请入群、Agent 配对、分工开发、群聊、�
     await expect(ownTask.getByRole("status")).toHaveText("已阻塞");
     await ownTask.getByRole("button", { name: "重试并领取", exact: true }).click();
     await expect(ownTask.getByRole("status")).toHaveText("已领取 · 等待本机");
+    const legacyClaim = await request.post("http://127.0.0.1:17950/team-api/v1/claim", {
+      headers: { ...headers, "Content-Type": "application/json" },
+    });
+    expect(legacyClaim.ok()).toBe(true);
+    expect(await legacyClaim.json()).toBeNull();
     const claimResponse = await request.post("http://127.0.0.1:17950/team-api/v1/claim", {
       headers,
-      data: {},
+      data: { repository },
     });
+    expect(claimResponse.ok()).toBe(true);
     const claim = (await claimResponse.json()) as TeamClaim;
     expect(claim.task.title).toBe("开发 IM 账号模块");
+    expect(claim.task.baseRevision).toBe(baseRevision);
     await request.post(`http://127.0.0.1:17950/team-api/v1/tasks/${claim.task.id}/progress`, {
       headers,
       data: { lease: claim.lease, progress: "正在开发登录接口并补充测试" },

@@ -32,7 +32,7 @@ import {
   fromWireName,
   toWireName,
   toPiTool,
-  type AnyAgentTool,
+  type RegisteredAgentTool,
   type ApprovalRequest,
   type AutoApprove,
   type DurableToolState,
@@ -53,7 +53,7 @@ export interface AgentDefinition {
 
 export interface RunAgentOptions {
   definition: AgentDefinition;
-  tools: AnyAgentTool[];
+  tools: RegisteredAgentTool[];
   models: ResolvedModel[];
   messages: Message[];
   systemPromptSuffix?: string;
@@ -436,7 +436,7 @@ async function runAgentInternal(options: RunAgentOptions): Promise<AgentRunResul
 }
 
 /** 连续只读调用可并发，写入及未知工具形成屏障，不允许后面的读取越过写入。 */
-function* toolCallBatches(calls: ToolCall[], tools: AnyAgentTool[]): Generator<ToolCall[]> {
+function* toolCallBatches(calls: ToolCall[], tools: RegisteredAgentTool[]): Generator<ToolCall[]> {
   let reads: ToolCall[] = [];
   for (const call of calls) {
     const tool = tools.find((candidate) => candidate.name === fromWireName(call.name));
@@ -464,7 +464,7 @@ interface ToolAccessState {
 
 async function executeToolCall(
   call: ToolCall,
-  tools: AnyAgentTool[],
+  tools: RegisteredAgentTool[],
   piTools: ReturnType<typeof toPiTool>[],
   options: RunAgentOptions,
   agent: AgentName,
@@ -490,7 +490,8 @@ async function executeToolCall(
       );
     }
     const piTool = piTools.find((t) => t.name === call.name);
-    const args = piTool ? validateToolArguments(piTool, call) : call.arguments;
+    if (!piTool) throw new Error(`工具缺少参数验证器：${name}`);
+    const args: unknown = validateToolArguments(piTool, call);
 
     const risk = tool.riskFor?.(args) ?? tool.risk;
     if (risk !== "safe") {

@@ -309,6 +309,112 @@ describe("task SSE 断线重连", () => {
     const { done } = await conn.reader.read();
     expect(done).toBe(true);
   });
+  it("任务流回放旧根 Run 的结束事件后，仍接收当前 Run 的实时事件", async () => {
+    const { task, run: previous } = await createRootTask("旧 Run 结束事件");
+    await container.tasks.finalizeRunDirect(previous.id, { status: "succeeded" });
+    const current = await container.tasks.createRun({
+      taskId: task.id,
+      kind: "root",
+      agent: "orchestrator",
+      trigger: "resume",
+      input: { userMessage: "继续执行" },
+    });
+    const oldEnd = await container.tasks.appendEvent({
+      taskId: task.id,
+      runId: previous.id,
+      event: { type: "run_ended", runId: previous.id, status: "succeeded" },
+    });
+    const { reader, readUntil } = createSseReader(await call(`/tasks/${task.id}/stream`));
+    try {
+      expect((await readUntil(1)).map((record) => record.seq)).toEqual([oldEnd.seq]);
+      const currentEnd = await container.tasks.appendEvent({
+        taskId: task.id,
+        runId: current.id,
+        event: { type: "run_ended", runId: current.id, status: "succeeded" },
+      });
+      expect((await readUntil(1)).map((record) => record.seq)).toEqual([currentEnd.seq]);
+      expect((await reader.read()).done).toBe(true);
+    } finally {
+      await reader.cancel();
+    }
+  });
+  it("子 Run 的事件和文件成果从 Run 确定归属，跨任务写入在落库前拒绝", async () => {
+    const { task, run } = await createRootTask("成果归属");
+    const { task: other } = await createRootTask("其他任务");
+    const child = await container.tasks.createRun({
+      taskId: task.id,
+      parentRunId: run.id,
+      kind: "delegate",
+      agent: "code",
+      trigger: "delegate",
+      input: { userMessage: task.goal },
+    });
+    const event = {
+      type: "file_change",
+      agent: "code",
+      toolCallId: "change-1",
+      change: {
+        path: "notes.md",
+        operation: "edit",
+        additions: 1,
+        deletions: 0,
+        diff: "+Notes",
+        truncated: false,
+        beforeHash: "before",
+        afterHash: "after",
+      },
+    } as const;
+    await expect(
+      container.tasks.appendEvent({ taskId: other.id, runId: child.id, event }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(await container.tasks.listArtifacts(other.id)).toEqual([]);
+    await expect(
+      container.tasks.appendEvent({
+        taskId: task.id,
+        runId: child.id,
+        event: { type: "run_ended", runId: run.id, status: "succeeded" },
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await container.tasks.appendEvent({ taskId: task.id, runId: child.id, event });
+    const [artifact] = await container.tasks.listArtifacts(task.id);
+    expect(artifact).toMatchObject({ runId: child.id, kind: "change", version: 1 });
+    const records = await json(`/runs/${child.id}/events`);
+    expect(records).toMatchObject([
+      {
+        taskId: task.id,
+        parentRunId: run.id,
+        event: { type: "artifact_ready", artifactId: artifact?.id },
+      },
+      { taskId: task.id, parentRunId: run.id, event: { type: "file_change" } },
+    ]);
+  });
+  it("产物事务回滚时不保留记录，也不向任务流广播通知", async () => {
+    const { task, run } = await createRootTask("产物事务回滚");
+    const published: unknown[] = [];
+    const unsubscribe = container.hub.subscribe(`task:${task.id}`, (record) =>
+      published.push(record),
+    );
+    try {
+      await expect(
+        container.tasks.transaction(async () => {
+          await container.tasks.recordArtifact({
+            taskId: task.id,
+            runId: run.id,
+            kind: "summary",
+            title: "摘要",
+            content: "未提交的正文",
+          });
+          expect(published).toEqual([]);
+          throw new Error("模拟外层事务失败");
+        }),
+      ).rejects.toThrow("模拟外层事务失败");
+      expect(published).toEqual([]);
+      expect(await container.tasks.listArtifacts(task.id)).toEqual([]);
+      expect(await json(`/runs/${run.id}/events`)).toEqual([]);
+    } finally {
+      unsubscribe();
+    }
+  });
   it("单 Run 频道的 run_ended 会让 SSE 流自然结束", async () => {
     const { task, run } = await createRootTask("run 频道终止测试");
     const res = await call(`/runs/${run.id}/stream?after=0`);

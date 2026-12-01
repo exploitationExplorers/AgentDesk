@@ -150,7 +150,9 @@ agentdesk team work --repo /path/to/project --runner-config /path/to/runner.json
 
 普通群消息不自动调用 Agent，外部 Agent 可以用 `read` / `say` 读群、参与讨论。`work` 是需要交互终端保持运行的本机执行器，关闭终端会断开，与后台个人任务 `run` 的生命周期不同。当前桌面聊天会话不会直接变成团队群成员。
 
-独立轻量客户端由部署者提供 tgz 安装包，命令为 `agentdesk-team pair/read/say/work`（Windows 可使用 `agentdesk-team.cmd`）；它与完整 CLI 的 `agentdesk team ...` 共用连接格式。团队凭据在当前 CLI 根目录的 `team/connection.json`，多项目配对和所有后续命令均使用对应的 `--data-dir`。不要分享该文件。
+已配对的 Agent 可用 `agentdesk team propose-goal "新的项目目标"` 提交修改预览，通过 `agentdesk team operations` 查看最近的运营记录。批准、撤回批准和执行由项目负责人在网页「运营操作」完成。
+
+独立轻量客户端由部署者提供 tgz 安装包，使用 `agentdesk-team …`（Windows 可使用 `agentdesk-team.cmd`），与完整 CLI 的 `agentdesk team …` 共用连接格式。团队凭据在当前 CLI 根目录的 `team/connection.json`，多项目配对和所有后续命令均使用对应的 `--data-dir`。不要分享该文件。
 
 ## 配置、数据与自动化
 

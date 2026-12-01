@@ -96,17 +96,25 @@ export interface AgentTool<TParams extends TSchema = TSchema> {
   restrictsToolsTo?: (result: unknown) => string[] | undefined;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type AnyAgentTool = AgentTool<any>;
+/** Tools share a registry after their schema-specific argument types are erased. */
+export type RegisteredAgentTool = Omit<AgentTool, "riskFor" | "execute" | "describeApproval"> & {
+  riskFor?: (args: unknown) => RiskLevel;
+  execute: (args: unknown, ctx: ToolContext) => Promise<unknown>;
+  describeApproval?: (
+    args: unknown,
+  ) => { title: string; detail: string } | Promise<{ title: string; detail: string }>;
+};
 
-export function defineTool<TParams extends TSchema>(tool: AgentTool<TParams>): AgentTool<TParams> {
-  return tool;
+export function defineTool<TParams extends TSchema>(tool: AgentTool<TParams>): RegisteredAgentTool {
+  // This registry holds heterogeneous schemas. The agent validates model arguments against
+  // this tool's schema before using any callback. Host adapters pass validated inputs onward.
+  return tool as RegisteredAgentTool;
 }
 
 export class ToolRegistry {
-  private readonly tools = new Map<string, AnyAgentTool>();
+  private readonly tools = new Map<string, RegisteredAgentTool>();
 
-  register(...tools: AnyAgentTool[]): this {
+  register(...tools: RegisteredAgentTool[]): this {
     for (const tool of tools) {
       if (this.tools.has(tool.name)) throw new Error(`Tool already registered: ${tool.name}`);
       this.tools.set(tool.name, tool);
@@ -114,12 +122,12 @@ export class ToolRegistry {
     return this;
   }
 
-  get(name: string): AnyAgentTool | undefined {
+  get(name: string): RegisteredAgentTool | undefined {
     return this.tools.get(name);
   }
 
   /** 支持通配：`projects.*` 选中该命名空间下所有工具。 */
-  select(patterns: string[]): AnyAgentTool[] {
+  select(patterns: string[]): RegisteredAgentTool[] {
     const all = [...this.tools.values()];
     return all.filter((tool) =>
       patterns.some((p) =>
@@ -128,7 +136,7 @@ export class ToolRegistry {
     );
   }
 
-  list(): AnyAgentTool[] {
+  list(): RegisteredAgentTool[] {
     return [...this.tools.values()];
   }
 }
@@ -142,7 +150,7 @@ export function fromWireName(name: string): string {
   return name.replace(/__/g, ".");
 }
 
-export function toPiTool(tool: AnyAgentTool): Tool {
+export function toPiTool(tool: RegisteredAgentTool): Tool {
   return {
     name: toWireName(tool.name),
     description: tool.description,

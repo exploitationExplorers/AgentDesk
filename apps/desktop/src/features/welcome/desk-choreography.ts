@@ -1,5 +1,5 @@
 import { MathUtils, Vector3, type Object3D } from "three";
-import { phoneIndex } from "./showcase-scenes";
+import { phoneIndex, type DeskJump } from "./showcase-scenes";
 
 const lanes = [
   { home: [4.8, 1.72, -4.7], end: [0.81, 0.18] },
@@ -144,6 +144,39 @@ export function runAcrossDesk(
   bot.rotation.set(
     0,
     0.18 + (chapter % 2 ? 1 : -1) * moving * 1.24 * scrollDirection + 0.12 * Math.sin(phase),
+    0.045 * Math.cos(phase) + moving * 0.13 * Math.cos(stride),
+  );
+}
+
+export function runBetweenMacChapters(
+  bot: Object3D,
+  lane: number,
+  jump: DeskJump,
+  fraction: number,
+  time: number,
+  scrollDirection: number,
+) {
+  const [x, y, z] = lanes[lane]!.home;
+  const offset = (lane % 3) * 0.045;
+  const cross = smooth(fraction, 0.06 + offset, 0.9 + offset);
+  const moving = Math.sin(Math.PI * cross);
+  const side = lerp(jump.from % 2, jump.to % 2, cross);
+  const perch = lerp(
+    Number(jump.from === phoneIndex - 1),
+    Number(jump.to === phoneIndex - 1),
+    cross,
+  );
+  const phase = time * 2.75 + lane * 1.83;
+  const stride = fraction * 15 + lane;
+  const heading = (jump.from % 2 === 0 ? -1 : 1) * scrollDirection;
+  bot.position.set(
+    lerp(lerp(x, x * 0.61 - 4.4, side), (lane - 3) * 4.35, perch) + moving * heading * 1.4,
+    lerp(y, rimHeight, perch) + 0.32 * tap(phase) ** 5 + moving * 0.9 * tap(stride),
+    lerp(lerp(z, z * 0.48 + 1.6, side), rimDepth, perch) + moving * (lane % 2 ? 1.8 : -1.8),
+  );
+  bot.rotation.set(
+    0,
+    0.18 + 0.12 * Math.sin(phase) + heading * moving * 1.1,
     0.045 * Math.cos(phase) + moving * 0.13 * Math.cos(stride),
   );
 }

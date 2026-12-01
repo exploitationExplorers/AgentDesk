@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { Type } from "@mariozechner/pi-ai";
 import type { AgentName } from "@agentdesk/shared";
-import { defineTool, type AnyAgentTool } from "./tools";
+import { defineTool, type RegisteredAgentTool } from "./tools";
 
 export interface Skill {
   name: string;
@@ -145,7 +145,7 @@ export class SkillRegistry {
       .join("\n\n");
   }
 
-  createLoadTool(): AnyAgentTool {
+  createLoadTool(): RegisteredAgentTool {
     return defineTool({
       name: "skills.load",
       description: "加载指定技能的完整操作指令（SKILL.md）",

@@ -1,9 +1,7 @@
-import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { statfsSync, type Stats } from "node:fs";
+import { statfsSync } from "node:fs";
 import { lstat, readdir, realpath, rm } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { promisify } from "node:util";
 import { z } from "zod";
 import { completeStructured, type ModelResolver } from "@agentdesk/agent-core";
 import {
@@ -46,8 +44,16 @@ import {
 } from "./disk-rules";
 import { discoverVolumes, volumeForPath, type VolumeRoot } from "./disk-volumes";
 import { inspectVolume } from "./disk-inventory";
+import { diskIdentity, existsDiskEntry, measureDiskItem } from "./disk-measurement";
+import { inspectDiskRepository } from "./disk-repository";
+import {
+  emptyTrash,
+  moveToTrash,
+  removeContents,
+  revealDiskItem,
+  windowsRecycleState,
+} from "./disk-system";
 
-const execFileAsync = promisify(execFile);
 const SCAN_TTL_MS = 30 * 60_000;
 
 interface InternalItem {
@@ -78,14 +84,6 @@ interface StoredScan {
   items: InternalItem[];
   status: DiskStatus;
   usage: DiskUsageEntry[];
-}
-
-interface Measured {
-  bytes: number;
-  newestMs: number;
-  truncated: boolean;
-  hasGit: boolean;
-  identity: string;
 }
 
 const ReviewSchema = z.object({
@@ -556,20 +554,7 @@ export class DiskService {
     const scan = this.requireScan(scanId);
     const item = scan.items.find((candidate) => candidate.id === id);
     if (!item) throw new AppError(ErrorCode.NotFound, "扫描结果里没有这一项");
-    if (item.mode === "recycle" && this.env.platform === "win32") {
-      openDetached("explorer.exe", ["shell:RecycleBinFolder"]);
-      return;
-    }
-    const target = item.mode === "recycle" ? join(this.env.home, ".Trash") : item.path;
-    if (this.env.platform === "win32") {
-      openDetached("explorer.exe", [`/select,${target}`]);
-      return;
-    }
-    if (this.env.platform === "darwin") {
-      openDetached("open", ["-R", target]);
-      return;
-    }
-    openDetached("xdg-open", [target]);
+    revealDiskItem(this.env, item.path, item.mode === "recycle");
   }
 
   private specFromRule(rule: DiskRule) {
@@ -618,7 +603,7 @@ export class DiskService {
     }
     const allowance = Math.min(budget.left, this.limits.maxEntriesPerItem);
     const perItem = { left: allowance };
-    const measured = await measure(
+    const measured = await measureDiskItem(
       info.realPath,
       perItem,
       (path) => !isProtectedPath(path, this.env, prefixes),
@@ -709,7 +694,7 @@ export class DiskService {
         } catch {
           continue;
         }
-        if (!file && (await existsDir(join(target, ".git")))) continue;
+        if (!file && (await existsDiskEntry(join(target, ".git")))) continue;
         await consider(target, {
           title: entry.name,
           category: "user",
@@ -746,7 +731,7 @@ export class DiskService {
       if (!st.isDirectory() || st.isSymbolicLink()) return null;
       const realPath = await realpath(trash);
       if (pathKey(realPath, "darwin") !== pathKey(trash, "darwin")) return null;
-      const measured = await measure(realPath, { left: this.limits.maxEntriesPerItem });
+      const measured = await measureDiskItem(realPath, { left: this.limits.maxEntriesPerItem });
       if (!measured || measured.truncated || measured.bytes < this.limits.knownMinBytes)
         return null;
       return {
@@ -803,7 +788,7 @@ export class DiskService {
     if (item.mode === "recycle") {
       const bytes = await this.readTrashBytes(volumePath, item);
       if (bytes !== item.bytes) return { ok: false, reason: "回收站内容已变化，请重新扫描" };
-      const emptied = await this.emptyTrash(volumePath);
+      const emptied = await emptyTrash(this.env, volumePath);
       return emptied.ok ? { ok: true, action: "delete" } : { ok: false, reason: emptied.reason };
     }
     let realPath: string;
@@ -836,7 +821,7 @@ export class DiskService {
       return { ok: false, reason: "路径不在允许清理的范围内" };
     }
     if (!isFile) {
-      const measured = await measure(
+      const measured = await measureDiskItem(
         realPath,
         { left: this.limits.maxEntriesPerItem },
         (path) =>
@@ -873,47 +858,10 @@ export class DiskService {
       return state && String(state.items) === item.contentsIdentity ? state.bytes : null;
     }
     if (this.env.platform !== "darwin") return null;
-    const measured = await measure(item.path, { left: this.limits.maxEntriesPerItem });
+    const measured = await measureDiskItem(item.path, { left: this.limits.maxEntriesPerItem });
     return measured && !measured.truncated && measured.identity === item.contentsIdentity
       ? measured.bytes
       : null;
-  }
-
-  private async emptyTrash(
-    volumePath: string,
-  ): Promise<{ ok: true } | { ok: false; reason: string }> {
-    try {
-      if (this.env.platform === "win32") {
-        await execFileAsync(
-          "powershell.exe",
-          [
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            "Clear-RecycleBin -DriveLetter $env:AGENTDESK_RECYCLE_DRIVE -Force -ErrorAction Stop",
-          ],
-          {
-            windowsHide: true,
-            timeout: 60_000,
-            env: { ...process.env, AGENTDESK_RECYCLE_DRIVE: volumePath[0] },
-          },
-        );
-        return { ok: true };
-      }
-      if (this.env.platform === "darwin") {
-        const trash = join(this.env.home, ".Trash");
-        const realPath = await realpath(trash);
-        if (pathKey(realPath, "darwin") !== pathKey(trash, "darwin")) {
-          return { ok: false, reason: "废纸篓路径异常" };
-        }
-        await removeContents(realPath);
-        return { ok: true };
-      }
-      return { ok: false, reason: "当前系统没有回收站清理" };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "无法清空回收站";
-      return { ok: false, reason: message };
-    }
   }
 
   private prefixes(): string[] {
@@ -952,53 +900,6 @@ export class DiskService {
       optionalBytes,
       partial: scan.partial,
     };
-  }
-}
-
-function diskIdentity(stat: Stats): string {
-  return JSON.stringify([stat.dev, stat.ino, stat.mode, stat.size, stat.mtimeMs, stat.ctimeMs]);
-}
-
-async function inspectDiskRepository(directory: string): Promise<DiskDirectoryUsage["git"]> {
-  const marker = await lstat(join(directory, ".git")).catch(() => undefined);
-  if (!marker?.isDirectory() && !marker?.isFile()) return undefined;
-  try {
-    const options = { timeout: 2500, windowsHide: true, maxBuffer: 256 * 1024 };
-    const config = await execFileAsync(
-      "git",
-      ["-C", directory, "config", "--name-only", "--null", "--list"],
-      options,
-    );
-    // status 可能调用仓库配置的外部 clean filter。遇到这种仓库只报告无法核对。
-    if (config.stdout.split("\0").some((key) => key.startsWith("filter."))) return null;
-    const { stdout } = await execFileAsync(
-      "git",
-      [
-        "--no-optional-locks",
-        "-c",
-        "core.fsmonitor=false",
-        "-c",
-        "core.untrackedCache=false",
-        "-c",
-        "core.hooksPath=",
-        "-C",
-        directory,
-        "status",
-        "--porcelain=v2",
-        "--branch",
-        "--untracked-files=normal",
-        "--ignore-submodules=all",
-      ],
-      options,
-    );
-    const lines = stdout.split("\n");
-    const ahead = /^# branch\.ab \+(\d+) -\d+\r?$/m.exec(stdout);
-    return {
-      dirty: lines.some((line) => /^[12u?] /.test(line)),
-      ahead: ahead ? Number(ahead[1]) : null,
-    };
-  } catch {
-    return null;
   }
 }
 
@@ -1056,186 +957,6 @@ function daysSince(mtimeMs: number): number {
   return Math.max(0, Math.floor((Date.now() - mtimeMs) / 86_400_000));
 }
 
-async function existsDir(target: string): Promise<boolean> {
-  try {
-    const st = await lstat(target);
-    return st.isDirectory() || st.isFile();
-  } catch {
-    return false;
-  }
-}
-
-async function measure(
-  target: string,
-  budget: { left: number },
-  canRead: (path: string) => boolean = () => true,
-): Promise<Measured | null> {
-  let rootStat;
-  try {
-    rootStat = await lstat(target);
-  } catch {
-    return null;
-  }
-  if (rootStat.isSymbolicLink()) return null;
-  if (rootStat.isFile()) {
-    budget.left -= 1;
-    return {
-      bytes: rootStat.size,
-      newestMs: rootStat.mtimeMs,
-      truncated: false,
-      hasGit: false,
-      identity: diskIdentity(rootStat),
-    };
-  }
-  if (!rootStat.isDirectory()) return null;
-  let bytes = 0;
-  let newestMs = rootStat.mtimeMs;
-  let truncated = false;
-  let hasGit = await existsDir(join(target, ".git"));
-  const identity = createHash("sha256").update(diskIdentity(rootStat));
-  const stack = [target];
-  while (stack.length > 0) {
-    const dir = stack.pop()!;
-    let entries;
-    try {
-      entries = await readdir(dir, { withFileTypes: true });
-    } catch {
-      truncated = true;
-      continue;
-    }
-    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-      if (budget.left <= 0) {
-        truncated = true;
-        break;
-      }
-      budget.left -= 1;
-      if (entry.isSymbolicLink()) {
-        truncated = true;
-        continue;
-      }
-      const child = join(dir, entry.name);
-      if (entry.name.toLowerCase() === ".git") hasGit = true;
-      if (
-        !canRead(child) ||
-        [".ssh", ".gnupg", ".aws", ".codex", ".claude"].includes(entry.name.toLowerCase())
-      ) {
-        truncated = true;
-        continue;
-      }
-      try {
-        const st = await lstat(child);
-        if (st.isSymbolicLink() || st.dev !== rootStat.dev || (!st.isDirectory() && !st.isFile())) {
-          truncated = true;
-          continue;
-        }
-        identity.update(JSON.stringify([child, diskIdentity(st)]));
-        if (st.isDirectory()) stack.push(child);
-        else bytes += st.size;
-        if (st.mtimeMs > newestMs) newestMs = st.mtimeMs;
-      } catch {
-        // 被占用或没有权限的文件不计入
-        truncated = true;
-      }
-    }
-    if (truncated) break;
-  }
-  return { bytes, newestMs, truncated, hasGit, identity: identity.digest("hex") };
-}
-
-async function removeContents(dir: string): Promise<void> {
-  const entries = await readdir(dir, { withFileTypes: true });
-  let removed = 0;
-  let failed = 0;
-  for (const entry of entries) {
-    const child = join(dir, entry.name);
-    try {
-      await rm(child, { recursive: !entry.isSymbolicLink(), force: true });
-      removed += 1;
-    } catch {
-      failed += 1;
-    }
-  }
-  if (failed > 0)
-    throw new Error(
-      removed === 0
-        ? "文件正在使用，没有删除任何内容"
-        : `仅处理了 ${removed} 项，另有 ${failed} 项无法删除`,
-    );
-}
-
-async function moveToTrash(target: string, platform: NodeJS.Platform): Promise<void> {
-  if (platform === "win32") {
-    await execFileAsync(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        [
-          "Add-Type -AssemblyName Microsoft.VisualBasic",
-          "$path = $env:AGENTDESK_TRASH_PATH",
-          "if (-not (Test-Path -LiteralPath $path)) { exit 2 }",
-          "if ((Get-Item -LiteralPath $path).PSIsContainer) {",
-          "  [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($path, 'OnlyErrorDialogs', 'SendToRecycleBin')",
-          "} else {",
-          "  [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($path, 'OnlyErrorDialogs', 'SendToRecycleBin')",
-          "}",
-        ].join("\n"),
-      ],
-      {
-        windowsHide: true,
-        timeout: 60_000,
-        env: { ...process.env, AGENTDESK_TRASH_PATH: target },
-      },
-    );
-    return;
-  }
-  if (platform === "darwin") {
-    if (/["\r\n]/.test(target)) throw new Error("路径包含无法安全移交废纸篓的字符");
-    await execFileAsync(
-      "osascript",
-      ["-e", `tell application "Finder" to delete POSIX file ${JSON.stringify(target)}`],
-      { timeout: 60_000 },
-    );
-    return;
-  }
-  throw new Error("当前系统没有回收站，请在设置里改成直接删除");
-}
-
-async function windowsRecycleState(
-  volumePath: string,
-): Promise<{ bytes: number; items: number } | null> {
-  try {
-    const { stdout } = await execFileAsync(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        [
-          "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class AgentDeskRecycle { [StructLayout(LayoutKind.Sequential, Pack=8)] public struct Info { public int cbSize; public long bytes; public long items; } [DllImport(\"shell32.dll\", CharSet=CharSet.Unicode)] public static extern int SHQueryRecycleBin(string root, ref Info info); }'",
-          "$info = New-Object AgentDeskRecycle+Info",
-          "$info.cbSize = [System.Runtime.InteropServices.Marshal]::SizeOf($info)",
-          "if ([AgentDeskRecycle]::SHQueryRecycleBin($env:AGENTDESK_RECYCLE_ROOT, [ref]$info) -ne 0) { exit 1 }",
-          "'{0} {1}' -f $info.bytes, $info.items",
-        ].join("\n"),
-      ],
-      {
-        windowsHide: true,
-        timeout: 20_000,
-        env: { ...process.env, AGENTDESK_RECYCLE_ROOT: volumePath },
-      },
-    );
-    const match = /^(\d+) (\d+)$/.exec(String(stdout).trim());
-    if (!match) return null;
-    const bytes = Number(match[1]);
-    const items = Number(match[2]);
-    return Number.isSafeInteger(bytes) && Number.isSafeInteger(items) ? { bytes, items } : null;
-  } catch {
-    return null;
-  }
-}
-
 async function firefoxCaches(env: DiskEnv): Promise<string[]> {
   if (env.platform !== "win32") return [];
   const root = join(env.local, "Mozilla", "Firefox", "Profiles");
@@ -1282,11 +1003,6 @@ async function jetbrainsCaches(env: DiskEnv): Promise<string[]> {
     }
   }
   return found;
-}
-
-function openDetached(command: string, args: string[]): void {
-  const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
-  child.unref();
 }
 
 export { formatBytes };

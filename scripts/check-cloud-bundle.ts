@@ -82,20 +82,20 @@ try {
     },
   });
   const submissions = new TaskSubmissionService(database, tasks);
-  const first = submissions.submit({
+  const first = await submissions.submit({
     goal: "Linux task persistence smoke",
     idempotencyKey: "linux-smoke",
   });
-  tasks.enqueue(first.run.id);
+  await tasks.enqueue(first.run.id);
   const deadline = Date.now() + 5_000;
-  while (tasks.getRun(first.run.id)?.status !== "succeeded" && Date.now() < deadline)
+  while ((await tasks.getRun(first.run.id))?.status !== "succeeded" && Date.now() < deadline)
     await delay(20);
-  assert.equal(tasks.getRun(first.run.id)?.resultText, "linux-task-smoke");
+  assert.equal((await tasks.getRun(first.run.id))?.resultText, "linux-task-smoke");
   database.close();
   database = openDatabase(directory);
   const restarted = new TaskService(database.db, new EventHub());
-  assert.equal(restarted.getRun(first.run.id)?.status, "succeeded");
-  const replay = new TaskSubmissionService(database, restarted).submit({
+  assert.equal((await restarted.getRun(first.run.id))?.status, "succeeded");
+  const replay = await new TaskSubmissionService(database, restarted).submit({
     goal: "Linux task persistence smoke",
     idempotencyKey: "linux-smoke",
   });

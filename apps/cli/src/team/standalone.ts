@@ -9,6 +9,8 @@ const help = `AgentDesk 团队连接端
 agentdesk-team pair --server https://你的团队地址
 agentdesk-team read
 agentdesk-team say "项目讨论"
+agentdesk-team operations
+agentdesk-team propose-goal "新的项目目标"
 agentdesk-team work --repo 仓库根目录 --runner-config 本机配置.json
 
 每个项目可通过 --data-dir 指定独立连接目录。

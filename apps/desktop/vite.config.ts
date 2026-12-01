@@ -30,7 +30,7 @@ export default defineConfig(({ mode }) => ({
     port: 1420,
     strictPort: true,
     host: host || false,
-    hmr: host ? { protocol: "ws", host, port: 1421 } : undefined,
+    ws: host ? { protocol: "ws", host, port: 1421 } : undefined,
     watch: { ignored: ["**/src-tauri/**"] },
   },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
@@ -45,11 +45,11 @@ export default defineConfig(({ mode }) => ({
       : {},
   build: {
     target: "es2022",
-    minify: !process.env.TAURI_ENV_DEBUG ? "esbuild" : false,
+    minify: !process.env.TAURI_ENV_DEBUG,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
     chunkSizeWarningLimit: 3500,
     // WorkBuddy 同款：独立 /slide/pc.html 供 iframe 嵌入 PPT 编辑器。
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         main: resolve(root, "index.html"),
         slide: resolve(root, "slide/pc.html"),

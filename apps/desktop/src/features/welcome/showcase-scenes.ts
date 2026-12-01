@@ -4,11 +4,13 @@ import {
   Code2,
   GitPullRequest,
   MessagesSquare,
+  Network,
+  Search,
   Smartphone,
   Workflow,
 } from "lucide-react";
 import mobile from "./previews/mobile-tasks.jpg";
-import desk from "./previews/mac-desk.jpg";
+import desk from "./previews/mac-desk.webp";
 import code from "./previews/code@2x.webp";
 import team from "../../../../../assets/screenshots/team-execution.png";
 import projects from "./previews/projects@2x.webp";
@@ -17,22 +19,22 @@ import interview from "./previews/interview@2x.webp";
 import workflow from "./previews/workflow@2x.webp";
 import deploy from "./previews/deploy@2x.webp";
 import learning from "./previews/learning@2x.webp";
+import sessionHub from "./previews/session-hub.webp";
+import sessionSearch from "./previews/session-search.webp";
+import collaboration from "./previews/collaboration.webp";
 
 export const scenes = [
   {
     kind: "laptop",
     camera: { radius: 107, pitch: 0.3, yaw: 0.24, targetHeight: 8 },
-    title: "对话与会话",
+    title: "Agent 对话",
     headline: ["你的 Agent", "工作台。"],
     icon: MessagesSquare,
     image: desk,
     caption: "AgentDesk 桌面工作台",
     tint: "#b6eed5",
     description: "从一次对话开始，让 Agent 读代码、跑任务。离开电脑，也能在手机上接着看进度。",
-    links: [
-      ["打开 Bot", "/"],
-      ["会话中心", "/session-hub"],
-    ],
+    links: [["打开 Bot", "/"]],
   },
   {
     kind: "editor",
@@ -61,6 +63,32 @@ export const scenes = [
     description:
       "连接自部署的远程工作台，在手机浏览器里发起任务、查看执行记录，处理需要你确认的审批。",
     links: [],
+  },
+  {
+    kind: "sessions",
+    camera: { radius: 79, pitch: 0.16, yaw: -0.1, targetHeight: 13 },
+    title: "会话中心",
+    headline: ["找回会话，", "接着做。"],
+    icon: Search,
+    image: sessionSearch,
+    caption: "会话中心按 PR #128 搜索并打开 Cursor 会话",
+    tint: "#dccaff",
+    description:
+      "在同一个地方查找 Codex、Cursor 和 Claude Code 的会话。用 PR 编号、分支名或关键词定位记录，一键回到原来的工具。",
+    links: [["打开会话中心", "/session-hub"]],
+  },
+  {
+    kind: "collaboration",
+    camera: { radius: 79, pitch: 0.16, yaw: 0.1, targetHeight: 13 },
+    title: "Agent 协作视图",
+    headline: ["谁在跑，", "跑到哪了。"],
+    icon: Network,
+    image: collaboration,
+    caption: "Agent 协作视图中的主控调度、子 Agent 和成果交付",
+    tint: "#c9e4fc",
+    description:
+      "在编码工作台看主控分派任务、子 Agent 并行执行。沿着协作图追踪进度，完成后直接查看交付成果。",
+    links: [["进入编码工作台", "/code"]],
   },
   {
     kind: "board",
@@ -140,6 +168,14 @@ export const tourPoints: Partial<Record<TourKind, readonly DemoPoint[]>> = {
     { title: "查看任务", description: "离开电脑后，也能看到哪些任务还在运行。" },
     { title: "接着处理", description: "点进任务，查看执行详情和待确认的操作。" },
   ],
+  sessions: [
+    { title: "集中查看会话", description: "按工具或设备筛选，找到上次的工作。", image: sessionHub },
+    {
+      title: "按 PR 检索并继续",
+      description: "输入 #128 查找相关会话，选中结果后回到 Cursor。",
+      image: sessionSearch,
+    },
+  ],
   journal: [
     { title: "安排学习", description: "在成长中心留下计划和学习记录。", image: learning },
     { title: "发现技术趋势", description: "从技术热榜里挑一个值得深挖的方向。", image: feed },
@@ -147,9 +183,30 @@ export const tourPoints: Partial<Record<TourKind, readonly DemoPoint[]>> = {
   ],
 };
 
+export const collaborationIndex = scenes.findIndex((scene) => scene.kind === "collaboration");
 export const phoneIndex = scenes.findIndex((scene) => scene.kind === "phone");
 
 export function phoneTravel(progress: number) {
   const near = Math.max(0, Math.min(1, (0.92 - Math.abs(progress - phoneIndex)) / 0.86));
   return near * near * (3 - 2 * near);
+}
+
+export type DeskJump = { from: number; to: number };
+
+export function deskFrame(progress: number, jump?: DeskJump) {
+  const from = jump?.from ?? Math.floor(progress);
+  const to = jump?.to ?? Math.min(from + 1, scenes.length - 1);
+  const phase = to === from ? 0 : Math.max(0, Math.min(1, (progress - from) / (to - from)));
+  const mix = phase * phase * (3 - 2 * phase);
+  const fromSide = from % 2;
+  const toSide = to % 2;
+  return {
+    from,
+    to,
+    phase,
+    mix,
+    side: fromSide + (toSide - fromSide) * mix,
+    open: Math.sin(Math.PI * mix),
+    travel: jump ? 0 : phoneTravel(progress),
+  };
 }

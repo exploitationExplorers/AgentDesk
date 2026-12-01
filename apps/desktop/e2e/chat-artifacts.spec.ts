@@ -8,6 +8,12 @@ import { artifactContent } from "../../sidecar/src/services/artifact-files";
 import { registerDocumentTools } from "../../sidecar/src/agents/document-tools";
 import { ToolRegistry, type ToolContext } from "../../../packages/agent-core/src/index";
 
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/disk/status*", (route) =>
+    route.fulfill({ json: { status: "ok", volumes: [] } }),
+  );
+});
+
 /** 可控 SSE 用于验证每批到达前后的界面，并重放刷新前已接收的事件。 */
 async function controlTaskStream(page: Page, taskId: string, runId: string) {
   await page.addInitScript(
@@ -25,11 +31,11 @@ async function controlTaskStream(page: Page, taskId: string, runId: string) {
         construct(target, args) {
           if (!String(args[0]).includes(`/tasks/${taskId}/stream`))
             return Reflect.construct(target, args);
-          const source = {
+          const source = Object.assign(new EventTarget(), {
             onmessage: null as ((event: MessageEvent) => void) | null,
             onerror: null,
             close: () => listeners.delete(receive),
-          };
+          });
           const receive = (record: unknown) =>
             source.onmessage?.(new MessageEvent("message", { data: JSON.stringify(record) }));
           listeners.add(receive);

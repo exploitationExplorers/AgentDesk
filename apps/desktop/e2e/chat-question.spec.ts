@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/disk/status*", (route) =>
+    route.fulfill({ json: { status: "ok", volumes: [] } }),
+  );
+});
+
 test("追问卡片直接提交选项且不会出现全局审批浮窗", async ({ page }, testInfo) => {
   let pending = true;
   let answer = "";
@@ -64,7 +70,7 @@ test("追问卡片直接提交选项且不会出现全局审批浮窗", async ({
     },
   );
 
-  await page.goto("/");
+  await page.goto("/#/");
   await expect(page.getByRole("region", { name: "待回答的问题" })).toHaveCount(0);
   await page.getByRole("link", { name: "查看等待回复的对话" }).click();
   await expect(page).toHaveURL(/c=demo-question/);
@@ -236,7 +242,7 @@ test("主题切换在全局生效", async ({ page }) => {
       JSON.stringify({ state: { theme: "light", sidebarCollapsed: false }, version: 0 }),
     );
   });
-  await page.goto("/");
+  await page.goto("/#/settings");
   await expect(page.locator("html.dark")).toHaveCount(0);
   await page.getByRole("switch", { name: "浅色主题" }).first().click();
   await expect(page.locator("html.dark")).toHaveCount(1);

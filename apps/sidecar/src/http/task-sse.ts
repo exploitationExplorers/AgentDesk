@@ -1,7 +1,8 @@
 import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { EventHub } from "../events";
-import type { RunEventRecord, TaskService } from "../services/tasks";
+import type { RunEventRecord } from "@agentdesk/shared";
+import type { TaskService } from "../services/tasks";
 /**
  * Task/Run 频道不调用 hub.retain()：内存缓冲只能回放"进程存活期间"的事件，
  * 而断线补齐需要跨越任意长的离线窗口，必须以 run_events 表的自增 seq 为准直接查库；
@@ -28,7 +29,7 @@ export function taskChannelToSse(
     runId?: string;
   },
   initialAfter: number,
-  isTerminal: (record: RunEventRecord) => boolean,
+  isTerminal: (record: RunEventRecord) => boolean | Promise<boolean>,
 ) {
   return streamSSE(c, async (stream) => {
     const release = await tasks.pinEventHistory(filter);
@@ -38,7 +39,7 @@ export function taskChannelToSse(
         await stream.writeSSE({ event: "history_expired", data: JSON.stringify(expired) });
         return;
       }
-      let closed = false;
+      let closed = stream.aborted;
       const queue: QueueItem[] = [];
       let wake: (() => void) | null = null;
       const push = (item: QueueItem) => {
@@ -75,6 +76,7 @@ export function taskChannelToSse(
         // 3) 排空订阅期间攒下的队列，按 seq 去重
         const buffered = queue.splice(0, queue.length);
         for (const item of buffered) {
+          if (closed) return;
           if (isPing(item)) continue;
           if (item.seq <= lastSentSeq) continue;
           await writeRecord(item);
@@ -83,7 +85,7 @@ export function taskChannelToSse(
         // 打开流，这期间 Run 可能已经真正执行完毕），此时历史补齐 + 排空缓冲里最新的一条就已经是
         // 终止事件，必须立即收尾；否则会一直挂到下一次心跳才收到一条孤立的 ping，连接无限挂起
         // （不会再有任何新事件触发下面"持续监听"循环里的终止判断）。
-        if (lastWritten && isTerminal(lastWritten)) {
+        if (lastWritten && (await isTerminal(lastWritten))) {
           return;
         }
         // 5) 心跳：推入同一队列以和真实事件串行写入流
@@ -106,7 +108,7 @@ export function taskChannelToSse(
             if (item.seq <= lastSentSeq) continue;
             await writeRecord(item);
             // 7) 终止条件：run_ended 命中订阅的 run，或任务级订阅命中根 Run 的 run_ended
-            if (isTerminal(item)) break;
+            if (await isTerminal(item)) break;
           }
         } finally {
           clearInterval(heartbeat);

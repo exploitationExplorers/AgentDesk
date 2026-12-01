@@ -8,11 +8,15 @@ export default tseslint.config(
   {
     ignores: [
       "**/dist/**",
+      "**/dist-cloud/**",
+      "**/dist-team/**",
+      "**/dist-welcome/**",
       "**/bin/**",
       "**/node_modules/**",
       "**/src-tauri/target/**",
       "**/src-tauri/gen/**",
       "**/.turbo/**",
+      "**/.tmp*/**",
       "**/playwright-report/**",
       "packages/autoloop-runtime/vendor/**",
       "crates/**/target/**",

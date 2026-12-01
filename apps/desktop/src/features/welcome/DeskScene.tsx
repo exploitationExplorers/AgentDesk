@@ -1,18 +1,20 @@
 import { type CSSProperties } from "react";
 import { MacDesk } from "./MacDesk";
 import { PhoneDisplay } from "./DeskDevices";
-import { phoneTravel } from "./showcase-scenes";
+import type { deskFrame, DeskJump } from "./showcase-scenes";
 
-export function frameCamera(stage: HTMLElement, progress: number) {
+export function frameCamera(
+  stage: HTMLElement,
+  progress: number,
+  frame: ReturnType<typeof deskFrame>,
+  jump?: DeskJump,
+) {
   stage.dataset.deskProgress = String(progress);
-  const chapter = Math.floor(progress);
-  const phase = progress - chapter;
-  const handoff = phase * phase * (3 - 2 * phase);
-  const side = chapter % 2 === 0 ? handoff : 1 - handoff;
-  stage.style.setProperty("--desk-side", String(side));
-  const open = Math.sin(Math.PI * handoff);
-  stage.style.setProperty("--desk-open", String(open));
-  stage.style.setProperty("--phone-travel", String(phoneTravel(progress)));
+  if (jump) stage.dataset.deskJump = `${jump.from}:${jump.to}`;
+  else delete stage.dataset.deskJump;
+  stage.style.setProperty("--desk-side", String(frame.side));
+  stage.style.setProperty("--desk-open", String(frame.open));
+  stage.style.setProperty("--phone-travel", String(frame.travel));
 }
 
 function Crew() {

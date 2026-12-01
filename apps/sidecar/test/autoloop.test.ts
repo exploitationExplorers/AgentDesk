@@ -190,9 +190,13 @@ it("真实 Hub：写文件后等待释放额度，重启回答续办同一 Task�
   );
   expect(writeAfter).not.toHaveBeenCalled();
   expect(await container.tasks.listRuns(task.id)).toHaveLength(2);
-  expect(
-    (await container.tasks.listArtifacts(task.id)).some((a) => a.title.endsWith(".pptx")),
-  ).toBe(true);
+  const artifacts = await container.tasks.listArtifacts(task.id);
+  expect(artifacts.some((artifact) => artifact.title.endsWith(".pptx"))).toBe(true);
+  const events = await container.tasks.eventsAfter({ taskId: task.id, after: 0, limit: 500 });
+  const announced = events.flatMap(({ event }) =>
+    event.type === "artifact_ready" ? [event.artifactId] : [],
+  );
+  expect(announced.sort()).toEqual(artifacts.map(({ id }) => id).sort());
   expect(container.autoloop.listInteractions(task.id).filter((c) => c.kind === "ask")).toHaveLength(
     1,
   );

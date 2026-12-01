@@ -5,6 +5,7 @@ import { cors } from "hono/cors";
 import { z } from "zod";
 import { AppError, ErrorCode } from "@agentdesk/shared";
 import type { TeamService, TeamActor } from "../../services/team";
+import { teamOperationRoutes } from "./team-operations";
 
 const safeEqual = (left: string, right: string) => {
   const a = Buffer.from(left),
@@ -75,13 +76,26 @@ export function teamRoutes(
       .parse(await c.req.json());
     return c.json(await service.revoke(c.get("actor"), c.req.param("id"), input.connectionOnly));
   });
+  app.route("/operations", teamOperationRoutes(service.operations));
   app.post("/messages", async (c) =>
     c.json(await service.message(c.get("actor"), await c.req.json()), 201),
+  );
+  app.post("/repositories", async (c) =>
+    c.json(await service.addRepository(c.get("actor"), await c.req.json()), 201),
   );
   app.post("/tasks", async (c) =>
     c.json(await service.createTask(c.get("actor"), await c.req.json()), 201),
   );
-  app.post("/claim", async (c) => c.json(await service.claim(c.get("actor"))));
+  app.post("/claim", async (c) => {
+    const body = await c.req.text();
+    let input: unknown = {};
+    try {
+      if (body.trim()) input = JSON.parse(body);
+    } catch {
+      throw new AppError(ErrorCode.BadRequest, "请求需要有效的 JSON");
+    }
+    return c.json(await service.claim(c.get("actor"), input));
+  });
   app.get("/tasks/:id/events", async (c) => {
     const after = z.coerce
       .number()

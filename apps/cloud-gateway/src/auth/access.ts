@@ -40,6 +40,13 @@ export function verifyCsrf(value: string | undefined, sessionId: string, secret:
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected))
     throw new AppError(ErrorCode.Forbidden, "请求验证已失效，请刷新页面");
 }
+
+export function requireRecentAuthentication(authenticatedAt: string, message: string): void {
+  const age = Date.now() - Date.parse(authenticatedAt);
+  if (!Number.isFinite(age) || age > 15 * 60_000 || age < -5000)
+    throw new AppError(ErrorCode.Unauthorized, message);
+}
+
 export async function requireSession(
   auth: GatewayAuth,
   store: GatewayStore,

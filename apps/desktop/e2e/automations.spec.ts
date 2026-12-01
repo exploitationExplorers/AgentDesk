@@ -7,6 +7,12 @@ import type {
   Task,
 } from "@agentdesk/shared";
 
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/disk/status*", (route) =>
+    route.fulfill({ json: { status: "ok", volumes: [] } }),
+  );
+});
+
 const now = new Date().toISOString();
 const binding: AutomationBinding = {
   id: "weekly",
@@ -220,11 +226,11 @@ test("等待问题跨刷新保留预览，显式回答只提交一次并继续�
         construct(target, args) {
           if (!String(args[0]).includes(`/tasks/${taskId}/stream`))
             return Reflect.construct(target, args);
-          const source = {
+          const source = Object.assign(new EventTarget(), {
             onmessage: null as ((event: MessageEvent) => void) | null,
             onerror: null,
             close: () => {},
-          };
+          });
           queueMicrotask(() => {
             const records = [
               {

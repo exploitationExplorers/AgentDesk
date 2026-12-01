@@ -4,11 +4,19 @@ import { AppError, ErrorCode } from "@agentdesk/shared";
 export function suspensionTimer(
   suspension?: DurableSuspension,
 ): { at: string; about: string } | undefined {
-  const payload = suspension?.request.payload as
-    { kind?: string; at?: string; about?: string } | undefined;
-  return payload?.kind === "timer" && payload.at && payload.about
-    ? { at: payload.at, about: payload.about }
-    : undefined;
+  const payload = suspension?.request.payload;
+  if (!payload || typeof payload !== "object" || !("kind" in payload) || payload.kind !== "timer")
+    return undefined;
+  if (
+    "at" in payload &&
+    typeof payload.at === "string" &&
+    payload.at &&
+    "about" in payload &&
+    typeof payload.about === "string" &&
+    payload.about
+  )
+    return { at: payload.at, about: payload.about };
+  return undefined;
 }
 
 /** 等待时间和等待回答使用同一安全挂起点，时间到后由 Hub 派发续办。 */

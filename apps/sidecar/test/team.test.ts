@@ -348,6 +348,68 @@ it("失败检查不能验收，Agent 不能拍板；集成等所有依赖通过�
     service.review(root, dev.id, { action: "revise", note: "修改已验收版本" }),
   ).rejects.toThrow("已结束");
 });
+
+it("仓库绑定只允许负责人在本项目登记，存量项目保留主仓配置", async () => {
+  const { root, human, bot, friend } = await fixture();
+  const input = {
+    name: "Web 客户端",
+    repository: "https://github.com/team/web.git",
+    baseRevision: "c".repeat(40),
+  };
+  await expect(service.addRepository(human, input)).rejects.toThrow();
+  await expect(service.addRepository(bot, input)).rejects.toThrow();
+  await expect(
+    service.addRepository(root, {
+      ...input,
+      repository: project.repository.replace(/\.git$/, "/"),
+    }),
+  ).rejects.toThrow("已属于项目");
+  const binding = await service.addRepository(root, input);
+  await expect(service.addRepository(root, input)).rejects.toThrow("已属于项目");
+  const { room } = await service.detail(human);
+  expect(room.repository).toBe(project.repository);
+  expect(room.baseRevision).toBe(project.baseRevision);
+  expect(room.additionalRepositories).toEqual([binding]);
+
+  const otherOwner = await actor(await service.create(project));
+  const otherBinding = await service.addRepository(otherOwner, input);
+  await expect(task(root, friend.member.id, { repositoryId: otherBinding.id })).rejects.toThrow(
+    "仓库不属于此项目",
+  );
+});
+
+it("第二仓任务等待跨仓依赖验收，只由匹配仓库的 Runner 领取", async () => {
+  const { root, friend, bot, human } = await fixture();
+  const binding = await service.addRepository(root, {
+    name: "Web 客户端",
+    repository: "https://github.com/team/web.git",
+    baseRevision: "c".repeat(40),
+  });
+  const upstream = await task(root, friend.member.id);
+  const assignment = { repositoryId: binding.id, dependsOn: [upstream.id] };
+  const web = await task(root, friend.member.id, assignment);
+  expect(web.baseRevision).toBe(binding.baseRevision);
+  await expect(task(root, friend.member.id, { ...assignment, kind: "integrate" })).rejects.toThrow(
+    "集成任务只能合并同一仓库的交付",
+  );
+  await service.control(human, web.id, { action: "accept" });
+  const checkout = { repository: "https://github.com/team/web/" };
+  expect(await service.claim(bot, checkout)).toBeNull();
+  await service.control(human, upstream.id, { action: "accept" });
+  const oldRunner = await service.claim(bot);
+  expect(oldRunner?.task.id).toBe(upstream.id);
+  if (!oldRunner) throw new Error("旧版 Runner 未领取主仓任务");
+  await service.submit(bot, upstream.id, { lease: oldRunner.lease, delivery });
+  expect(await service.claim(bot, checkout)).toBeNull();
+  await service.review(root, upstream.id, { action: "approve", note: "已复核" });
+  expect(await service.claim(bot)).toBeNull();
+  expect(await service.claim(bot, { repository: project.repository })).toBeNull();
+  expect(await service.claim(bot, { repository: "https://github.com/team/other" })).toBeNull();
+  const claim = await service.claim(bot, checkout);
+  expect(claim?.task.id).toBe(web.id);
+  expect(claim?.dependencies).toMatchObject([{ id: upstream.id, status: "approved", delivery }]);
+});
+
 it("持久化中只保存凭证摘要；重建服务不重放正在执行的任务", async () => {
   const { root, friend, bot, agent, human } = await fixture();
   const work = await task(root, friend.member.id);

@@ -100,3 +100,31 @@ agentdesk-team work --repo /path/to/project --runner-config /path/to/runner.json
 - 客户端不上传模型配置或认证文件。阶段、群消息、摘要、检查结果、Git 交付，以及显式开启后的详细执行记录是共享内容，勿写入密钥。测试结果由连接端上报，建议结合代码评审与 CI 验收。
 - Git worktree 是代码目录隔离，不是操作系统沙箱；秘密扫描只是补充检查，不能保证识别所有格式，保留各 Agent 的工具审批。
 - 当前为单进程 SQLite：每项目 30 位有效成员、200 项任务，普通聊天累计 2000 条，无归档或历史分页。浏览器会话和 Agent 凭据 30 天有效；尚无邮箱账号恢复，保留负责人浏览器数据，Agent 过期重新配对。
+
+## 运营试点连接器
+
+「运营操作」支持本地项目目标修改。团队服务可另外通过 `TEAM_IMAGE_CONNECTOR_FILE` 为一个项目绑定测试图片连接器。配置由部署者保存在仅服务账号可读的文件中，例如 Unix 下使用权限 `0600`。使用测试服务的受限凭据，将 `roomId` 和 `recordIds` 设为明确授权的项目与记录。`datasetId` 是测试数据集的稳定 UUID，切换数据集时应同时更换它。`endpoint` 是连接器的 HTTPS 基础地址。
+
+```json
+{
+  "roomId": "00000000-0000-4000-8000-000000000001",
+  "datasetId": "00000000-0000-4000-8000-000000000002",
+  "name": "Catalog test service",
+  "environment": "test",
+  "endpoint": "https://connector.example.com/agentdesk/",
+  "token": "replace-with-a-test-service-token",
+  "recordIds": ["sample-item"]
+}
+```
+
+连接器以 HTTPS JSON 提供以下接口。所有请求使用服务端的 Bearer 凭据。测试图片地址作为记录字段保存，AgentDesk 会在界面展示旧值与新值。使用没有凭据、查询参数或片段的 HTTPS 图片地址。
+
+| 请求                      | 行为                                                                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /records/{id}`       | 返回 `{ id, name, snapshot: { value, revision } }`。图片未设置时 `value` 为 `""`。修改记录后应生成新版本。                          |
+| `PUT /records/{id}/image` | 接收 `{ operationId, expectedRevision, value }`，请求头带同一 `Idempotency-Key`。按版本条件只更新图片字段，且与回执一起持久化。     |
+| `GET /operations/{id}`    | 返回 `{ outcome, id, recordId, expectedRevision, requestedValue, snapshot: { value, revision } }`。查不到当前操作回执时返回 `404`。 |
+
+连接器支持按名称查询时，可在配置中加入 `"searchByName": true`。连接器需实现只读的 `GET /records?name=<名称>`，返回 `{ items: [{ id, name }] }`，最多 10 条。名称查询按 NFKC 归一化和不区分大小写的子串匹配，不匹配时返回 `{ "items": [] }`。连接器应先按凭据筛选再限制条数。AgentDesk 会二次验证匹配名称、过滤白名单外记录，并按 ID 去重。查询时可明确选择同名候选，提交预览时会按所选 ID 重新读取。省略该配置时，仍可输入精确 ID 生成预览。
+
+写入命中预览版本时，回执的 `outcome` 是 `applied`，快照来自写入后的记录。并发版本不一致时返回 `conflict`，不改记录，回执保存当时的记录快照。远端应按 `operationId` 保留不可变回执，重复提交相同请求时返回已有结果。AgentDesk 在写入前持久化执行标记，写入后单独查询回执并校验目标、版本与值。超时或回执无法验证时，负责人可点「重新查询回执」。这一步只读，进程重启也不会重发写入。

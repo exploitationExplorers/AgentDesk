@@ -1,9 +1,17 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   fauxAssistantMessage,
   fauxText,
@@ -421,12 +429,43 @@ describe("Dedicated cloud runner", () => {
       cwd: string;
       pid: number;
     };
-    expect(running.cwd).toBe(workspace);
+    expect(running.cwd).toBe(realpathSync(workspace));
     await container.remoteGrants!.revoke(scope);
     await waitFor(async () => (await container.tasks.getRun(run.id))?.status === "cancelled");
     expect(() => process.kill(running.pid, 0)).toThrowError(
       expect.objectContaining({ code: "ESRCH" }),
     );
+  });
+  it("stops an open task event stream immediately when its grant is revoked", async () => {
+    faux.setResponses([
+      fauxAssistantMessage(
+        fauxToolCall(toWireName("fs.write"), {
+          project: scope.projectId,
+          path: "revoked.txt",
+          content: "must not write",
+          expectedHash: "",
+        }),
+        { stopReason: "toolUse" },
+      ),
+    ]);
+    const { task } = await createTask();
+    await waitFor(async () => (await container.approvals.list("pending")).length > 0);
+    const response = await call(
+      `/tasks/${task.id}/events`,
+      envelope("task.read", { taskId: task.id, after: 0 }),
+    );
+    expect(response.status).toBe(200);
+    const bodyPromise = response.text();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect((await call("/grants/revoke", scope)).status).toBe(200);
+    const body = await Promise.race([
+      bodyPromise,
+      new Promise<string>((_, reject) =>
+        setTimeout(() => reject(new Error("revoked event stream did not close")), 1000),
+      ),
+    ]);
+    expect(body).toContain("event: error");
+    expect(body).toContain("Task read authorization is no longer active");
   });
   it("requires the original session for lease renewal and cancels real approval waiting on revocation", async () => {
     faux.setResponses([
@@ -480,6 +519,63 @@ describe("Dedicated cloud runner", () => {
     const stream = await result.text();
     expect(stream).toContain('"delta":"1004"');
     expect((stream.match(/^id:/gm) ?? []).length).toBeGreaterThan(1000);
+  });
+  it("replays followups and retries failed cancellation without creating another run", async () => {
+    faux.setResponses([
+      fauxAssistantMessage(fauxText("Initial work finished")),
+      fauxAssistantMessage(
+        fauxToolCall(toWireName("fs.write"), {
+          project: scope.projectId,
+          path: "cancelled.txt",
+          content: "must not write",
+          expectedHash: "",
+        }),
+        { stopReason: "toolUse" },
+      ),
+    ]);
+    const { task, run: initialRun } = await createTask();
+    await waitFor(
+      async () => (await container.tasks.getRun(initialRun.id))?.status === "succeeded",
+    );
+    const session = { ...actor, sessionId: "followup-session" };
+    const followup = { taskId: task.id, clientRequestId: randomUUID(), message: "Continue" };
+    const started = await command("task.followup", followup, session);
+    expect(started.status, await started.clone().text()).toBe(200);
+    const { run } = await started.json();
+    expect(run.id).not.toBe(initialRun.id);
+    const replayed = await command("task.followup", followup, session);
+    expect(replayed.status).toBe(200);
+    expect(await replayed.json()).toMatchObject({ replayed: true, run: { id: run.id } });
+    expect(await container.tasks.listRuns(task.id)).toHaveLength(2);
+    expect((await container.cloudRunner!.context(task.id)).actor.sessionId).toBe(session.sessionId);
+    await waitFor(async () =>
+      (await container.approvals.list("pending")).some((a) => a.kind === "tool"),
+    );
+
+    const cancel = { taskId: task.id, clientRequestId: randomUUID() };
+    const requestCancel = vi
+      .spyOn(container.tasks, "requestCancel")
+      .mockRejectedValueOnce(new Error("Failed to save cancellation"));
+    expect((await command("task.cancel", cancel, session)).status).toBe(500);
+    expect((await container.tasks.getRun(run.id))?.cancelRequested).toBe(false);
+    const retried = await command("task.cancel", cancel, session);
+    expect(retried.status, await retried.clone().text()).toBe(200);
+    expect(await retried.json()).toMatchObject({
+      replayed: false,
+      cancelRequested: true,
+      run: { id: run.id },
+    });
+    const repeated = await command("task.cancel", cancel, session);
+    expect(repeated.status).toBe(200);
+    expect(await repeated.json()).toMatchObject({
+      replayed: true,
+      cancelRequested: true,
+      run: { id: run.id },
+    });
+    expect(requestCancel).toHaveBeenCalledTimes(2);
+    requestCancel.mockRestore();
+    await waitFor(async () => (await container.tasks.getRun(run.id))?.status === "cancelled");
+    expect(existsSync(join(workspace, "cancelled.txt"))).toBe(false);
   });
   it("connects Git status, preview, explicit approval and commit without exposing local routes", async () => {
     writeFileSync(join(workspace, "README.md"), "reviewed change\n");

@@ -1,5 +1,6 @@
 import { businessDatabase, type BusinessDatabase } from "../../db/business-database";
 import type Database from "better-sqlite3";
+import { z } from "zod";
 import {
   AppError,
   ErrorCode,
@@ -12,6 +13,7 @@ import { RemoteOperationStore } from "./operations";
 const columns = `approval_id AS approvalId,operation_id AS operationId,task_id AS taskId,user_id AS userId,host_id AS hostId,
   project_id AS projectId,workspace_id AS workspaceId,action,action_digest AS actionDigest,version,expires_at AS expiresAt,
   resolved_by AS resolvedBy,decision`;
+const approvalIdRows = z.array(z.object({ approval_id: z.string() }));
 /** 保留本地审批语义，远程入口额外强制范围、指纹、版本、有效期和相反决定冲突。 */
 export class RemoteApprovalService {
   private readonly raw: BusinessDatabase;
@@ -73,6 +75,36 @@ export class RemoteApprovalService {
         })
       : undefined;
   }
+  private async listIds(scope: RemoteScope) {
+    const rows = await this.raw
+      .prepare(
+        `SELECT approval_id FROM remote_approval_contexts WHERE user_id=? AND host_id=? AND project_id=? AND workspace_id=? ORDER BY rowid DESC`,
+      )
+      .all(scope.userId, scope.hostId, scope.projectId, scope.workspaceId);
+    return approvalIdRows.parse(rows).map((row) => row.approval_id);
+  }
+
+  async list(scope: RemoteScope) {
+    const ids = await this.listIds(scope);
+    const approvals = await Promise.all(
+      ids.map(async (id) => {
+        const approval = await this.approvals.get(id);
+        const context = await this.get(scope, id);
+        return approval && context ? { approval, context } : undefined;
+      }),
+    );
+    return approvals.filter((item) => item !== undefined);
+  }
+
+  async expirePendingForTask(scope: RemoteScope, taskId: string) {
+    for (const id of await this.listIds(scope)) {
+      const approval = await this.approvals.get(id);
+      const context = await this.get(scope, id);
+      if (context?.taskId === taskId && approval?.status === "pending")
+        await this.approvals.resolve(id, false, "expired");
+    }
+  }
+
   /** 调用前入口仍须验证当前会话／lease；clientRequestId 用于审计，审批自身以版本和决定去重。 */
   async resolve(
     input: RemoteScope,

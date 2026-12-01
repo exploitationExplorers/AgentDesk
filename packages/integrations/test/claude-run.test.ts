@@ -25,12 +25,12 @@ describe("gitChangedFiles", () => {
   });
 });
 
-describe("runClaudePrint parse", () => {
-  it("extracts result from json stdout via dry failure path", async () => {
-    // 用不存在的命令验证启动失败路径，避免真跑 Claude（慢且依赖网络）
+describe("runClaudePrint", () => {
+  it("returns an error when the process exits while a prompt is being sent", async () => {
+    // A missing command can close the pipe before a large prompt has been written.
     const result = await runClaudePrint({
       cwd: process.cwd(),
-      prompt: "noop",
+      prompt: "a".repeat(512 * 1024),
       claudeCommand: "claude-agentdesk-missing-cmd-xyz",
       timeoutMs: 5_000,
     });

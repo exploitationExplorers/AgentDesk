@@ -2,19 +2,40 @@ import { z } from "zod";
 
 const Id = z.string().min(1).max(128);
 const Text = z.string().trim().min(1);
+export const TeamRoomGoal = Text.max(12000);
 export const TeamRevision = z.string().regex(/^[a-f0-9]{40}$/);
 export const TeamRepository = z
   .string()
   .url()
   .max(500)
   .refine((value) => {
-    const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash;
+    try {
+      const url = new URL(value);
+      return (
+        url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash
+      );
+    } catch {
+      return false;
+    }
   }, "使用不含凭据的 HTTPS 仓库地址");
+export const PrimaryTeamRepositoryId = "primary";
+export const TeamRepositoryInput = z.strictObject({
+  name: Text.max(100),
+  repository: TeamRepository,
+  baseRevision: TeamRevision,
+});
+export type TeamRepositoryInput = z.infer<typeof TeamRepositoryInput>;
+export const TeamRepositoryBinding = TeamRepositoryInput.extend({ id: Id });
+export type TeamRepositoryBinding = z.infer<typeof TeamRepositoryBinding>;
+
+export function teamRepositoryKey(repository: string): string {
+  return repository.replace(/\/$/, "").replace(/\.git$/, "");
+}
+
 export const TeamRoomInput = z.strictObject({
   name: Text.max(100),
   ownerName: Text.max(80),
-  goal: Text.max(12000),
+  goal: TeamRoomGoal,
   repository: TeamRepository,
   baseRevision: TeamRevision,
 });
@@ -23,8 +44,21 @@ export const TeamRoom = TeamRoomInput.omit({ ownerName: true }).extend({
   id: Id,
   ownerId: Id,
   createdAt: z.string(),
+  additionalRepositories: z.array(TeamRepositoryBinding).optional(),
 });
 export type TeamRoom = z.infer<typeof TeamRoom>;
+
+export function teamRepositories(room: TeamRoom): TeamRepositoryBinding[] {
+  return [
+    {
+      id: PrimaryTeamRepositoryId,
+      name: "主仓库",
+      repository: room.repository,
+      baseRevision: room.baseRevision,
+    },
+    ...(room.additionalRepositories ?? []),
+  ];
+}
 export const TeamMember = z.object({
   id: Id,
   roomId: Id,
@@ -57,6 +91,7 @@ export const TeamTaskInput = z.strictObject({
   title: Text.max(200),
   instructions: Text.max(16000),
   assigneeId: Id,
+  repositoryId: Id.optional(),
   kind: z.enum(["develop", "integrate"]).default("develop"),
   dependsOn: z.array(Id).max(30).default([]),
   acceptance: z.array(Text.max(1000)).min(1).max(20),
@@ -97,6 +132,7 @@ export const TeamDetail = z.object({
 });
 export type TeamDetail = z.infer<typeof TeamDetail>;
 export const TeamCredentialInput = z.strictObject({ code: Text.max(256), name: Text.max(80) });
+export const TeamClaimInput = z.strictObject({ repository: TeamRepository.optional() });
 export const TeamClaim = z.object({
   task: TeamTask,
   lease: z.string(),

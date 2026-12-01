@@ -1,10 +1,17 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
-import { TeamClaim, type TeamSession, type TeamDetail } from "@agentdesk/shared";
+import {
+  TeamClaim,
+  TeamOperation,
+  TeamOperationInput,
+  TeamOperationPage,
+  type TeamSession,
+  type TeamDetail,
+} from "@agentdesk/shared";
 import type { CliValues } from "../args.js";
 import { question } from "../terminal.js";
 import { readTeamConnection, saveTeamConnection, teamOrigin, teamRequest } from "./client.js";
-import { executeTeamTask, localTeamConfig } from "./runner.js";
+import { executeTeamTask, localTeamConfig, readTeamCheckout } from "./runner.js";
 import { executionReporter } from "./execution.js";
 
 export async function teamCommand(
@@ -41,6 +48,22 @@ export async function teamCommand(
     console.info("群消息已发送。");
     return;
   }
+  if (action === "operations") {
+    console.info(
+      JSON.stringify(TeamOperationPage.parse(await request<unknown>("/operations")), null, 2),
+    );
+    return;
+  }
+  if (action === "propose-goal") {
+    const input = TeamOperationInput.parse({
+      requestId: randomUUID(),
+      tool: "project.goal.update",
+      value: words.join(" "),
+    });
+    const preview = TeamOperation.parse(await request<unknown>("/operations", input));
+    console.info(JSON.stringify(preview, null, 2));
+    return;
+  }
   if (!values.repo || !values["runner-config"])
     throw new Error("team work 需要 --repo 仓库根目录 --runner-config 本机检查配置.json");
   const config = localTeamConfig(values["runner-config"]);
@@ -48,12 +71,13 @@ export async function teamCommand(
   const stop = () => shutdown.abort();
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
-  console.info(
-    "执行器已上线。请在网页领取自己的任务；接单后仍需在本机确认。Ctrl+C 停止连接，断线、网页停止或撤权会停止执行。",
-  );
   try {
+    const checkout = await readTeamCheckout(values.repo, shutdown.signal);
+    console.info(
+      `执行器已上线，等待仓库 ${checkout.origin} 的任务。请在网页领取自己的任务；接单后仍需在本机确认。Ctrl+C 停止连接，断线、网页停止或撤权会停止执行。`,
+    );
     while (!shutdown.signal.aborted) {
-      const raw = await request<unknown>("/claim", {});
+      const raw = await request<unknown>("/claim", { repository: checkout.origin });
       const claim = raw === null ? null : TeamClaim.parse(raw);
       if (!claim) {
         if (values.once) return;
@@ -105,7 +129,7 @@ export async function teamCommand(
         const context = await request<TeamDetail>("/room");
         const delivery = await executeTeamTask({
           claim,
-          repo: values.repo,
+          repo: checkout.repo,
           config,
           signal,
           discussion: context.messages.slice(-30).map((message) => ({

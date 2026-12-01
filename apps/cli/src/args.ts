@@ -87,10 +87,16 @@ export function parseCommand(argv: string[]) {
   }
   if (!values.help && !values.version) {
     if (command === "team") {
-      if (!positionals[0] || !["pair", "work", "read", "say"].includes(positionals[0]))
-        throw new Error("team 需要 pair、work、read 或 say。");
-      if (positionals[0] !== "say" && positionals.length !== 1)
+      const action = positionals[0];
+      if (
+        !action ||
+        !["pair", "work", "read", "say", "operations", "propose-goal"].includes(action)
+      )
+        throw new Error("team 需要 pair、work、read、say、operations 或 propose-goal。");
+      if (!["say", "propose-goal"].includes(action) && positionals.length !== 1)
         throw new Error("此 team 命令不接受额外参数");
+      if (action === "propose-goal" && !positionals.slice(1).join(" ").trim())
+        throw new Error("team propose-goal 需要新的项目目标。");
     } else if (command === "connect") {
       if (
         positionals.length !== 1 ||
@@ -135,6 +141,8 @@ export const HELP = `AgentDesk — 本地 Agent 工作台命令行
   team work --repo 仓库 --runner-config 本机配置.json [--once]
                          领取开发/集成任务，在独立 worktree 执行并回传交付
   team read / team say "消息"           查看项目/任务，或以 Agent 身份参与讨论
+  team operations / team propose-goal "新目标"
+                         查看近期运营记录，或提交待负责人审批的项目目标预览
   connect pair --server https://你的域名
                          用手机配对码授权本机项目（交互输入，不在命令行记录配对码）
   connect start / status / revoke

@@ -4,6 +4,7 @@ import { serve } from "@hono/node-server";
 import { openDatabase } from "./db/client";
 import { TeamService } from "./services/team";
 import { createTeamApp } from "./team-app";
+import { loadTeamImageConnector } from "./services/team-image-connector";
 
 const keyFile = process.env.TEAM_ADMIN_KEY_FILE;
 if (!keyFile) throw new Error("TEAM_ADMIN_KEY_FILE is required");
@@ -21,11 +22,18 @@ if (publicOrigin) {
     throw new Error("TEAM_PUBLIC_ORIGIN must be an HTTPS origin");
 } else if (process.env.NODE_ENV === "production")
   throw new Error("TEAM_PUBLIC_ORIGIN is required in production");
-const app = createTeamApp(new TeamService(database.db), {
-  adminKey,
-  publicOrigin,
-  webRoot: process.env.TEAM_WEB_ROOT ? resolve(process.env.TEAM_WEB_ROOT) : undefined,
-});
+const app = createTeamApp(
+  new TeamService(
+    database.db,
+    undefined,
+    loadTeamImageConnector(process.env.TEAM_IMAGE_CONNECTOR_FILE),
+  ),
+  {
+    adminKey,
+    publicOrigin,
+    webRoot: process.env.TEAM_WEB_ROOT ? resolve(process.env.TEAM_WEB_ROOT) : undefined,
+  },
+);
 const port = Number(process.env.TEAM_PORT ?? 17895);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid TEAM_PORT");
 const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port });

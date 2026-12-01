@@ -19,6 +19,8 @@ test("team 命令解析与服务器地址不允许凭据或非 TLS 公网", () =
     "team",
   );
   assert.equal(parseCommand(["team", "say", "共同核对接口"]).positionals[1], "共同核对接口");
+  assert.equal(parseCommand(["team", "propose-goal", "发布测试版"]).positionals[1], "发布测试版");
+  assert.throws(() => parseCommand(["team", "propose-goal"]));
   assert.throws(() => parseCommand(["team", "erase"]));
   assert.throws(() => teamOrigin("http://example.com"));
   assert.throws(() => teamOrigin("https://user:password@example.com"));
@@ -89,7 +91,7 @@ if(feature==='secret-history') {
   try {
     const a = claim("accounts"),
       b = claim("messages");
-    async function run(input: TeamClaim, feature: string) {
+    async function run(input: TeamClaim, feature: string, checkout = repo) {
       const config = LocalTeamRunner.parse({
         executor: "custom",
         command: process.execPath,
@@ -107,7 +109,7 @@ if(feature==='secret-history') {
       });
       return executeTeamTask({
         claim: input,
-        repo,
+        repo: checkout,
         config,
         signal: new AbortController().signal,
         confirm: async () => true,
@@ -137,6 +139,41 @@ if(feature==='secret-history') {
       aggregate.revision,
     );
     assert.equal(readFileSync(join(repo, "README.md"), "utf8"), "initial\n");
+    const secondRepo = join(directory, "web");
+    const secondBare = join(directory, "web.git");
+    const secondSshOrigin = "git@example.com:team/web.git";
+    const secondOrigin = "https://example.com/team/web.git";
+    git(directory, "init", "--bare", secondBare);
+    git(directory, "init", secondRepo);
+    git(secondRepo, "config", "user.email", "test@example.com");
+    git(secondRepo, "config", "user.name", "test");
+    git(secondRepo, "commit", "--allow-empty", "-m", "web baseline");
+    const webBase = git(secondRepo, "rev-parse", "HEAD");
+    git(secondRepo, "remote", "add", "origin", secondSshOrigin);
+    git(secondRepo, "config", `url.${secondBare.replaceAll("\\", "/")}.insteadOf`, secondSshOrigin);
+    git(secondRepo, "push", "origin", "HEAD:main");
+    const web = claim("Web 客户端");
+    web.room.additionalRepositories = [
+      { id: "web", name: "Web", repository: secondOrigin, baseRevision: webBase },
+    ];
+    web.task.repositoryId = "web";
+    web.task.baseRevision = webBase;
+    web.task.dependsOn = [a.task.id];
+    web.dependencies = [{ ...a.task, status: "approved", delivery: first }];
+    await assert.rejects(run(web, "web"), /本地 origin 与任务仓库地址不一致/);
+    await assert.rejects(
+      run({ ...web, task: { ...web.task, kind: "integrate" } }, "web", secondRepo),
+      /集成任务只能合并同一仓库/,
+    );
+    const webDelivery = await run(web, "web", secondRepo);
+    assert.equal(git(secondRepo, "rev-parse", `${webDelivery.revision}^`), webBase);
+    assert.equal(git(secondRepo, "ls-tree", "--name-only", webDelivery.revision), "web.txt");
+    assert.equal(
+      git(directory, "--git-dir", secondBare, "rev-parse", web.task.branch),
+      webDelivery.revision,
+    );
+    assert.equal(git(directory, "--git-dir", bare, "branch", "--list", web.task.branch), "");
+
     const secretHistory = claim("历史中的秘密也不能推送");
     await assert.rejects(run(secretHistory, "secret-history"), /疑似密钥/);
     assert.throws(() =>

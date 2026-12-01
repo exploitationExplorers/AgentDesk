@@ -53,6 +53,29 @@ export class CloudApiError extends Error {
   }
 }
 
+type TaskStreamErrorHandler = (error: CloudApiError) => void;
+
+function parseTaskStreamError(data: string): CloudApiError {
+  try {
+    const value: unknown = JSON.parse(data);
+    if (value && typeof value === "object" && "error" in value) {
+      const error = value.error;
+      if (error && typeof error === "object") {
+        const code =
+          "code" in error && typeof error.code === "string" ? error.code : "STREAM_ERROR";
+        const message =
+          "message" in error && typeof error.message === "string"
+            ? error.message
+            : "任务事件流已停止";
+        return new CloudApiError(403, code, message);
+      }
+    }
+  } catch {
+    // A malformed stream error still terminates the stream without retrying forever.
+  }
+  return new CloudApiError(403, "STREAM_ERROR", "任务事件流已停止，请刷新任务状态");
+}
+
 export const cloudPath = (...parts: string[]) =>
   `/api/v1/${parts.map(encodeURIComponent).join("/")}`;
 export const requestId = () => crypto.randomUUID();
@@ -159,6 +182,7 @@ export class CloudApi {
     taskId: string,
     onRecord: (record: RunEventRecord) => void,
     onState: (state: "connected" | "reconnecting" | "history_expired") => void,
+    onError?: TaskStreamErrorHandler,
   ): () => void {
     const controller = new AbortController();
     this.requests.add(controller);
@@ -198,9 +222,19 @@ export class CloudApi {
                 .map((line) => line.slice(5).trimStart())
                 .join("\n");
               if (!data) continue;
-              if (block.split("\n").some((line) => line.trim() === "event: history_expired")) {
+              const eventName = block
+                .split("\n")
+                .find((line) => line.startsWith("event:"))
+                ?.slice("event:".length)
+                .trim();
+              if (eventName === "history_expired") {
                 controller.abort();
                 onState("history_expired");
+                return;
+              }
+              if (eventName === "error") {
+                onError?.(parseTaskStreamError(data));
+                controller.abort();
                 return;
               }
               const record = JSON.parse(data) as Partial<RunEventRecord>;
@@ -220,8 +254,11 @@ export class CloudApi {
           await reader.cancel().catch(() => undefined);
         }
       } catch (error) {
-        if (controller.signal.aborted || (error instanceof CloudApiError && error.status === 401))
+        if (controller.signal.aborted) return;
+        if (error instanceof CloudApiError && [401, 403, 404].includes(error.status)) {
+          if (error.status !== 401) onError?.(error);
           return;
+        }
       }
       if (!controller.signal.aborted) {
         onState("reconnecting");

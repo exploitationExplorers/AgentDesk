@@ -2,12 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Plus, Users, ClipboardList, ArrowUp, CornerUpLeft, X, ChevronRight } from "lucide-react";
-import type {
-  TeamSession,
-  TeamDetail,
-  TeamTask,
-  TeamRoomInput,
-  TeamTaskInput,
+import {
+  PrimaryTeamRepositoryId,
+  teamRepositories,
+  type TeamSession,
+  type TeamDetail,
+  type TeamTask,
+  type TeamRoomInput,
+  type TeamTaskInput,
 } from "@agentdesk/shared";
 import { Markdown } from "../../components/Markdown";
 import { http } from "../../lib/http";
@@ -16,15 +18,11 @@ import "../collaboration/collaboration.css";
 import "./team.css";
 import { TeamExecutionPanel } from "./TeamExecutionPanel";
 
-const statuses: Record<TeamTask["status"], string> = {
-  queued: "待领取",
-  running: "执行中",
-  blocked: "已阻塞",
-  submitted: "待验收",
-  approved: "已验收",
-  cancelled: "已取消",
-};
-const errorText = (error: unknown) => (error instanceof Error ? error.message : "操作未完成");
+import { TeamTaskForm } from "./TeamTaskForm";
+import { TeamRepositories } from "./TeamRepositories";
+import { TeamOperationsPanel } from "./TeamOperationsPanel";
+import { errorText, teamTaskStatus } from "./team-task-display";
+
 function Modal({
   title,
   close,
@@ -128,89 +126,6 @@ function ProjectForm({
     </form>
   );
 }
-function TaskForm({
-  detail,
-  save,
-  busy,
-  error,
-}: {
-  detail: TeamDetail;
-  save: (input: TeamTaskInput) => void;
-  busy: boolean;
-  error: unknown;
-}) {
-  return (
-    <form
-      className="cc-modal-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        save({
-          title: String(data.get("title")),
-          instructions: String(data.get("instructions")),
-          assigneeId: String(data.get("assignee")),
-          kind: String(data.get("kind")) as TeamTaskInput["kind"],
-          dependsOn: data.getAll("depends").map(String),
-          acceptance: String(data.get("acceptance"))
-            .split("\n")
-            .map((value) => value.trim())
-            .filter(Boolean),
-        });
-      }}
-    >
-      <label className="cc-field">
-        任务名称
-        <input name="title" required maxLength={200} />
-      </label>
-      <label className="cc-field">
-        任务类型
-        <select name="kind">
-          <option value="develop">功能开发</option>
-          <option value="integrate">汇总集成与回归</option>
-        </select>
-      </label>
-      <label className="cc-field">
-        分配给
-        <select name="assignee">
-          {detail.members
-            .filter((member) => !member.revoked)
-            .map((member) => (
-              <option value={member.id} key={member.id}>
-                {member.name}
-                {member.executor ? ` · ${member.executor}` : " · 尚未连接 Agent"}
-              </option>
-            ))}
-        </select>
-      </label>
-      <label className="cc-field">
-        开发要求与范围
-        <textarea name="instructions" required maxLength={16000} rows={4} />
-      </label>
-      <label className="cc-field">
-        验收标准（每行一项）
-        <textarea name="acceptance" required rows={3} maxLength={12000} />
-      </label>
-      <fieldset className="team-dependencies">
-        <legend>依赖任务（验收后才能领取）</legend>
-        {detail.tasks
-          .filter((task) => task.status !== "cancelled")
-          .map((task) => (
-            <label key={task.id}>
-              <input type="checkbox" name="depends" value={task.id} />
-              {task.title} · {statuses[task.status]}
-            </label>
-          ))}
-      </fieldset>
-      <p className="cc-modal-note">
-        集成任务需选择依赖交付。测试命令由执行成员在本机配置，群消息不能指定本机命令。
-      </p>
-      {error ? <p role="alert">{errorText(error)}</p> : null}
-      <button className="cc-primary" disabled={busy}>
-        分配任务
-      </button>
-    </form>
-  );
-}
 function TaskCard({
   task,
   detail,
@@ -233,14 +148,17 @@ function TaskCard({
   const online =
     !!assignee?.workerSeenAt && Date.now() - Date.parse(assignee.workerSeenAt) < 15_000;
   const waiting = task.status === "queued" && !!task.executionRequestedAt;
+  const repository = teamRepositories(detail.room).find(
+    (binding) => binding.id === (task.repositoryId ?? PrimaryTeamRepositoryId),
+  );
   return (
     <article className={`team-task team-task-${task.status}`} data-testid="team-task">
       <div className="team-task-heading">
         <h3>{task.title}</h3>
-        <span role="status">{waiting ? "已领取 · 等待本机" : statuses[task.status]}</span>
+        <span role="status">{waiting ? "已领取 · 等待本机" : teamTaskStatus[task.status]}</span>
       </div>
       <p className="team-muted">
-        {task.kind === "integrate" ? "集成回归" : "功能开发"} ·{" "}
+        {task.kind === "integrate" ? "集成回归" : "功能开发"} · {repository?.name} ·{" "}
         {detail.members.find((member) => member.id === task.assigneeId)?.name} · 第 {task.attempt}{" "}
         次执行
       </p>
@@ -414,7 +332,8 @@ export function TeamPage() {
   const [code, setCode] = useState(search.invite ?? ""),
     [name, setName] = useState("");
   const [shared, setShared] = useState({ title: "", text: "", expiresAt: "" });
-  const [tab, setTab] = useState<"chat" | "tasks" | "members">("chat");
+  const [tab, setTab] = useState<"chat" | "tasks" | "operations" | "members">("chat");
+  const [operationSource, setOperationSource] = useState<string>();
   const [draft, setDraft] = useState(""),
     [reply, setReply] = useState<string | undefined>();
   const [mentions, setMentions] = useState<string[]>([]);
@@ -432,6 +351,8 @@ export function TeamPage() {
     storeTeamSessions(next);
     setSessions(next);
     setSelected(value.room.id);
+    setTab("chat");
+    setOperationSource(undefined);
     setModal(null);
     void navigate({ to: "/team", search: {}, replace: true });
     setCode("");
@@ -499,6 +420,7 @@ export function TeamPage() {
     storeTeamSessions(next);
     setSessions(next);
     setSelected(next[0]?.room.id ?? "");
+    setOperationSource(undefined);
     client.removeQueries({ queryKey: ["team", selected] });
   };
   return (
@@ -561,6 +483,7 @@ export function TeamPage() {
                 onClick={() => {
                   setSelected(item.room.id);
                   setTab("chat");
+                  setOperationSource(undefined);
                 }}
               >
                 <span className="cc-room-icon">
@@ -605,9 +528,16 @@ export function TeamPage() {
                 </div>
               </header>
               <nav className="team-tabs" aria-label="项目视图">
-                {(["chat", "tasks", "members"] as const).map((item) => (
+                {(["chat", "tasks", "operations", "members"] as const).map((item) => (
                   <button key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>
-                    {{ chat: "群聊讨论", tasks: "任务与进度", members: "成员与连接" }[item]}
+                    {
+                      {
+                        chat: "群聊讨论",
+                        tasks: "任务与进度",
+                        operations: "运营操作",
+                        members: "成员与连接",
+                      }[item]
+                    }
                   </button>
                 ))}
               </nav>
@@ -682,13 +612,24 @@ export function TeamPage() {
                             ))}
                           </div>
                           {message.authorKind !== "system" ? (
-                            <button
-                              className="cc-reply-button"
-                              onClick={() => setReply(message.id)}
-                            >
-                              <CornerUpLeft size={12} />
-                              引用
-                            </button>
+                            <div className="team-message-actions">
+                              <button
+                                className="cc-reply-button"
+                                onClick={() => setReply(message.id)}
+                              >
+                                <CornerUpLeft size={12} />
+                                引用
+                              </button>
+                              <button
+                                className="cc-reply-button"
+                                onClick={() => {
+                                  setOperationSource(message.id);
+                                  setTab("operations");
+                                }}
+                              >
+                                关联运营操作
+                              </button>
+                            </div>
                           ) : null}
                         </div>
                       </article>
@@ -805,6 +746,16 @@ export function TeamPage() {
                   ))}
                 </section>
               ) : null}
+              {data && tab === "operations" ? (
+                <TeamOperationsPanel
+                  key={data.room.id}
+                  detail={data}
+                  token={session.token}
+                  source={data.messages.find((message) => message.id === operationSource)}
+                  clearSource={() => setOperationSource(undefined)}
+                  onChanged={() => void detail.refetch()}
+                />
+              ) : null}
               {data && tab === "members" ? (
                 <section className="team-members">
                   <p className="team-muted">
@@ -882,11 +833,15 @@ export function TeamPage() {
                   <button className="cc-text-button" onClick={exit}>
                     退出此浏览器的项目会话
                   </button>
-                  <p className="team-muted">
-                    仓库：{data.room.repository}
-                    <br />
-                    起始提交：{data.room.baseRevision}
-                  </p>
+                  <TeamRepositories
+                    key={data.room.id}
+                    room={data.room}
+                    owner={owner}
+                    addRepository={async (input) => {
+                      await request("/repositories", input);
+                      void detail.refetch();
+                    }}
+                  />
                 </section>
               ) : null}
             </>
@@ -958,7 +913,7 @@ export function TeamPage() {
       ) : null}
       {modal === "task" && data ? (
         <Modal title="分配开发任务" close={() => setModal(null)}>
-          <TaskForm
+          <TeamTaskForm
             detail={data}
             save={(input) => task.mutate(input)}
             busy={task.isPending}

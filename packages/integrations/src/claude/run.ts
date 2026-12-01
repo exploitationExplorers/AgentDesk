@@ -158,6 +158,7 @@ export async function runClaudePrint(options: ClaudePrintOptions): Promise<Claud
     let stderr = "";
     let lineBuf = "";
     let settled = false;
+    let promptWriteFailed = false;
     let lastProgressAt = Date.now();
     const seenFiles = new Set<string>();
 
@@ -248,12 +249,16 @@ export async function runClaudePrint(options: ClaudePrintOptions): Promise<Claud
         if (pretty) emitProgress(pretty);
         else stdout += ""; // already in stdout
       }
-      finish(code ?? 1);
+      finish(code === 0 && promptWriteFailed ? 1 : (code ?? 1));
     });
 
     // 大段 prompt 走 stdin，避免 Windows 命令行长度限制
-    child.stdin?.write(options.prompt, "utf8");
-    child.stdin?.end();
+    child.stdin.on("error", (error) => {
+      if (settled) return;
+      promptWriteFailed = true;
+      emitProgress(`[claude.run] 输入写入失败：${error.message}`);
+    });
+    child.stdin.end(options.prompt, "utf8");
   });
 
   let sessionId: string | undefined;

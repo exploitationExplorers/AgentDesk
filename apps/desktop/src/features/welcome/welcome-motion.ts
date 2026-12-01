@@ -169,6 +169,7 @@ export function mountWelcomeMotion(root: HTMLDivElement): () => void {
   let startedAt = performance.now();
   let lastVisible = -2;
   let lastTyping = -2;
+  let lastPaintedProgress = -1;
 
   function layout() {
     const width = stage.clientWidth;
@@ -279,6 +280,7 @@ export function mountWelcomeMotion(root: HTMLDivElement): () => void {
     });
     chat.style.transform = previousTransform;
     lastVisible = -2;
+    lastPaintedProgress = -1;
   }
 
   function readScroll() {
@@ -420,7 +422,10 @@ export function mountWelcomeMotion(root: HTMLDivElement): () => void {
       ? targetProgress
       : progress + (targetProgress - progress) * (1 - Math.exp((-delta / 1000) * 9));
     if (Math.abs(targetProgress - progress) < 0.00005) progress = targetProgress;
-    render(now);
+    if (progress < 1 || progress !== lastPaintedProgress) {
+      render(now);
+      lastPaintedProgress = progress;
+    }
     frameId = requestAnimationFrame(frame);
   }
 

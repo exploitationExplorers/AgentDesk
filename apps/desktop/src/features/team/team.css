@@ -217,6 +217,49 @@
   font-size: 12px;
   line-height: 1.8;
 }
+.team-message-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.team-operation-form {
+  margin-bottom: 20px;
+}
+.team-operation-form > button {
+  align-self: start;
+}
+.team-operation-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.team-operation-preview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.team-operation-preview > div {
+  min-width: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f7f7f9;
+}
+.team-operation-preview dt {
+  font-size: 12px;
+  color: #555;
+}
+.team-operation-preview dd {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.team-operation-readback {
+  border-top: 1px solid #eee;
+  padding-top: 10px;
+}
 .team-task details summary {
   cursor: pointer;
 }
@@ -280,6 +323,16 @@
 }
 .team-members > .cc-text-button {
   margin: 20px 0;
+}
+.team-repositories article > div:last-child {
+  display: block;
+  min-width: 0;
+}
+.team-repository-address {
+  overflow-wrap: anywhere;
+}
+.team-repositories form {
+  margin-top: 18px;
 }
 .team-dependencies {
   border: 1px solid #eee;

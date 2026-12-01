@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import poster from "./previews/mac-desk.jpg";
+import poster from "./previews/mac-desk.webp";
 import "./mac-desk.css";
 
 export function MacDesk() {

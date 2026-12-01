@@ -7,7 +7,7 @@ import {
   type FauxProviderRegistration,
 } from "@mariozechner/pi-ai";
 import { afterEach, describe, expect, it } from "vitest";
-import { Type, defineTool, runAgent, toWireName, type AnyAgentTool } from "../src";
+import { Type, defineTool, runAgent, toWireName, type RegisteredAgentTool } from "../src";
 
 let faux: FauxProviderRegistration | undefined;
 afterEach(() => faux?.unregister());
@@ -20,7 +20,10 @@ function gate() {
   return { promise, release };
 }
 
-function start(tools: AnyAgentTool[], options: Partial<Parameters<typeof runAgent>[0]> = {}) {
+function start(
+  tools: RegisteredAgentTool[],
+  options: Partial<Parameters<typeof runAgent>[0]> = {},
+) {
   faux = registerFauxProvider({ tokensPerSecond: 100_000 });
   faux.setResponses([
     fauxAssistantMessage(

@@ -17,6 +17,7 @@ import {
   type ArtifactVersionInput,
   type Run,
   type RunKind,
+  type RunEventRecord,
   type RunStatus,
   type RunTrigger,
   type Task,
@@ -26,6 +27,8 @@ import {
 } from "@agentdesk/shared";
 import { artifactContent } from "./artifact-files";
 import { conversationActivity } from "./conversation-activity";
+import { TaskEventHistory } from "./task-event-history";
+import { TaskRunSlots } from "./task-run-slots";
 import type { Db } from "../db/client";
 import type { EventHub } from "../events";
 import type { DocumentRepository, EventFilter, EventStore } from "./storage/ports";
@@ -37,7 +40,7 @@ const TASK_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
   planning: ["awaiting_plan_approval", "running", "failed", "cancelled"],
   awaiting_plan_approval: ["running", "planning", "cancelled"],
   // "awaiting_plan_approval" 补在这里：方案关口的根 Run 在队列调度层面仍然走统一的
-  // running 执行路径（见 executeRun），只是它的成功结果会被 RunOutcome.nextTaskStatus
+  // running 执行路径（见 executeQueuedRun），只是它的成功结果会被 RunOutcome.nextTaskStatus
   // 覆盖为 awaiting_plan_approval，而不是默认的 awaiting_review。
   running: ["awaiting_review", "awaiting_plan_approval", "failed", "cancelled"],
   awaiting_review: ["completed", "running", "failed", "closed"],
@@ -45,6 +48,17 @@ const TASK_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
   failed: ["queued", "closed"],
   cancelled: ["queued", "closed"],
   closed: [],
+};
+const AUTOMATION_TASK_STATUS: Record<AutomationStatus, TaskStatus> = {
+  queued: "queued",
+  running: "running",
+  waiting_input: "awaiting_review",
+  waiting_authorization: "awaiting_review",
+  waiting_timer: "awaiting_review",
+  retry_scheduled: "awaiting_review",
+  needs_attention: "awaiting_review",
+  completed: "completed",
+  cancelled: "cancelled",
 };
 export interface TaskCreateInput {
   automationId?: string;
@@ -88,14 +102,6 @@ export interface AppendEventInput {
   runId: string;
   parentRunId?: string | null;
   event: TaskStreamEvent;
-}
-export interface RunEventRecord {
-  seq: number;
-  taskId: string;
-  runId: string;
-  parentRunId: string | null;
-  event: TaskStreamEvent;
-  createdAt: string;
 }
 /** Run 执行完成后的结果。真正调用 orchestrator 的实现见 task-executor.ts 的 createOrchestratorExecutor。 */
 export interface RunOutcome {
@@ -147,17 +153,12 @@ export class TaskService {
   private readonly eventStore: AsyncEventStore;
   private readonly beforeRun?: (run: Run) => Promise<void>;
   private admission?: (workspace?: string) => Promise<void>;
-  private readonly eventReaders = new Map<string, number>();
-  private readonly historyMaintenance = new Set<string>();
-  private readonly maxConcurrentRuns: number;
+  private readonly eventHistory: TaskEventHistory;
+  private readonly slots: TaskRunSlots;
   private readonly executor: RunExecutor;
   private readonly authorizeRemoteRun?: (run: Run) => void | Promise<void>;
-  private readonly queue: string[] = [];
-  private readonly runningSet = new Set<string>();
-  private readonly controllers = new Map<string, AbortController>();
-  private readonly externalSlots = new Set<symbol>();
+  private readonly queue = new Set<string>();
   private readonly executions = new Set<Promise<void>>();
-  private stopping = false;
   private pumping?: Promise<void>;
   private readonly notifications = new AsyncLocalStorage<Array<() => void>>();
   /** 业务资源图与事件共用事务，广播只在最外层提交成功后发出。 */
@@ -173,8 +174,7 @@ export class TaskService {
   }
   /** 停止领取排队任务，等待执行中的任务写完终态后再关闭数据库。 */
   async shutdown(): Promise<void> {
-    this.stopping = true;
-    for (const controller of this.controllers.values()) controller.abort();
+    this.slots.stop();
     await this.pumping;
     await Promise.allSettled([...this.executions]);
   }
@@ -212,9 +212,10 @@ export class TaskService {
               : Reflect.get(target, key),
         }) as unknown as AsyncEventStore)
       : this.persistence.events;
+    this.eventHistory = new TaskEventHistory(this.eventStore);
     this.beforeRun = options.beforeRun;
     this.artifactRoot = options.artifactRoot;
-    this.maxConcurrentRuns = options.maxConcurrentRuns ?? DEFAULT_MAX_CONCURRENT_RUNS;
+    this.slots = new TaskRunSlots(options.maxConcurrentRuns ?? DEFAULT_MAX_CONCURRENT_RUNS);
     this.executor = options.executor ?? placeholderExecutor;
     this.authorizeRemoteRun = options.authorizeRemoteRun;
     this.ready = this.recoverAfterRestart();
@@ -382,20 +383,15 @@ export class TaskService {
   /** 对话和委派由调用方驱动，但仍记录真实运行状态并接入取消通道。 */
   async startRunDirect(runId: string, controller?: AbortController): Promise<void> {
     return await this.transaction(async () => {
-      if (this.stopping) throw new AppError(ErrorCode.Conflict, "任务服务正在关闭");
+      if (this.slots.stopping) throw new AppError(ErrorCode.Conflict, "任务服务正在关闭");
       const run = await this.getRun(runId);
       if (!run) throw new AppError(ErrorCode.NotFound, "运行不存在");
       await this.updateRunRow(runId, { status: "running", startedAt: nowIso() });
-      this.business.afterCommit(() => {
-        if (controller) this.controllers.set(runId, controller);
-        if (run.executionOwner !== "autoloop") this.runningSet.add(runId);
-      });
-      if (!run.parentRunId) {
-        const task = await this.get(run.taskId);
-        if (task && ["pending", "failed", "cancelled"].includes(task.status))
-          await this.safeTransition(task.id, "queued");
-        await this.safeTransition(run.taskId, "running");
+      if (run.executionOwner !== "autoloop") {
+        this.business.afterCommit(() => this.slots.track(runId, controller));
       }
+      const task = await this.get(run.taskId);
+      if (task) await this.advanceTaskToRunning(task, run);
       await this.appendEvent({
         taskId: run.taskId,
         runId,
@@ -411,20 +407,17 @@ export class TaskService {
     });
   }
   async requestCancel(runId: string): Promise<Run> {
-    await this.ready;
-    const row = await this.persistence.runs.get(runId);
-    if (!row) throw new AppError(ErrorCode.NotFound, "运行不存在");
-    if (row.executionOwner === "autoloop")
-      throw new AppError(ErrorCode.Conflict, "请通过自动化任务停止后台执行");
-    if (!row.cancelRequested) {
-      await this.persistence.runs.update(runId, {
-        cancelRequested: true,
-        cancelRequestedAt: nowIso(),
-      });
-    }
-    // 持久化意图之外，如果该 run 正在执行，再真正尝试中止它
-    this.business.afterCommit(() => this.controllers.get(runId)?.abort());
-    return (await this.getRun(runId))!;
+    return await this.transaction(async () => {
+      const run = await this.getRun(runId);
+      if (!run) throw new AppError(ErrorCode.NotFound, "运行不存在");
+      if (run.executionOwner === "autoloop")
+        throw new AppError(ErrorCode.Conflict, "请通过自动化任务停止后台执行");
+      const cancelled = run.cancelRequested
+        ? run
+        : await this.updateRunRow(runId, { cancelRequested: true, cancelRequestedAt: nowIso() });
+      this.business.afterCommit(() => this.slots.cancel(runId));
+      return cancelled;
+    });
   }
   /** 取消任务：取消其当前运行（排队中则在领取时跳过，执行中则真正 abort），并把任务迁移到 cancelled。 */
   async cancelTask(taskId: string): Promise<Task> {
@@ -453,13 +446,13 @@ export class TaskService {
   /** 排队进这条 Run，并尝试立即开始调度（受并发槛位限制）。 */
   async enqueue(runId: string): Promise<void> {
     await this.ready;
-    if (this.stopping) throw new AppError(ErrorCode.Conflict, "任务服务正在关闭");
+    if (this.slots.stopping) throw new AppError(ErrorCode.Conflict, "任务服务正在关闭");
     const run = await this.getRun(runId);
     if (run?.executionOwner === "autoloop")
       throw new AppError(ErrorCode.Conflict, "托管执行不能进入本地调度队列");
     if (run && (await this.isRemoteTask(run.taskId))) await this.checkRemoteRun(run);
-    if (this.queue.includes(runId) || this.runningSet.has(runId)) return;
-    this.queue.push(runId);
+    if (this.slots.has(runId)) return;
+    this.queue.add(runId);
     await this.pump();
   }
   /** 从队首按序领取 Run，直到槛位占满或队列排空；每个槛位空出时会再调用一次自己。 */
@@ -471,6 +464,8 @@ export class TaskService {
     } finally {
       this.pumping = undefined;
     }
+    // A release can race with the previous drain noticing that all slots were full.
+    if (this.queue.size && this.slots.available) this.schedulePump();
   }
   private schedulePump(): void {
     const pending = this.notifications.getStore();
@@ -479,96 +474,135 @@ export class TaskService {
       return;
     }
     void this.pump().catch(() => {
-      this.stopping = true;
-      for (const controller of this.controllers.values()) controller.abort();
+      this.slots.stop();
       console.error("[tasks] Persistence failed; scheduling stopped");
     });
   }
   private async drainQueue(): Promise<void> {
-    while (
-      !this.stopping &&
-      this.queue.length > 0 &&
-      this.runningSet.size + this.externalSlots.size < this.maxConcurrentRuns
-    ) {
-      const runId = this.queue.shift()!;
+    for (const runId of this.queue) {
+      if (!this.slots.available) break;
       const run = await this.getRun(runId);
-      if (this.stopping) {
-        this.queue.unshift(runId);
-        break;
-      }
-      if (!run || run.status !== "queued" || run.executionOwner === "autoloop") continue;
-      if (await this.isRemoteTask(run.taskId)) {
-        try {
-          await this.checkRemoteRun(run);
-        } catch (error) {
-          await this.finalizeRun(run, { status: "failed", resultError: errorMessage(error) });
-          continue;
-        }
-      }
-      if (run.cancelRequested) {
-        await this.finalizeRun(run, { status: "cancelled", resultError: "排队期间被取消" });
+      if (!this.isLocalQueuedRun(run)) {
+        this.queue.delete(runId);
         continue;
       }
-      this.runningSet.add(runId);
-      const controller = new AbortController();
-      this.controllers.set(runId, controller);
-      let markStarted!: () => void;
-      const started = new Promise<void>((resolve) => {
-        markStarted = resolve;
-      });
-      const execution = this.executeRun(run, controller, markStarted)
-        .catch(() => {
-          this.stopping = true;
-          for (const active of this.controllers.values()) active.abort();
-          console.error("[tasks] Run persistence failed; scheduling stopped");
-        })
-        .finally(async () => {
-          this.executions.delete(execution);
-          this.runningSet.delete(runId);
-          this.controllers.delete(runId);
-          await this.schedulePump();
-        });
-      this.executions.add(execution);
-      await started;
+      if (!(await this.canStartQueuedRun(run))) {
+        this.queue.delete(runId);
+        continue;
+      }
+      // The authorization read can yield to an Autoloop reservation.
+      if (!this.slots.available) break;
+      this.queue.delete(runId);
+      await this.launchQueuedRun(runId);
     }
   }
-  private async executeRun(
-    run: Run,
-    controller: AbortController,
+  private isLocalQueuedRun(run: Run | undefined): run is Run {
+    return run?.status === "queued" && run.executionOwner !== "autoloop";
+  }
+  private async canStartQueuedRun(run: Run): Promise<boolean> {
+    if (!(await this.isRemoteTask(run.taskId))) return true;
+    try {
+      await this.checkRemoteRun(run);
+      return true;
+    } catch (error) {
+      await this.transaction(async () => {
+        const current = await this.getRun(run.id);
+        if (this.slots.stopping || !this.isLocalQueuedRun(current)) return;
+        await this.finalizeRun(
+          current,
+          current.cancelRequested
+            ? { status: "cancelled", resultError: "排队期间被取消" }
+            : { status: "failed", resultError: errorMessage(error) },
+        );
+      });
+      return false;
+    }
+  }
+  private async launchQueuedRun(runId: string): Promise<void> {
+    const controller = new AbortController();
+    this.slots.track(runId, controller);
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    const execution = this.executeQueuedRun(runId, controller.signal, markStarted)
+      .catch(() => {
+        this.slots.stop();
+        console.error("[tasks] Run persistence failed; scheduling stopped");
+      })
+      .finally(() => {
+        this.executions.delete(execution);
+        this.slots.release(runId);
+        this.schedulePump();
+      });
+    this.executions.add(execution);
+    await started;
+  }
+  private async claimQueuedRun(runId: string) {
+    return await this.transaction(async () => {
+      const run = await this.getRun(runId);
+      if (!this.isLocalQueuedRun(run)) return;
+      let task = await this.tasks.get(run.taskId);
+      if (this.slots.stopping) return;
+      if (!task) throw new AppError(ErrorCode.NotFound, "任务不存在");
+      // Older persisted queues can lack the currentRunId set by createRun today.
+      if (run.kind === "root" && run.parentRunId === null && task.currentRunId === null) {
+        task = await this.tasks.put({ ...task, currentRunId: run.id, updatedAt: nowIso() });
+      }
+      // Verify the persisted cancellation intent after asynchronous authorization.
+      if (run.cancelRequested) {
+        await this.finalizeRun(run, { status: "cancelled", resultError: "排队期间被取消" });
+        return;
+      }
+      const started = await this.updateRunRow(run.id, { status: "running", startedAt: nowIso() });
+      await this.advanceTaskToRunning(task, run);
+      return { run: started, task };
+    });
+  }
+  private async executeQueuedRun(
+    runId: string,
+    signal: AbortSignal,
     markStarted: () => void,
   ): Promise<void> {
-    let started = run;
     try {
-      const task = await this.tasks.get(run.taskId);
-      if (!task) throw new AppError(ErrorCode.NotFound, "任务不存在");
-      await this.transaction(async () => {
-        started = await this.updateRunRow(run.id, { status: "running", startedAt: nowIso() });
-        {
-          // 续跑必须先回到队列态，否则失败/取消的任务会拒绝 running 和最终成功状态。
-          if (["pending", "failed", "cancelled"].includes(task.status))
-            await this.safeTransition(task.id, "queued");
-          await this.safeTransition(task.id, "running");
-        }
-      });
-      if (this.beforeRun) await this.beforeRun(started);
-      controller.signal.throwIfAborted();
-      const pending = this.executor(started, task, controller.signal);
-      markStarted();
-      const result = await pending;
-      await this.finalizeRun(started, result);
-    } catch (error) {
-      await this.finalizeRun(started, {
-        status: controller.signal.aborted ? "cancelled" : "failed",
-        resultError: errorMessage(error),
-      });
+      const claimed = await this.claimQueuedRun(runId);
+      if (!claimed) return;
+      const { run, task } = claimed;
+      let outcome: RunOutcome;
+      try {
+        signal.throwIfAborted();
+        if (this.beforeRun) await this.beforeRun(run);
+        signal.throwIfAborted();
+        const pending = this.executor(run, task, signal);
+        markStarted();
+        outcome = await pending;
+      } catch (error) {
+        outcome = {
+          status: signal.aborted ? "cancelled" : "failed",
+          resultError: errorMessage(error),
+        };
+      }
+      await this.finalizeRun(run, outcome);
     } finally {
       markStarted();
     }
   }
+  private ownsTaskStatus(task: Task, run: Run): boolean {
+    return run.kind === "root" && run.parentRunId === null && task.currentRunId === run.id;
+  }
+  private async advanceTaskToRunning(task: Task, run: Run): Promise<void> {
+    if (!this.ownsTaskStatus(task, run)) return;
+    // Failed and cancelled tasks must cross queued before a resumed Run can start.
+    if (["pending", "failed", "cancelled"].includes(task.status))
+      await this.safeTransition(task.id, "queued");
+    await this.safeTransition(task.id, "running");
+  }
   private async finalizeRun(run: Run, result: RunOutcome): Promise<void> {
     return await this.transaction(async () => {
       await this.writeRunResult(run, result);
-      await this.safeTransition(run.taskId, this.taskStatusFor(result));
+      const task = await this.get(run.taskId);
+      if (task && this.ownsTaskStatus(task, run))
+        await this.safeTransition(task.id, this.taskStatusFor(result));
     });
   }
   /**
@@ -580,44 +614,30 @@ export class TaskService {
     return await this.transaction(async () => {
       const run = await this.getRun(runId);
       if (!run) return;
-      await this.writeRunResult(run, outcome);
-      if (run.parentRunId === null && (await this.get(run.taskId))?.currentRunId === run.id)
-        await this.safeTransition(run.taskId, this.taskStatusFor(outcome));
+      await this.finalizeRun(run, outcome);
       this.business.afterCommit(() => {
-        this.controllers.delete(runId);
-        this.runningSet.delete(runId);
+        this.slots.release(runId);
         this.schedulePump();
       });
     });
   }
   /** 先保留本机额度再向 Hub claim，避免领取后长时间排队。 */
   reserveExternalSlot(): (() => void) | undefined {
-    if (this.stopping) return undefined;
-    if (this.runningSet.size + this.externalSlots.size >= this.maxConcurrentRuns) return undefined;
-    const key = Symbol();
-    this.externalSlots.add(key);
-    return async () => {
-      this.externalSlots.delete(key);
-      await this.schedulePump();
-    };
+    return this.slots.reserveExternal(() => this.schedulePump());
   }
-  async setAutomationStatus(taskId: string, status: AutomationStatus): Promise<void> {
+  async setAutomationStatus(
+    taskId: string,
+    status: AutomationStatus,
+    runId?: string,
+  ): Promise<void> {
     return await this.transaction(async () => {
       const task = await this.get(taskId);
       if (!task?.automationId) throw new AppError(ErrorCode.Conflict, "不是自动化任务");
+      if (runId !== undefined && task.currentRunId !== runId) return;
       await this.tasks.put({
         ...task,
         automationStatus: status,
-        status:
-          status === "completed"
-            ? "completed"
-            : status === "cancelled"
-              ? "cancelled"
-              : status === "queued"
-                ? "queued"
-                : status === "running"
-                  ? "running"
-                  : "awaiting_review",
+        status: AUTOMATION_TASK_STATUS[status],
         updatedAt: nowIso(),
       });
       if (task.currentRunId)
@@ -645,19 +665,8 @@ export class TaskService {
         ? "failed"
         : "cancelled";
   }
-  private async updateRunRow(
-    runId: string,
-    patch: Partial<{
-      status: RunStatus;
-      startedAt: string | null;
-      endedAt: string | null;
-      resultText: string | null;
-      resultError: string | null;
-      toolCalls: ToolCallRecord[] | null;
-    }>,
-  ): Promise<Run> {
-    await this.persistence.runs.update(runId, patch);
-    return (await this.getRun(runId))!;
+  private async updateRunRow(runId: string, patch: Partial<Run>): Promise<Run> {
+    return this.toRun(await this.persistence.runs.update(runId, patch));
   }
   /** 迁移非法时（任务已经处于其它合法终态，比如已被取消）直接跳过，不让调度流程因此中断。 */
   private async safeTransition(taskId: string, status: TaskStatus): Promise<void> {
@@ -670,38 +679,41 @@ export class TaskService {
   /**
    * 构造函数末尾调用：恢复进程崩溃前的状态。
    * - status='running' 的 Run 从未被这个新实例领取过，视为中断，标 failed；
-   *   若所属任务没有其它排队中的 Run，任务一并标 failed。
+   *   若它是当前根 Run 且所属任务没有排队的根 Run，任务一并标 failed。
    * - status='queued' 的 Run 从未执行、没有任何副作用，按创建时间塞回内存队列重新调度。
    */
   private async recoverAfterRestart(): Promise<void> {
-    const now = nowIso();
-    const runningRows = await this.persistence.runs.byStatus("running", "local");
-    for (const row of runningRows) {
-      await this.persistence.runs.update(row.id, {
-        status: "failed",
-        resultError: "sidecar 重启，任务中断",
-        endedAt: now,
-      });
-      const queued = (await this.persistence.runs.list(row.taskId)).some(
-        (run) => run.status === "queued",
+    const queued = await this.persistence.transaction(async () => {
+      const interrupted = await this.persistence.runs.byStatus("running", "local");
+      const queued = await this.persistence.runs.byStatus("queued", "local");
+      const tasksWithQueuedRuns = new Set(
+        queued.filter((run) => run.kind === "root").map((run) => run.taskId),
       );
-      if (!queued)
-        await this.tasks.update(row.taskId, (task) =>
-          TASK_TRANSITIONS[task.status].includes("failed")
-            ? { ...task, status: "failed", updatedAt: now }
+      const endedAt = nowIso();
+      for (const run of interrupted) {
+        await this.persistence.runs.update(run.id, {
+          status: "failed",
+          resultError: "sidecar 重启，任务中断",
+          endedAt,
+        });
+        if (tasksWithQueuedRuns.has(run.taskId)) continue;
+        await this.tasks.update(run.taskId, (task) =>
+          this.ownsTaskStatus(task, run) && TASK_TRANSITIONS[task.status].includes("failed")
+            ? { ...task, status: "failed", updatedAt: endedAt }
             : task,
         );
-    }
-    const queuedRows = await this.persistence.runs.byStatus("queued", "local");
-    for (const row of queuedRows)
-      if (!(await this.persistence.isRemoteTask(row.taskId))) this.queue.push(row.id);
-    if (this.queue.length)
+      }
+      return queued;
+    });
+    for (const run of queued)
+      if (!(await this.persistence.isRemoteTask(run.taskId))) this.queue.add(run.id);
+    if (this.queue.size)
       queueMicrotask(
         () =>
           void this.ready
             .then(async () => await this.schedulePump())
             .catch(() => {
-              this.stopping = true;
+              this.slots.stop();
               console.error("[tasks] Recovery failed; scheduling stopped");
             }),
       );
@@ -717,11 +729,17 @@ export class TaskService {
   /** 写入一条 run_events 行并分别广播到 run 频道和 task 频道，返回的记录形状供快照 API 和 SSE 复用。 */
   async appendEvent(input: AppendEventInput): Promise<RunEventRecord> {
     return await this.transaction(async () => {
-      if (input.event.type === "file_change") {
-        const { change } = input.event;
+      const run = await this.getRun(input.runId);
+      if (!run || run.taskId !== input.taskId)
+        throw new AppError(ErrorCode.BadRequest, "事件运行不属于当前任务");
+      const event = input.event;
+      if ((event.type === "run_started" || event.type === "run_ended") && event.runId !== run.id)
+        throw new AppError(ErrorCode.BadRequest, "事件中的运行标识不一致");
+      if (event.type === "file_change") {
+        const { change } = event;
         await this.recordArtifact({
-          taskId: input.taskId,
-          runId: input.runId,
+          taskId: run.taskId,
+          runId: run.id,
           kind: "change",
           title: change.path,
           filePath: change.path,
@@ -729,78 +747,49 @@ export class TaskService {
           metadata: change,
         });
       }
-      const createdAt = nowIso();
-      const parentRunId = input.parentRunId ?? null;
-      const record = await this.eventStore.append({
-        taskId: input.taskId,
-        runId: input.runId,
-        parentRunId,
-        event: toJsonSafe(input.event) as TaskStreamEvent,
-        createdAt,
-      });
-      const notify = () => {
-        this.hub.publish(`run:${input.runId}`, record);
-        this.hub.publish(`task:${input.taskId}`, record);
-      };
-      const pending = this.notifications.getStore();
-      if (pending) pending.push(notify);
-      else notify();
-      return record;
+      return await this.appendRunEvent(run, event);
     });
   }
-  async eventsAfter(input: {
-    taskId?: string;
-    runId?: string;
-    after: number;
-    limit: number;
-  }): Promise<RunEventRecord[]> {
-    await this.ready;
-    const expired = await this.expiredHistory(input, input.after);
-    if (expired) throw new AppError(ErrorCode.EventHistoryExpired, expired.message, expired);
-    return await this.eventStore.read(input);
+  private async appendRunEvent(run: Run, event: TaskStreamEvent): Promise<RunEventRecord> {
+    const record = await this.eventStore.append({
+      taskId: run.taskId,
+      runId: run.id,
+      parentRunId: run.parentRunId,
+      event: toJsonSafe(
+        event.type === "run_started" ? { ...event, parentRunId: run.parentRunId } : event,
+      ),
+      createdAt: nowIso(),
+    });
+    this.business.afterCommit(() => {
+      this.hub.publish(`run:${run.id}`, record);
+      this.hub.publish(`task:${run.taskId}`, record);
+    });
+    return record;
+  }
+  async eventsAfter(
+    input: EventFilter & { after: number; limit: number },
+  ): Promise<RunEventRecord[]> {
+    // Keep the retention cursor and the replay page in the same database snapshot.
+    return await this.transaction(() => this.eventHistory.read(input));
   }
   async expiredHistory(filter: EventFilter, after: number) {
     await this.ready;
-    const prunedThrough = await this.eventStore.prunedThrough(filter);
-    return after < prunedThrough
-      ? {
-          type: "history_expired" as const,
-          prunedThrough,
-          message: "此任务的部分运行记录已按留存策略回收，请查看任务结果与产物。",
-        }
-      : null;
+    return await this.eventHistory.expired(filter, after);
   }
   async pinEventHistory(filter: EventFilter): Promise<() => void> {
     await this.ready;
-    const taskId =
-      filter.taskId ?? (filter.runId ? (await this.getRun(filter.runId))?.taskId : undefined);
+    const taskId = filter.runId ? (await this.getRun(filter.runId))?.taskId : filter.taskId;
     if (!taskId) throw new AppError(ErrorCode.NotFound, "任务不存在");
-    if (this.historyMaintenance.has(taskId))
-      throw new AppError(ErrorCode.ServiceUnavailable, "历史记录正在维护，请稍后重试");
-    this.eventReaders.set(taskId, (this.eventReaders.get(taskId) ?? 0) + 1);
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      const count = (this.eventReaders.get(taskId) ?? 1) - 1;
-      if (count) this.eventReaders.set(taskId, count);
-      else this.eventReaders.delete(taskId);
-    };
+    return this.eventHistory.pin(taskId);
   }
   isHistoryInUse(taskId: string): boolean {
-    return this.eventReaders.has(taskId);
+    return this.eventHistory.isInUse(taskId);
   }
   async withHistoryMaintenance<T>(
     taskId: string,
     action: () => Promise<T>,
   ): Promise<T | undefined> {
-    if (this.eventReaders.has(taskId) || this.historyMaintenance.has(taskId)) return undefined;
-    this.historyMaintenance.add(taskId);
-    try {
-      return await action();
-    } finally {
-      this.historyMaintenance.delete(taskId);
-    }
+    return await this.eventHistory.withMaintenance(taskId, action);
   }
   setStorageAdmission(check: (workspace?: string) => Promise<void>): void {
     this.admission = check;
@@ -812,7 +801,8 @@ export class TaskService {
   async recordArtifact(input: RecordArtifactInput): Promise<Artifact> {
     return await this.transaction(async () => {
       if (!(await this.get(input.taskId))) throw new AppError(ErrorCode.NotFound, "任务不存在");
-      if (input.runId && (await this.getRun(input.runId))?.taskId !== input.taskId) {
+      const run = input.runId ? await this.getRun(input.runId) : undefined;
+      if (input.runId && run?.taskId !== input.taskId) {
         throw new AppError(ErrorCode.BadRequest, "成果运行不属于当前任务");
       }
       const metadata =
@@ -824,10 +814,11 @@ export class TaskService {
         (typeof metadata.artifactKey === "string" ? metadata.artifactKey : undefined) ??
         this.artifactKey(input.kind, input.filePath);
       const version = await this.nextArtifactVersion(input.taskId, key);
-      const row = {
+      const row: Artifact = {
         id: newId(),
+        artifactKey: key,
         taskId: input.taskId,
-        runId: input.runId ?? null,
+        runId: run?.id ?? null,
         kind: input.kind,
         version,
         title: input.title,
@@ -837,15 +828,14 @@ export class TaskService {
         metadata: { ...metadata, artifactKey: key },
         createdAt: nowIso(),
       };
-      await this.persistence.artifacts.insert({ ...row, artifactKey: key } as Artifact);
-      if (input.runId)
-        await this.appendEvent({
-          taskId: input.taskId,
-          runId: input.runId,
-          parentRunId: (await this.getRun(input.runId))?.parentRunId,
-          event: { type: "artifact_ready", artifactId: row.id, title: row.title },
+      await this.persistence.artifacts.insert(row);
+      if (run)
+        await this.appendRunEvent(run, {
+          type: "artifact_ready",
+          artifactId: row.id,
+          title: row.title,
         });
-      return this.toArtifact(row);
+      return row;
     });
   }
   async latestArtifact(taskId: string, kind: ArtifactKind): Promise<Artifact | undefined> {

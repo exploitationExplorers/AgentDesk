@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { runs } from "../src/db/schema";
 import { EventHub } from "../src/events";
@@ -80,6 +80,108 @@ describe("TaskService 并发队列", () => {
     expect((await tasks.get(first.task.id))?.status).toBe("cancelled");
     expect((await tasks.getRun(second.run.id))?.status).toBe("queued");
     await tasks.shutdown();
+  });
+  it("本地读队列期间外部执行占用最后一个槽位，释放后才启动本地 Run", async () => {
+    const execute = vi.fn<RunExecutor>().mockResolvedValue({ status: "succeeded" });
+    const tasks = createTaskService({ maxConcurrentRuns: 1, executor: execute });
+    const { run } = await makeTaskWithRun(tasks, "shared-capacity");
+    const getRun = tasks.getRun.bind(tasks);
+    let pauseRead!: () => void;
+    let resumeRead!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      pauseRead = resolve;
+    });
+    const blocked = new Promise<void>((resolve) => {
+      resumeRead = resolve;
+    });
+    vi.spyOn(tasks, "getRun")
+      .mockImplementationOnce(getRun)
+      .mockImplementationOnce(async (id) => {
+        const saved = await getRun(id);
+        pauseRead();
+        await blocked;
+        return saved;
+      });
+    const queued = tasks.enqueue(run.id);
+    await entered;
+    const release = tasks.reserveExternalSlot();
+    resumeRead();
+    try {
+      await queued;
+      expect(release).toBeTypeOf("function");
+      expect(execute).not.toHaveBeenCalled();
+      expect((await getRun(run.id))?.status).toBe("queued");
+    } finally {
+      release?.();
+    }
+    await waitFor(async () => (await getRun(run.id))?.status === "succeeded");
+    expect(execute).toHaveBeenCalledOnce();
+    await tasks.shutdown();
+  });
+  it("等待领取时收到的取消请求不会启动 Run 或调用执行器", async () => {
+    const executor = vi.fn<RunExecutor>().mockResolvedValue({ status: "succeeded" });
+    const beforeRun = vi.fn().mockResolvedValue(undefined);
+    const tasks = createTaskService({ executor, beforeRun });
+    const { run, task } = await makeTaskWithRun(tasks, "cancel-during-claim");
+    const getRun = tasks.getRun.bind(tasks);
+    let notifyRead!: () => void;
+    let releaseRead!: () => void;
+    const read = new Promise<void>((resolve) => {
+      notifyRead = resolve;
+    });
+    const blocked = new Promise<void>((resolve) => {
+      releaseRead = resolve;
+    });
+    vi.spyOn(tasks, "getRun")
+      .mockImplementationOnce(getRun)
+      .mockImplementationOnce(async (id) => {
+        const snapshot = await getRun(id);
+        notifyRead();
+        await blocked;
+        return snapshot;
+      });
+    const enqueued = tasks.enqueue(run.id);
+    try {
+      await read;
+      expect((await tasks.requestCancel(run.id)).cancelRequested).toBe(true);
+    } finally {
+      releaseRead();
+      await enqueued;
+    }
+    expect(await tasks.getRun(run.id)).toMatchObject({ status: "cancelled", startedAt: null });
+    expect((await tasks.get(task.id))?.status).toBe("cancelled");
+    expect(beforeRun).not.toHaveBeenCalled();
+    expect(executor).not.toHaveBeenCalled();
+    await tasks.shutdown();
+  });
+  it("旧自动化 Run 的状态报告不会覆盖当前 Run 或产生当前事件", async () => {
+    const tasks = createTaskService();
+    const task = await tasks.create({
+      automationId: "automation",
+      goal: "定期复核",
+      conversationId: "conv-automation",
+      requiresPlanApproval: false,
+    });
+    const input = {
+      taskId: task.id,
+      executionOwner: "autoloop",
+      kind: "root",
+      agent: "orchestrator",
+      input: { userMessage: task.goal },
+    } as const;
+    const previous = await tasks.createRun({ ...input, trigger: "create" });
+    await tasks.finalizeRunDirect(previous.id, { status: "succeeded" });
+    const current = await tasks.createRun({ ...input, trigger: "resume" });
+    await tasks.setAutomationStatus(task.id, "waiting_input", current.id);
+    await tasks.setAutomationStatus(task.id, "needs_attention", previous.id);
+    expect(await tasks.get(task.id)).toMatchObject({
+      currentRunId: current.id,
+      automationStatus: "waiting_input",
+    });
+    const events = await tasks.eventsAfter({ taskId: task.id, after: 0, limit: 10 });
+    expect(events.filter(({ event }) => event.type === "automation_status")).toMatchObject([
+      { runId: current.id, event: { status: "waiting_input" } },
+    ]);
   });
   it.each(["failed", "cancelled"] as const)(
     "%s 任务续跑时同步进入 running，成功后进入 awaiting_review",
@@ -220,6 +322,31 @@ describe("TaskService 重启恢复", () => {
     const recoveredTask = (await restarted.get(task.id))!;
     expect(recoveredTask.status).toBe("failed");
   });
+  it("进程重启时，未结束的子 Run 不覆盖已完成根 Run 的任务状态", async () => {
+    const tasks = createTaskService();
+    const { task, run } = await makeTaskWithRun(tasks, "restart-delegate");
+    await tasks.startRunDirect(run.id);
+    const child = await tasks.createRun({
+      taskId: task.id,
+      parentRunId: run.id,
+      kind: "delegate",
+      agent: "code",
+      trigger: "delegate",
+      input: { userMessage: task.goal },
+    });
+    await tasks.startRunDirect(child.id);
+    await tasks.finalizeRunDirect(run.id, { status: "succeeded" });
+    await tasks.shutdown();
+
+    const restarted = new TaskService(handle!.db, new EventHub());
+    expect(await restarted.getRun(child.id)).toMatchObject({ status: "failed" });
+    expect(await restarted.getRun(run.id)).toMatchObject({ status: "succeeded" });
+    expect(await restarted.get(task.id)).toMatchObject({
+      currentRunId: run.id,
+      status: "awaiting_review",
+    });
+    await restarted.shutdown();
+  });
   it("崩溃前 queued 的 Run 重新入队并正常执行完成", async () => {
     const hub = new EventHub();
     const tasks = createTaskService();
@@ -256,5 +383,10 @@ describe("TaskService 重启恢复", () => {
     const restarted = new TaskService(handle!.db, hub);
     await waitFor(async () => (await restarted.getRun(runId))!.status === "succeeded");
     expect((await restarted.getRun(runId))!.resultText).toContain("占位执行完成");
+    expect(await restarted.get(task.id)).toMatchObject({
+      currentRunId: runId,
+      status: "awaiting_review",
+    });
+    await restarted.shutdown();
   });
 });

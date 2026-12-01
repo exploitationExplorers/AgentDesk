@@ -1,17 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, ArrowDown, Menu, PanelRight, Files, X } from "lucide-react";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
-import {
-  chatMessageContent,
-  type AgentName,
-  type ChatMessage,
-  type ModelSelection,
-} from "@agentdesk/shared";
+import { ArrowDown, Menu, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AgentName, ModelSelection } from "@agentdesk/shared";
 import { http } from "../../lib/http";
 import { BrowserLivePanel } from "../../components/BrowserLivePanel";
-import { Markdown } from "../../components/Markdown";
-import { AGENT_META } from "../../lib/agents";
 import { api } from "../../lib/api";
 import { chatRoute } from "../../router";
 import { useUi } from "../../stores/ui";
@@ -23,16 +16,13 @@ import { ActionPrompt } from "./ActionPrompt";
 import { ConversationList } from "./ConversationList";
 import { HomeHero } from "./HomeHero";
 import { SessionPanel, useSessionWorkbench } from "./SessionPanel";
-import { QuestionPrompt, SavedSteps } from "./Steps";
-import { ChatTimeline } from "./ChatTimeline";
-import { useChatStream, type LiveStep } from "./useChatStream";
-import {
-  ArtifactCards,
-  ChatArtifactPanel,
-  LivePresentationPanel,
-  LiveDocumentPanel,
-  visibleArtifacts,
-} from "./ChatArtifacts";
+import { QuestionPrompt } from "./Steps";
+import { ChatTranscript } from "./ChatTranscript";
+import { useChatStream } from "./useChatStream";
+import { ArtifactCards } from "./ChatArtifacts";
+import { ChatArtifactSidebar, useChatArtifactSidebar } from "./ChatArtifactSidebar";
+import { ChatHeader } from "./ChatHeader";
+import { useChatApprovals } from "./useChatApprovals";
 import { useTaskObservation } from "./useTaskObservation";
 import { AutomationInteractions } from "../automations/AutomationInteractions";
 import { AutomationFollowup } from "../automations/AutomationFollowup";
@@ -42,51 +32,12 @@ import {
   AnimatePresence,
   Button,
   MotionConfig,
-  cn,
   motion,
   surfaceTransition,
   useReducedMotion,
 } from "@agentdesk/ui";
 import { useChatScroll } from "./useChatScroll";
 import "./chat.css";
-
-function AgentAvatar({ agent }: { agent: AgentName | null }) {
-  const meta = AGENT_META[agent ?? "orchestrator"];
-  return (
-    <div className="grid h-7 w-7 shrink-0 place-items-center rounded-[10px] border border-brand/10 bg-brand/7 text-brand">
-      <meta.icon className="h-3.5 w-3.5" />
-    </div>
-  );
-}
-
-const SavedMessage = memo(function SavedMessage({ message }: { message: ChatMessage }) {
-  if (message.role === "user")
-    return (
-      <div className="flex justify-end">
-        <div className="chat-message-user max-w-[90%] whitespace-pre-wrap break-words px-4 py-3 text-[14px] leading-7 sm:max-w-[84%]">
-          {message.content}
-        </div>
-      </div>
-    );
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <div className="flex items-center gap-2 text-[13px] font-semibold">
-        <AgentAvatar agent={message.agent} />
-        {AGENT_META[message.agent ?? "orchestrator"].label}
-      </div>
-      <div className="min-w-0 flex-1 pl-0 sm:pl-9">
-        {message.display?.length ? (
-          <ChatTimeline blocks={message.display} />
-        ) : (
-          <>
-            <SavedSteps calls={message.toolCalls} />
-            <Markdown>{chatMessageContent(message.content)}</Markdown>
-          </>
-        )}
-      </div>
-    </div>
-  );
-});
 
 export function ChatPage() {
   const { c: conversationId } = chatRoute.useSearch();
@@ -95,10 +46,6 @@ export function ChatPage() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [compacting, setCompacting] = useState(false);
-  const [artifactSelection, setArtifactSelection] = useState<{
-    conversationId: string;
-    id: string | null;
-  } | null>(null);
   const workbench = useSessionWorkbench(conversationId, agent);
   const chatPrefill = useUi((s) => s.chatPrefill);
   const setChatPrefill = useUi((s) => s.setChatPrefill);
@@ -152,38 +99,15 @@ export function ChatPage() {
     running || Boolean(automation),
     Boolean(automation),
   );
-  const artifacts = visibleArtifacts(workbench.data?.artifacts ?? []);
-  const selectedId =
-    artifactSelection && artifactSelection.conversationId === conversationId
-      ? artifactSelection.id
-      : [...artifacts].reverse().find((item) => {
-          const metadata = item.metadata;
-          return (
-            metadata &&
-            typeof metadata === "object" &&
-            ("slideCount" in metadata || "sectionCount" in metadata)
-          );
-        })?.id;
-  const selectedVersion = workbench.data?.artifacts.find((item) => item.id === selectedId);
-  const selectedArtifact =
-    artifacts.find((item) => item.id === selectedId) ??
-    (selectedVersion?.artifactKey
-      ? artifacts.find((item) => item.artifactKey === selectedVersion.artifactKey)
-      : undefined);
-  const showAutomationPreview = Boolean(
-    automation && !["completed", "cancelled"].includes(automation.automationStatus ?? ""),
-  );
-  const livePresentation =
-    (running || showAutomationPreview) &&
-    observed?.presentation &&
-    (!artifactSelection || artifactSelection.conversationId !== conversationId);
-  const liveDocument =
-    (running || showAutomationPreview) &&
-    (!artifactSelection || artifactSelection.conversationId !== conversationId)
-      ? observed?.document
-      : null;
+  const artifactSidebar = useChatArtifactSidebar({
+    conversationId,
+    versions: workbench.data?.artifacts,
+    observed,
+    running,
+    automation,
+  });
   const openArtifact = (id: string | null) => {
-    if (conversationId) setArtifactSelection({ conversationId, id });
+    artifactSidebar.select(id);
     setPanelOpen(false);
   };
   const messages = useQuery({
@@ -202,50 +126,18 @@ export function ChatPage() {
   useEffect(() => {
     if (live?.error && (observed || livePersisted)) clearConnectionError();
   }, [live?.error, observed, livePersisted, clearConnectionError]);
-  const approvals = useQuery({
-    queryKey: ["approvals", "pending"],
-    queryFn: () => api.approvals("pending"),
-    refetchInterval: 2500,
-  });
-  const liveQuestion = live?.steps
-    .filter(
-      (step): step is Extract<LiveStep, { kind: "approval" }> =>
-        step.kind === "approval" && step.question,
-    )
-    .at(-1);
-  const pendingId = workbench.data?.task?.pendingApprovalId;
-  const pendingIds = workbench.data?.pendingApprovalIds ?? [];
-  const pendingAction = approvals.data?.find(
-    (item) =>
-      item.kind !== "question" &&
-      (item.id === pendingId ||
-        pendingIds.includes(item.id) ||
-        live?.steps.some((step) => step.kind === "approval" && step.approvalId === item.id)),
+  const { action: pendingAction, question: pendingQuestion } = useChatApprovals(
+    workbench.data,
+    live?.steps,
   );
-  const pendingQuestion = approvals.data?.find(
-    (item) =>
-      item.kind === "question" &&
-      (item.id === liveQuestion?.approvalId ||
-        item.id === pendingId ||
-        pendingIds.includes(item.id)),
-  );
-  const questionPayload =
-    pendingQuestion?.payload && typeof pendingQuestion.payload === "object"
-      ? (pendingQuestion.payload as Record<string, unknown>)
-      : null;
-  const questionOptions = Array.isArray(questionPayload?.options)
-    ? questionPayload.options.filter(
-        (option): option is string | { title: string; description?: string } =>
-          typeof option === "string" ||
-          (typeof option === "object" &&
-            option !== null &&
-            typeof (option as { title?: unknown }).title === "string"),
-      )
-    : [];
-  const questionIndex =
-    typeof questionPayload?.index === "number" ? questionPayload.index : undefined;
-  const questionTotal =
-    typeof questionPayload?.total === "number" ? questionPayload.total : undefined;
+  const approvalKind = pendingQuestion ? "question" : pendingAction ? "action" : undefined;
+  const headerStatus = approvalKind
+    ? "pending"
+    : compacting || workbench.data?.activity === "compacting"
+      ? "compacting"
+      : running
+        ? "running"
+        : "idle";
 
   useEffect(() => {
     if (!chatPrefill) return;
@@ -283,7 +175,7 @@ export function ChatPage() {
     pendingNewConversation.current = conversationId
       ? null
       : { routeEpoch: activeRoute.current.epoch };
-    setArtifactSelection(null);
+    artifactSidebar.reset();
     void send(
       text,
       conversationId,
@@ -325,7 +217,7 @@ export function ChatPage() {
       onOpenContext={
         conversationId
           ? () => {
-              setArtifactSelection({ conversationId, id: null });
+              artifactSidebar.select(null);
               setPanelOpen(true);
             }
           : undefined
@@ -389,84 +281,21 @@ export function ChatPage() {
           ) : (
             <>
               {conversationId && (
-                <div className="chat-header flex min-h-[64px] items-center justify-between gap-3 border-b py-3 pl-4 pr-4 sm:pl-6 lg:pr-28">
-                  <button
-                    type="button"
-                    aria-label="打开会话列表"
-                    title="会话列表"
-                    onClick={() => setHistoryOpen(true)}
-                    className="mr-2 rounded-md p-2 text-muted hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand lg:hidden"
-                  >
-                    <Menu className="h-4 w-4" />
-                  </button>
-                  <div className="min-w-0 flex-1">
-                    <h1 className="truncate text-[13px] font-semibold">
-                      {workbench.data?.conversation.title ?? "对话"}
-                    </h1>
-                    <p className="mt-1 flex items-center gap-1.5 text-[11px] text-muted">
-                      <span
-                        className={cn(
-                          "h-1.5 w-1.5 rounded-full",
-                          pendingAction || pendingQuestion
-                            ? "bg-warning"
-                            : running
-                              ? "bg-brand motion-safe:animate-pulse"
-                              : "bg-success/70",
-                        )}
-                      />
-                      {pendingAction || pendingQuestion
-                        ? "等待你的确认"
-                        : compacting || workbench.data?.activity === "compacting"
-                          ? "正在整理上下文"
-                          : running
-                            ? "Agent 正在处理"
-                            : "随时开始下一步"}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1 rounded-xl bg-surface-2/60 p-1">
-                    {artifacts.length || observed?.presentation || observed?.document ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (livePresentation || liveDocument || selectedArtifact)
-                            openArtifact(null);
-                          else if (observed?.presentation || observed?.document) {
-                            setArtifactSelection(null);
-                            setPanelOpen(false);
-                          } else openArtifact(artifacts.at(-1)!.id);
-                        }}
-                        className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-muted hover:bg-surface-2"
-                        aria-label="查看成果"
-                      >
-                        <Files className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">
-                          {observed?.presentation || observed?.document
-                            ? "查看预览"
-                            : `成果 ${artifacts.length}`}
-                        </span>
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      aria-pressed={panelOpen}
-                      onClick={() => {
-                        if (conversationId) setArtifactSelection({ conversationId, id: null });
-                        setPanelOpen((open) => !open);
-                      }}
-                      title="会话状态"
-                      aria-label="会话状态"
-                      className={cn(
-                        "flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors",
-                        panelOpen
-                          ? "bg-surface text-brand shadow-sm"
-                          : "text-muted hover:bg-surface hover:text-fg",
-                      )}
-                    >
-                      <PanelRight className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">工作台</span>
-                    </button>
-                  </div>
-                </div>
+                <ChatHeader
+                  title={workbench.data?.conversation.title ?? "对话"}
+                  status={headerStatus}
+                  artifactLabel={artifactSidebar.label}
+                  panelOpen={panelOpen}
+                  onOpenHistory={() => setHistoryOpen(true)}
+                  onToggleArtifacts={() => {
+                    artifactSidebar.toggle();
+                    setPanelOpen(false);
+                  }}
+                  onToggleWorkbench={() => {
+                    artifactSidebar.select(null);
+                    setPanelOpen((open) => !open);
+                  }}
+                />
               )}
               <div
                 ref={scroll.viewport}
@@ -478,58 +307,14 @@ export function ChatPage() {
                   ref={scroll.content}
                   className="mx-auto flex max-w-[840px] flex-col gap-8 px-5 py-7 sm:px-9 sm:py-10"
                 >
-                  {(messages.data ?? []).map((message) => (
-                    <SavedMessage key={message.id} message={message} />
-                  ))}
-                  {live && !livePersisted ? (
-                    <>
-                      {!messages.data?.some(
-                        (m) => m.content === live.userMessage && m.role === "user",
-                      ) ? (
-                        <div className="chat-message-in flex justify-end">
-                          <div className="chat-message-user max-w-[90%] whitespace-pre-wrap break-words px-4 py-3 text-[14px] leading-7 sm:max-w-[84%]">
-                            {live.userMessage}
-                          </div>
-                        </div>
-                      ) : null}
-                      <div className="chat-message-in flex min-w-0 flex-col gap-2">
-                        <div className="flex items-center gap-2 text-[13px] font-semibold">
-                          <AgentAvatar agent={live.agent} />
-                          {AGENT_META[live.agent ?? "orchestrator"].label}
-                        </div>
-                        <div className="min-w-0 flex-1 pl-0 sm:pl-9">
-                          <ChatTimeline
-                            blocks={live.progress.blocks}
-                            phase={live.progress.phase}
-                            status={live.progress.status}
-                            progress={observed?.progress}
-                            waiting={
-                              pendingQuestion ? "question" : pendingAction ? "action" : undefined
-                            }
-                          />
-                          {live.error ? (
-                            <div className="mt-2 flex items-start gap-2 rounded-xl border border-danger/40 bg-danger/5 px-3 py-2 text-[13px] text-danger">
-                              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                              {live.error}
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-                    </>
-                  ) : null}
-                  {!live && running ? (
-                    <div className="space-y-2" aria-live="polite">
-                      <ChatTimeline
-                        blocks={observed?.timeline.blocks ?? []}
-                        phase={observed?.timeline.phase ?? "thinking"}
-                        status={observed?.timeline.status}
-                        progress={observed?.progress}
-                        waiting={
-                          pendingQuestion ? "question" : pendingAction ? "action" : undefined
-                        }
-                      />
-                    </div>
-                  ) : null}
+                  <ChatTranscript
+                    messages={messages.data}
+                    live={live}
+                    livePersisted={Boolean(livePersisted)}
+                    observed={observed}
+                    running={running}
+                    waiting={approvalKind}
+                  />
                   {automation ? (
                     <div className="space-y-3">
                       {!running ? (
@@ -540,7 +325,7 @@ export function ChatPage() {
                       <AutomationInteractions taskId={automation.id} />
                     </div>
                   ) : null}
-                  <ArtifactCards artifacts={artifacts} onOpen={openArtifact} />
+                  <ArtifactCards artifacts={artifactSidebar.artifacts} onOpen={openArtifact} />
                 </div>
               </div>
               <div className="chat-dock relative mx-auto w-full max-w-[840px] px-4 pt-3 pb-3 sm:px-8 sm:pb-4">
@@ -601,12 +386,12 @@ export function ChatPage() {
                   </div>
                 ) : pendingQuestion ? (
                   <QuestionPrompt
-                    key={pendingQuestion.id}
-                    approvalId={pendingQuestion.id}
-                    detail={pendingQuestion.detail}
-                    options={questionOptions}
-                    index={questionIndex}
-                    total={questionTotal}
+                    key={pendingQuestion.approval.id}
+                    approvalId={pendingQuestion.approval.id}
+                    detail={pendingQuestion.approval.detail}
+                    options={pendingQuestion.options}
+                    index={pendingQuestion.index}
+                    total={pendingQuestion.total}
                   />
                 ) : pendingAction ? (
                   <ActionPrompt key={pendingAction.id} approval={pendingAction} />
@@ -622,42 +407,13 @@ export function ChatPage() {
             </>
           )}
         </div>
-        <AnimatePresence initial={false} mode="wait">
-          {liveDocument && !showBrowser ? (
-            <LiveDocumentPanel
-              key="live-document"
-              document={liveDocument}
-              onClose={() => openArtifact(null)}
-            />
-          ) : livePresentation && !showBrowser ? (
-            <LivePresentationPanel
-              key="live-presentation"
-              slides={observed?.slides ?? []}
-              progress={
-                automation && !running
-                  ? automationStatusLabel(automation.automationStatus ?? "queued")
-                  : (observed?.progress ?? null)
-              }
-              title={observed?.presentationTitle}
-              onClose={() => openArtifact(null)}
-            />
-          ) : selectedArtifact && !showBrowser ? (
-            <ChatArtifactPanel
-              key={selectedArtifact.id}
-              artifact={selectedArtifact}
-              artifacts={artifacts}
-              onSelect={openArtifact}
-              onClose={() => openArtifact(null)}
-            />
-          ) : null}
-        </AnimatePresence>
+        <ChatArtifactSidebar
+          sidebar={artifactSidebar}
+          hidden={showBrowser}
+          onSelect={openArtifact}
+        />
         <AnimatePresence initial={false}>
-          {conversationId &&
-          panelOpen &&
-          !showBrowser &&
-          !selectedArtifact &&
-          !liveDocument &&
-          !livePresentation ? (
+          {conversationId && panelOpen && !showBrowser && !artifactSidebar.isOpen ? (
             <motion.div
               key="session-panel"
               initial={{ opacity: 0, x: reduced ? 0 : 24 }}

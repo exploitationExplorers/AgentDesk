@@ -423,6 +423,38 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.welcome-page .tour-recording {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+.welcome-page .tour-recording button,
+.welcome-page .tour-recording a,
+.welcome-page .tour-static-preview button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+  padding: 7px 11px;
+  border: 1px solid #aab6b0;
+  border-radius: 99px;
+  color: #263c34;
+  background: #f8faf6;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.welcome-page .tour-recording :is(a, button):hover,
+.welcome-page .tour-static-preview button:hover {
+  background: #e6efe9;
+}
+.welcome-page .tour-recording small {
+  flex-basis: 100%;
+  color: #555f59;
+  font-size: 12px;
+}
 .welcome-page .tour-bar {
   position: absolute;
   bottom: 0;
@@ -472,6 +504,14 @@
   outline: 2px solid #527a64;
   outline-offset: 3px;
 }
+@media (max-width: 1100px) {
+  .welcome-page .tour-bar h2 {
+    display: none;
+  }
+  .welcome-page .tour-bar .tour-directory {
+    gap: 12px;
+  }
+}
 .welcome-page .tour-static {
   max-width: 900px;
   padding: clamp(65px, 9vw, 110px) 6vw;
@@ -489,7 +529,13 @@
 .welcome-page .tour-static .tour-directory button {
   min-height: 44px;
 }
-.welcome-page .tour-static img {
+.welcome-page .tour-static-preview {
+  scroll-margin-top: 80px;
+}
+.welcome-page .tour-static-preview button {
+  margin-top: 10px;
+}
+.welcome-page .tour-static-preview :is(img, video) {
   width: 100%;
   height: auto;
   aspect-ratio: 1.6;

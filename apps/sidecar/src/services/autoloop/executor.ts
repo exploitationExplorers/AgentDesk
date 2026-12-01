@@ -5,7 +5,7 @@ import {
   Orchestrator,
   DurableCheckpointError,
   ToolRegistry,
-  type AnyAgentTool,
+  type RegisteredAgentTool,
   type AutoApprove,
   type DurableAgentOptions,
   type MaskStore,
@@ -108,7 +108,7 @@ export async function executeAutomation(
         tool.name !== "tasks.ask_user"
       )
         continue;
-      const guarded: AnyAgentTool = {
+      const guarded: RegisteredAgentTool = {
         ...tool,
         ...(tool.name === "fs.write" || tool.name === "fs.patch"
           ? {
@@ -187,17 +187,11 @@ export async function executeAutomation(
       recordArtifact: async (input) => {
         deps.store.assertEpoch();
         signal.throwIfAborted();
-        const artifact = await deps.tasks.recordArtifact({
+        return await deps.tasks.recordArtifact({
           ...input,
           taskId: task.id,
           runId: run.id,
         });
-        await deps.tasks.appendEvent({
-          taskId: task.id,
-          runId: run.id,
-          event: { type: "artifact_ready", artifactId: artifact.id, title: artifact.title },
-        });
-        return artifact;
       },
       durableState: {
         get: (key) => drafts.get(draftId(key))?.value,

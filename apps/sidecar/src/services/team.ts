@@ -4,6 +4,11 @@ import {
   AppError,
   ErrorCode,
   TeamRoomInput,
+  TeamRepositoryInput,
+  TeamClaimInput,
+  PrimaryTeamRepositoryId,
+  teamRepositories,
+  teamRepositoryKey,
   TeamMessageInput,
   TeamTaskInput,
   TeamCredentialInput,
@@ -26,11 +31,14 @@ import type { Db } from "../db/client";
 import { businessDatabase, type BusinessDatabase } from "../db/business-database";
 import { sqliteDocuments } from "./storage/async-documents";
 import type { AsyncDocumentRepository, TaskPersistence } from "./storage/async-ports";
+import { TeamOperations } from "./team-operations";
+import type { TeamImageConnector } from "./team-image-connector";
 
 type StoredTask = TeamTask & { leaseHash?: string };
 type RoomRecord = {
   id: string;
   room: TeamRoom;
+  goalRevision?: string;
   members: TeamMember[];
   messages: TeamMessage[];
   tasks: StoredTask[];
@@ -68,7 +76,12 @@ export class TeamService {
   private readonly records: AsyncDocumentRepository<RoomRecord>;
   private readonly credentials: AsyncDocumentRepository<Credential>;
   private readonly execution: AsyncDocumentRepository<ExecutionRecord>;
-  constructor(db: Db, persistence?: Pick<TaskPersistence, "business" | "documents">) {
+  readonly operations: TeamOperations;
+  constructor(
+    db: Db,
+    persistence?: Pick<TaskPersistence, "business" | "documents">,
+    imageConnector?: TeamImageConnector,
+  ) {
     this.business =
       persistence?.business ??
       businessDatabase((db as Db & { $client: Database.Database }).$client);
@@ -80,6 +93,34 @@ export class TeamService {
     this.execution =
       persistence?.documents<ExecutionRecord>("team_execution") ??
       sqliteDocuments(db, "team_execution");
+    this.operations = new TeamOperations(
+      this.business,
+      persistence?.documents("team_operations") ?? sqliteDocuments(db, "team_operations"),
+      async (actor, owner, sourceMessageId) => {
+        const { record } = await this.access(actor, owner);
+        if (sourceMessageId && !record.messages.some((message) => message.id === sourceMessageId))
+          fail("来源消息不属于此项目", ErrorCode.BadRequest);
+      },
+      {
+        read: async (actor) => {
+          const { record } = await this.access(actor);
+          return {
+            value: record.room.goal,
+            revision: record.goalRevision ?? record.room.createdAt,
+          };
+        },
+        apply: async (actor, value) => {
+          const { record } = await this.access(actor, true);
+          record.room.goal = value;
+          record.goalRevision = randomUUID();
+          await this.audit(
+            record,
+            "负责人已执行运营操作，项目目标已更新。可在运营操作查看审批与回执。",
+          );
+        },
+      },
+      imageConnector,
+    );
   }
   async executionPage(actor: TeamActor, id: string, after = 0) {
     const { record } = await this.access(actor);
@@ -397,6 +438,23 @@ export class TeamService {
       })
       .immediate();
   }
+  async addRepository(actor: TeamActor, raw: unknown) {
+    const input = TeamRepositoryInput.parse(raw);
+    return this.business
+      .transaction(async () => {
+        const { record } = await this.access(actor, true);
+        const repositories = teamRepositories(record.room);
+        if (repositories.length >= 20) fail("项目仓库达到上限");
+        const key = teamRepositoryKey(input.repository);
+        if (repositories.some(({ repository }) => teamRepositoryKey(repository) === key))
+          fail("此仓库已属于项目");
+        const binding = { ...input, id: randomUUID() };
+        (record.room.additionalRepositories ??= []).push(binding);
+        await this.audit(record, `已添加仓库：${binding.name}。`);
+        return binding;
+      })
+      .immediate();
+  }
   async createTask(actor: TeamActor, raw: unknown): Promise<TeamTask> {
     const input = TeamTaskInput.parse(raw);
     return this.business
@@ -405,18 +463,30 @@ export class TeamService {
         if (!record.members.some((member) => member.id === input.assigneeId && !member.revoked))
           fail("负责人不属于此项目", ErrorCode.BadRequest);
         if (record.tasks.length >= 200) fail("项目任务达到上限");
+        const repositoryId = input.repositoryId ?? PrimaryTeamRepositoryId;
+        const repository = teamRepositories(record.room).find(
+          (binding) => binding.id === repositoryId,
+        );
+        if (!repository) fail("仓库不属于此项目", ErrorCode.BadRequest);
         const ids = [...new Set(input.dependsOn)];
         const dependencies = ids.map((id) => record.tasks.find((task) => task.id === id));
         if (dependencies.some((task) => !task)) fail("依赖任务不属于此项目", ErrorCode.BadRequest);
-        if (input.kind === "integrate" && !ids.length)
-          fail("集成任务必须选择待汇总的任务", ErrorCode.BadRequest);
+        if (input.kind === "integrate") {
+          if (!ids.length) fail("集成任务必须选择待汇总的任务", ErrorCode.BadRequest);
+          if (
+            dependencies.some(
+              (task) => (task?.repositoryId ?? PrimaryTeamRepositoryId) !== repositoryId,
+            )
+          )
+            fail("集成任务只能合并同一仓库的交付", ErrorCode.BadRequest);
+        }
         const id = randomUUID();
         const task: StoredTask = {
           ...input,
           dependsOn: ids,
           id,
           roomId: record.id,
-          baseRevision: record.room.baseRevision,
+          baseRevision: repository.baseRevision,
           branch: `agentdesk/${id}-1`,
           status: "queued",
           attempt: 0,
@@ -430,7 +500,8 @@ export class TeamService {
       })
       .immediate();
   }
-  async claim(actor: TeamActor): Promise<TeamClaim | null> {
+  async claim(actor: TeamActor, raw: unknown = {}): Promise<TeamClaim | null> {
+    const { repository } = TeamClaimInput.parse(raw);
     return this.business
       .transaction(async () => {
         const { record, me } = await this.access(actor);
@@ -440,17 +511,27 @@ export class TeamService {
         const outstanding = record.tasks.some(
           (task) => task.assigneeId === me.id && task.status === "running",
         );
-        const task = outstanding
-          ? undefined
-          : record.tasks.find(
-              (task) =>
-                task.assigneeId === me.id &&
-                task.status === "queued" &&
-                !!task.executionRequestedAt &&
-                task.dependsOn.every((id) =>
-                  record.tasks.some((value) => value.id === id && value.status === "approved"),
-                ),
-            );
+        // Older workers send an empty request and can only execute primary repository tasks.
+        const repositoryId =
+          repository === undefined
+            ? PrimaryTeamRepositoryId
+            : teamRepositories(record.room).find(
+                (binding) =>
+                  teamRepositoryKey(binding.repository) === teamRepositoryKey(repository),
+              )?.id;
+        const task =
+          outstanding || !repositoryId
+            ? undefined
+            : record.tasks.find(
+                (task) =>
+                  task.assigneeId === me.id &&
+                  (task.repositoryId ?? PrimaryTeamRepositoryId) === repositoryId &&
+                  task.status === "queued" &&
+                  !!task.executionRequestedAt &&
+                  task.dependsOn.every((id) =>
+                    record.tasks.some((value) => value.id === id && value.status === "approved"),
+                  ),
+              );
         if (!task) {
           await this.records.put(record);
           return null;
