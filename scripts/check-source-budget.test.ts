@@ -5,11 +5,39 @@ import { findRegressions, inspectSource } from "./check-source-budget";
 test("counts code lines without counting comment-only lines", () => {
   const result = inspectSource(
     "apps/example/src/sample.ts",
-    ["// comment", "", "export function sample(): string {", '  return "ok";', "}"].join("\n"),
+    [
+      "/** API summary. */",
+      "export function sample(): string {",
+      "  // Explain the result.",
+      "",
+      "  /* A longer comment",
+      "     on a second line. */",
+      '  const value = "ok"; // Keep this line.',
+      "  return value;",
+      "}",
+    ].join("\n"),
   );
-  assert.equal(result.codeLines, 3);
+  assert.equal(result.codeLines, 4);
   assert.equal(result.explicitAny, 0);
   assert.equal(result.lineBudget, 300);
+});
+
+test("counts nonblank JSX and template literal lines without treating their text as comments", () => {
+  const result = inspectSource(
+    "apps/example/src/sample.tsx",
+    [
+      "export const label = (",
+      "  <div>",
+      "    // visible text",
+      "",
+      "    {`first",
+      "",
+      "/* second */`}",
+      "  </div>",
+      ");",
+    ].join("\r\n"),
+  );
+  assert.equal(result.codeLines, 7);
 });
 
 test("reports explicit any and applies test budgets", () => {

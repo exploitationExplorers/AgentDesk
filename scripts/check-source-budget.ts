@@ -64,20 +64,28 @@ export function inspectSource(file: string, source: string): SourceBudgetResult 
     true,
     scriptKindFor(file),
   );
+  const nonblankLines = source.split(/\r\n|[\n\r\u2028\u2029]/u).map((line) => line.trim() !== "");
   const codeLines = new Set<number>();
   let explicitAny = 0;
 
   function visit(node: ts.Node): void {
+    if (ts.isJSDoc(node)) return;
     if (node.kind === ts.SyntaxKind.AnyKeyword) explicitAny += 1;
+
+    // Child tokens cover code while leaving the trivia between them out of the count.
+    const children = node.getChildren(sourceFile);
+    if (children.length > 0) {
+      children.forEach(visit);
+      return;
+    }
     const start = node.getStart(sourceFile);
     const end = node.getEnd();
-    for (let position = start; position < end;) {
-      const line = sourceFile.getLineAndCharacterOfPosition(position).line;
-      codeLines.add(line);
-      const lineEnd = source.indexOf("\n", position);
-      position = lineEnd === -1 ? end : Math.min(end, lineEnd + 1);
+    if (start >= end) return;
+    const firstLine = sourceFile.getLineAndCharacterOfPosition(start).line;
+    const lastLine = sourceFile.getLineAndCharacterOfPosition(end - 1).line;
+    for (let line = firstLine; line <= lastLine; line++) {
+      if (nonblankLines[line]) codeLines.add(line);
     }
-    ts.forEachChild(node, visit);
   }
 
   visit(sourceFile);
