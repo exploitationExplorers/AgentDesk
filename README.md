@@ -401,6 +401,12 @@ pnpm --filter @agentdesk/desktop e2e
 pnpm build
 ```
 
+`pnpm analyze:source:check` 对照本地 `HEAD` 检查源码体量和显式 `any`。PR 检查会对照目标分支报告这些变化。Oxlint 对照使用项目选定的规则和 Orca 锁定的版本，复杂度超过 12 时输出提示：
+
+```sh
+pnpm dlx oxlint@1.94.0 --config .oxlintrc.audit.json apps packages scripts
+```
+
 更新个人工作台展示图时，运行 `pnpm --filter @agentdesk/desktop screenshots`；群聊与团队截图运行 `pnpm --filter @agentdesk/desktop screenshots:team`。脚本只启动 Vite，使用固定演示数据拦截 API，不启动 sidecar 或调用真实模型；通过系统 Edge 截取当前界面，将图片写入 `assets/screenshots/`。可用 `E2E_BROWSER_CHANNEL` 指定已安装的 Chrome。个人工作台使用 [`readme-fixtures.ts`](apps/desktop/scripts/readme-fixtures.ts) 与 [`capture-readme.ts`](apps/desktop/scripts/capture-readme.ts)，群聊和团队使用 [`readme-team-fixtures.ts`](apps/desktop/scripts/readme-team-fixtures.ts) 与 [`capture-team-readme.ts`](apps/desktop/scripts/capture-team-readme.ts)。
 
 提交说明采用 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/v1.0.0/)，例如 `docs: improve quick start` 或 `fix: handle task cancellation`。提交钩子会检查私有文件与常见格式的密钥；公开代码或发布前，再运行：

@@ -1,0 +1,37 @@
+{
+  "plugins": ["typescript", "react", "react-hooks"],
+  "categories": {
+    "correctness": "off"
+  },
+  "ignorePatterns": [
+    "**/bin/**",
+    "**/dist*/**",
+    "**/generated/**",
+    "**/node_modules/**",
+    "**/.tmp*/**",
+    "**/.turbo/**",
+    "**/playwright-report/**",
+    "**/test-results/**",
+    "**/vendor/**",
+    "**/src-tauri/gen/**",
+    "**/src-tauri/target/**"
+  ],
+  "rules": {
+    "eslint/complexity": ["warn", 12],
+    "typescript/consistent-type-imports": "warn",
+    "typescript/no-explicit-any": "warn"
+  },
+  "overrides": [
+    {
+      "files": [
+        "apps/cli/**/*.{ts,tsx,jsx}",
+        "apps/desktop/**/*.{ts,tsx}",
+        "packages/ui/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "react-hooks/exhaustive-deps": "warn",
+        "react-hooks/rules-of-hooks": "warn"
+      }
+    }
+  ]
+}
