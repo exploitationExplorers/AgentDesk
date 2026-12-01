@@ -115,7 +115,7 @@ describe("TaskService.createRun 幂等性", () => {
     expect(second.id).toBe(first.id);
     expect(await tasks.listRuns(task.id)).toHaveLength(1);
   });
-  it("不带 idempotencyKey，上一轮结束后可创建新行", async () => {
+  it("上一轮结束后可续跑，并且调用方可关闭工作区继承", async () => {
     const tasks = createTaskService();
     const task = await tasks.create({
       goal: "无幂等键测试",
@@ -127,18 +127,30 @@ describe("TaskService.createRun 幂等性", () => {
       kind: "root",
       agent: "orchestrator",
       trigger: "create",
-      input: { userMessage: "第一次" },
+      input: { userMessage: "第一次", workspace: "/work/project" },
     });
     await tasks.startRunDirect(first.id);
     await tasks.finalizeRunDirect(first.id, { status: "succeeded", resultText: "已完成第一轮" });
-    await tasks.createRun({
+    const second = await tasks.createRun({
       taskId: task.id,
       kind: "root",
       agent: "orchestrator",
       trigger: "continue",
       input: { userMessage: "第二次" },
     });
-    expect(await tasks.listRuns(task.id)).toHaveLength(2);
+    expect((await tasks.getRun(second.id))?.input.workspace).toBe("/work/project");
+    await tasks.startRunDirect(second.id);
+    await tasks.finalizeRunDirect(second.id, { status: "succeeded" });
+    const third = await tasks.createRun({
+      taskId: task.id,
+      kind: "root",
+      agent: "orchestrator",
+      trigger: "followup",
+      input: { userMessage: "第三次" },
+      inheritWorkspace: false,
+    });
+    expect((await tasks.getRun(third.id))?.input.workspace).toBeUndefined();
+    expect(await tasks.listRuns(task.id)).toHaveLength(3);
   });
 });
 describe("TaskService.recordArtifact 版本管理", () => {

@@ -16,10 +16,7 @@ import {
   type ArtifactKind,
   type ArtifactVersionInput,
   type Run,
-  type RunKind,
   type RunEventRecord,
-  type RunStatus,
-  type RunTrigger,
   type Task,
   type TaskStatus,
   type TaskStreamEvent,
@@ -29,12 +26,14 @@ import { TaskArtifacts, type RecordArtifactInput } from "./task-artifacts";
 import { conversationActivity } from "./conversation-activity";
 import { TaskEventHistory } from "./task-event-history";
 import { isLocalQueuedRun, TaskRunQueue } from "./task-run-queue";
+import { newQueuedRun, type CreateRunInput } from "./task-run-record";
 import { TaskRunSlots } from "./task-run-slots";
 import type { Db } from "../db/client";
 import type { EventHub } from "../events";
 import type { DocumentRepository, EventFilter, EventStore } from "./storage/ports";
 import { errorMessage, newId, nowIso, toJsonSafe } from "../util";
 export type { RecordArtifactInput } from "./task-artifacts";
+export type { CreateRunInput } from "./task-run-record";
 
 /** 任务状态机的合法迁移表，迁移前必须在此声明。 */
 const TASK_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
@@ -71,23 +70,6 @@ export interface TaskCreateInput {
   conversationId: string;
   requiresPlanApproval: boolean;
   purpose?: Task["purpose"];
-}
-export interface CreateRunInput {
-  executionOwner?: "local" | "autoloop";
-  taskId: string;
-  parentRunId?: string | null;
-  kind: RunKind;
-  agent: AgentName;
-  trigger: RunTrigger;
-  idempotencyKey?: string | null;
-  input: {
-    userMessage: string;
-    context?: string;
-    workspace?: string;
-  };
-  inheritWorkspace?: boolean;
-  /** 仅供已持有本会话执行锁的内部聊天入口使用，仍须通过活动 Run 校验。 */
-  conversationLockHeld?: boolean;
 }
 export interface AppendEventInput {
   taskId: string;
@@ -303,22 +285,10 @@ export class TaskService {
       })))!;
     });
   }
-  /**
-   * 相同 idempotencyKey 的重复调用只会真正 insert 一次，之后都返回首次创建的那条 run。
-   * 方案关口硬校验：任务处于 awaiting_plan_approval 时，除了 trigger='followup'（追加修订方案
-   * 的指令），任何新的根 Run 创建请求都直接拒绝——这是"未经批准不能越过方案关口"在服务层的
-   * 强制点，不依赖 UI 隐藏按钮。followup 放行后任务先回到 planning（修订方案），不是重新 running。
-   */
   async createRun(input: CreateRunInput): Promise<Run> {
     return await this.transaction(async () => {
-      if (input.idempotencyKey) {
-        const existing = await this.persistence.runs.findByIdempotency(input.idempotencyKey);
-        if (existing) {
-          if (existing.taskId !== input.taskId)
-            throw new AppError(ErrorCode.Conflict, "幂等键已用于其他任务");
-          return this.toRun(existing);
-        }
-      }
+      const existing = await this.findIdempotentRun(input);
+      if (existing) return existing;
       const task = await this.tasks.get(input.taskId);
       if (!task) throw new AppError(ErrorCode.NotFound, "任务不存在");
       if (task.automationId && input.executionOwner !== "autoloop")
@@ -326,67 +296,58 @@ export class TaskService {
           ErrorCode.Conflict,
           "自动化任务由后台调度，请使用任务中的回答或停止操作",
         );
-      if (input.kind === "root") {
-        if (task.status === "closed")
-          throw new AppError(ErrorCode.Conflict, "任务已关闭，不能新建运行");
-        if (
-          task.purpose === "reference_analysis" &&
-          (input.trigger !== "create" || (await this.listRuns(task.id)).length > 0)
-        ) {
-          throw new AppError(
-            ErrorCode.Conflict,
-            "资料分析不能直接续跑，请重新提交资料或选择建议创建开发任务",
-          );
-        }
-        await this.assertConversationAvailable(task.conversationId, input.conversationLockHeld);
-        if (task.status === "awaiting_plan_approval") {
-          if (input.trigger !== "followup") {
-            throw new AppError(ErrorCode.Conflict, "方案尚未批准，无法开始执行");
-          }
-          await this.safeTransition(input.taskId, "planning");
-        }
-      }
-      const previousRunId = input.parentRunId ?? task.currentRunId;
-      const inheritedWorkspace = previousRunId
-        ? (await this.getRun(previousRunId))?.input.workspace
-        : undefined;
-      const workspace =
-        input.input.workspace ??
-        (input.inheritWorkspace === false ? undefined : inheritedWorkspace);
-      const row = {
-        id: newId(),
-        taskId: input.taskId,
-        parentRunId: input.parentRunId ?? null,
-        kind: input.kind,
-        agent: input.agent,
-        status: "queued" as RunStatus,
-        trigger: input.trigger,
-        idempotencyKey: input.idempotencyKey ?? null,
-        executionOwner: input.executionOwner ?? "local",
-        input: { ...input.input, ...(workspace ? { workspace } : {}) },
-        resultText: null,
-        resultError: null,
-        toolCalls: null,
-        cancelRequested: false,
-        cancelRequestedAt: null,
-        startedAt: null,
-        endedAt: null,
-        createdAt: nowIso(),
-      };
-      await this.persistence.runs.insert(row as Run);
+      if (input.kind === "root") await this.prepareRootRun(task, input);
+      const row = newQueuedRun(input, await this.workspaceForRun(task, input));
+      await this.persistence.runs.insert(row);
       if (input.kind === "root")
-        await this.tasks.update(input.taskId, (t) => ({
-          ...t,
+        await this.tasks.update(input.taskId, (current) => ({
+          ...current,
           currentRunId: row.id,
           updatedAt: nowIso(),
         }));
-      return this.toRun(row);
+      return { ...row };
     });
+  }
+  private async findIdempotentRun(input: CreateRunInput): Promise<Run | undefined> {
+    if (!input.idempotencyKey) return undefined;
+    const existing = await this.persistence.runs.findByIdempotency(input.idempotencyKey);
+    if (!existing) return undefined;
+    if (existing.taskId !== input.taskId)
+      throw new AppError(ErrorCode.Conflict, "幂等键已用于其他任务");
+    return { ...existing };
+  }
+  private async prepareRootRun(task: Task, input: CreateRunInput): Promise<void> {
+    if (task.status === "closed")
+      throw new AppError(ErrorCode.Conflict, "任务已关闭，不能新建运行");
+    if (
+      task.purpose === "reference_analysis" &&
+      (input.trigger !== "create" || (await this.listRuns(task.id)).length > 0)
+    ) {
+      throw new AppError(
+        ErrorCode.Conflict,
+        "资料分析不能直接续跑，请重新提交资料或选择建议创建开发任务",
+      );
+    }
+    await this.assertConversationAvailable(task.conversationId, input.conversationLockHeld);
+    if (task.status !== "awaiting_plan_approval") return;
+    // 方案待批准时只允许追加修订意见，修订回到规划状态。
+    if (input.trigger !== "followup")
+      throw new AppError(ErrorCode.Conflict, "方案尚未批准，无法开始执行");
+    await this.safeTransition(input.taskId, "planning");
+  }
+  private async workspaceForRun(task: Task, input: CreateRunInput): Promise<string | undefined> {
+    const previousRunId = input.parentRunId ?? task.currentRunId;
+    const inheritedWorkspace = previousRunId
+      ? (await this.getRun(previousRunId))?.input.workspace
+      : undefined;
+    return (
+      input.input.workspace ?? (input.inheritWorkspace === false ? undefined : inheritedWorkspace)
+    );
   }
   async getRun(id: string): Promise<Run | undefined> {
     await this.ready;
     const row = await this.persistence.runs.get(id);
-    return row ? this.toRun(row) : undefined;
+    return row ? { ...row } : undefined;
   }
   async listRuns(taskId: string): Promise<Run[]> {
     await this.ready;
@@ -612,7 +573,8 @@ export class TaskService {
         : "cancelled";
   }
   private async updateRunRow(runId: string, patch: Partial<Run>): Promise<Run> {
-    return this.toRun(await this.persistence.runs.update(runId, patch));
+    const row = await this.persistence.runs.update(runId, patch);
+    return { ...row };
   }
   /** 迁移非法时（任务已经处于其它合法终态，比如已被取消）直接跳过，不让调度流程因此中断。 */
   private async safeTransition(taskId: string, status: TaskStatus): Promise<void> {
@@ -782,16 +744,5 @@ export class TaskService {
   async listArtifacts(taskId: string, kind?: ArtifactKind): Promise<Artifact[]> {
     await this.ready;
     return this.artifacts.list(taskId, kind);
-  }
-  private toRun(row: Run): Run {
-    return {
-      ...row,
-      kind: row.kind as RunKind,
-      status: row.status as RunStatus,
-      trigger: row.trigger as RunTrigger,
-      agent: row.agent as AgentName,
-      input: row.input as Run["input"],
-      toolCalls: row.toolCalls as Run["toolCalls"],
-    };
   }
 }
