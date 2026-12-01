@@ -6,6 +6,9 @@ import { z } from "zod";
 import { AppError, ErrorCode } from "@agentdesk/shared";
 import type { TeamService, TeamActor } from "../../services/team";
 import { teamOperationRoutes } from "./team-operations";
+import { streamTeamExecution } from "../team-execution-sse";
+
+const executionCursor = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 
 const safeEqual = (left: string, right: string) => {
   const a = Buffer.from(left),
@@ -97,14 +100,18 @@ export function teamRoutes(
     return c.json(await service.claim(c.get("actor"), input));
   });
   app.get("/tasks/:id/events", async (c) => {
-    const after = z.coerce
-      .number()
-      .int()
-      .min(0)
-      .max(Number.MAX_SAFE_INTEGER)
-      .parse(c.req.query("after") ?? "0");
+    const after = executionCursor.parse(c.req.query("after") ?? "0");
     return c.json(await service.executionPage(c.get("actor"), c.req.param("id"), after));
   });
+  app.get("/tasks/:id/events/stream", (c) =>
+    streamTeamExecution(
+      c,
+      service,
+      c.get("actor"),
+      c.req.param("id"),
+      executionCursor.parse(c.req.query("after") ?? "0"),
+    ),
+  );
   app.post("/tasks/:id/events", async (c) =>
     c.json(await service.appendExecution(c.get("actor"), c.req.param("id"), await c.req.json())),
   );

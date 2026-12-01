@@ -7,6 +7,7 @@ import {
   type TeamExecutionPage,
 } from "@agentdesk/shared";
 import { nowIso } from "../util";
+import { EventHub } from "../events";
 import type { AsyncDocumentRepository } from "./storage/async-ports";
 
 export interface TeamExecutionRecord {
@@ -20,7 +21,33 @@ const PAGE_SIZE = 100;
 const RETAINED_ENTRIES = 240;
 
 export class TeamExecutionHistory {
+  private readonly updates = new EventHub();
+
   constructor(private readonly records: AsyncDocumentRepository<TeamExecutionRecord>) {}
+
+  subscribe(
+    actor: { roomId: string; memberId: string; kind: "human" | "agent" },
+    taskId: string,
+    wake: () => void,
+    revoke: () => void,
+  ): () => void {
+    const { roomId, memberId, kind } = actor;
+    const stopTask = this.updates.subscribe(`${roomId}:task:${taskId}`, wake);
+    const stopAccess = this.updates.subscribe(`${roomId}:${kind}:${memberId}`, revoke);
+    return () => {
+      stopTask();
+      stopAccess();
+    };
+  }
+
+  notifyAppend(roomId: string, taskId: string): void {
+    this.updates.publish(`${roomId}:task:${taskId}`, undefined);
+  }
+
+  notifyRevoked(roomId: string, memberId: string, connectionOnly: boolean): void {
+    this.updates.publish(`${roomId}:agent:${memberId}`, undefined);
+    if (!connectionOnly) this.updates.publish(`${roomId}:human:${memberId}`, undefined);
+  }
 
   async page(roomId: string, taskId: string, after: number): Promise<TeamExecutionPage> {
     const history = await this.load(roomId, taskId);

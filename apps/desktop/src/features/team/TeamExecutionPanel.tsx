@@ -1,8 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { TeamExecutionPage, type TeamTask, type TeamExecutionEntry } from "@agentdesk/shared";
-import { teamRequest } from "./team-api";
+import { useEffect, useRef, useState } from "react";
+import type { TeamTask, TeamExecutionEntry } from "@agentdesk/shared";
 import { TeamExecutionFlow } from "./TeamExecutionFlow";
+import { useTeamExecution } from "./use-team-execution";
+
+const emptyEntries: TeamExecutionEntry[] = [];
 
 const labels: Record<TeamExecutionEntry["kind"], string> = {
   stage: "阶段",
@@ -13,51 +14,22 @@ const labels: Record<TeamExecutionEntry["kind"], string> = {
   check: "检查",
   notice: "提示",
 };
-export function TeamExecutionPanel({
-  task,
-  token,
-  online,
-}: {
+export function TeamExecutionPanel(props: ExecutionPanelProps) {
+  return <ExecutionPanel key={`${props.task.id}:${props.token}`} {...props} />;
+}
+
+type ExecutionPanelProps = {
   task: TeamTask;
   token: string;
   online: boolean;
-}) {
+};
+
+function ExecutionPanel({ task, token, online }: ExecutionPanelProps) {
   const [open, setOpen] = useState(task.status === "running" || !!task.executionRequestedAt);
   const [follow, setFollow] = useState(true);
-  const saved = useRef<{ entries: TeamExecutionEntry[]; cursor: number; truncated: boolean }>({
-    entries: [],
-    cursor: 0,
-    truncated: false,
-  });
   const list = useRef<HTMLDivElement>(null);
-  const query = useQuery({
-    queryKey: ["team-execution", task.id, token],
-    enabled: open,
-    refetchInterval: open ? 2000 : false,
-    queryFn: async () => {
-      let current = saved.current;
-      for (let page = 0; page < 3; page++) {
-        const response = TeamExecutionPage.parse(
-          await teamRequest(`/tasks/${task.id}/events?after=${current.cursor}`, token),
-        );
-        const entries = [
-          ...current.entries,
-          ...response.entries.filter(
-            (entry) => !current.entries.some((old) => old.seq === entry.seq),
-          ),
-        ];
-        current = {
-          entries: entries.slice(-240),
-          cursor: response.cursor,
-          truncated: current.truncated || response.truncated || entries.length > 240,
-        };
-        saved.current = current;
-        if (response.entries.length < 100) break;
-      }
-      return current;
-    },
-  });
-  const entries = useMemo(() => query.data?.entries ?? [], [query.data?.entries]);
+  const { data, error, refetch } = useTeamExecution(task.id, token, open);
+  const entries = data?.entries ?? emptyEntries;
   useEffect(() => {
     if (follow && list.current) list.current.scrollTop = list.current.scrollHeight;
   }, [entries, follow, open]);
@@ -89,7 +61,7 @@ export function TeamExecutionPanel({
       </button>
       {open ? (
         <>
-          {query.isSuccess ? (
+          {data ? (
             <TeamExecutionFlow key={task.attempt} task={task} entries={entries} online={online} />
           ) : null}
           <div className="team-live-toolbar">
@@ -103,10 +75,12 @@ export function TeamExecutionPanel({
               跟随最新
             </label>
           </div>
-          {query.error ? (
+          {error ? (
             <p role="alert">
               执行记录读取失败，请检查连接。
-              <button onClick={() => void query.refetch()}>重试</button>
+              <button type="button" onClick={refetch}>
+                重试
+              </button>
             </p>
           ) : null}
           <div
@@ -116,12 +90,12 @@ export function TeamExecutionPanel({
             aria-live="off"
             aria-label={`任务执行记录：${task.title}`}
           >
-            {query.data?.truncated ? (
+            {data?.truncated ? (
               <p className="team-muted">仅保留最近 240 条记录，更早内容已省略。</p>
             ) : null}
             {!entries.length ? (
               <p className="team-live-empty">
-                {query.isPending
+                {!data && !error
                   ? "正在读取执行记录…"
                   : waiting
                     ? online

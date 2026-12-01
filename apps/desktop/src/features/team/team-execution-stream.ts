@@ -1,0 +1,60 @@
+import { TeamExecutionPage } from "@agentdesk/shared";
+import { teamApiUrl, TeamHttpError } from "./team-api";
+
+export const executionPath = (taskId: string) => `/tasks/${encodeURIComponent(taskId)}/events`;
+const idleTimeoutMs = 25_000;
+const maxFrameChars = 4 * 1024 * 1024;
+
+export async function readExecutionStream(
+  taskId: string,
+  token: string,
+  cursor: number,
+  signal: AbortSignal,
+  onPage: (page: TeamExecutionPage) => void,
+): Promise<void> {
+  const url = await teamApiUrl(`${executionPath(taskId)}/stream?after=${cursor}`);
+  const connect = new AbortController();
+  const timeout = setTimeout(() => connect.abort(), idleTimeoutMs);
+  const response = await fetch(url, {
+    signal: AbortSignal.any([signal, connect.signal]),
+    cache: "no-store",
+    redirect: "error",
+    headers: { Accept: "text/event-stream", Authorization: `Bearer ${token}` },
+  }).finally(() => clearTimeout(timeout));
+  if (!response.ok || !response.headers.get("content-type")?.startsWith("text/event-stream")) {
+    await response.body?.cancel();
+    throw new TeamHttpError(response.ok ? 404 : response.status, "执行记录订阅不可用");
+  }
+  if (!response.body) throw new Error("执行记录订阅无响应内容");
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let pending = "";
+  try {
+    while (!signal.aborted) {
+      // Recover from connections that stay open without delivering the server heartbeat.
+      timer = setTimeout(() => void reader.cancel().catch(() => undefined), idleTimeoutMs);
+      const { done, value } = await reader.read();
+      clearTimeout(timer);
+      if (done) return;
+      pending += value;
+      const frames = pending.split(/\r?\n\r?\n/);
+      pending = frames.pop() ?? "";
+      for (const frame of frames) {
+        const data = frame
+          .split(/\r?\n/)
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).replace(/^ /, ""))
+          .join("\n");
+        if (!data) continue;
+        if (data.length > maxFrameChars) throw new Error("执行记录事件过大");
+        const parsed: unknown = JSON.parse(data);
+        onPage(TeamExecutionPage.parse(parsed));
+      }
+      if (pending.length > maxFrameChars) throw new Error("执行记录事件过大");
+    }
+  } finally {
+    clearTimeout(timer);
+    await reader.cancel().catch(() => undefined);
+  }
+}

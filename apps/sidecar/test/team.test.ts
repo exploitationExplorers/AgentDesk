@@ -156,6 +156,86 @@ it("执行记录 HTTP 接口可断点续读，并拒绝已撤销成员和执行�
   });
 });
 
+it("streams committed task history, resumes by cursor, and closes after revocation", async () => {
+  const { owner, root, friend, human, agent, bot } = await fixture();
+  const work = await task(root, friend.member.id);
+  const other = await task(root, owner.member.id);
+  await service.control(human, work.id, { action: "accept" });
+  const claim = await service.claim(bot);
+  if (!claim) throw new Error("Expected a worker lease");
+
+  const app = createTeamApp(service, { adminKey: admin });
+  const path = `/team-api/v1/tasks/${work.id}/events`;
+  const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+  const stream = (token: string, after = 0, signal?: AbortSignal) =>
+    app.request(`${path}/stream?after=${after}`, { headers: auth(token), signal });
+  const append = async (text: string) => {
+    const response = await app.request(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...auth(agent.token) },
+      body: JSON.stringify({
+        lease: claim.lease,
+        entries: [{ id: randomUUID(), kind: "stage", text }],
+      }),
+    });
+    expect(response.status).toBe(200);
+  };
+  const readerFor = (response: Response) => {
+    if (!response.body) throw new Error("Expected a response body");
+    return response.body.pipeThrough(new TextDecoderStream()).getReader();
+  };
+  const readPage = async (reader: ReadableStreamDefaultReader<string>) => {
+    const { value } = await reader.read();
+    if (!value?.startsWith("data: ")) throw new Error("Expected an execution frame");
+    const data: unknown = JSON.parse(value.slice(6));
+    return TeamExecutionPage.parse(data);
+  };
+
+  const foreign = await service.create(project);
+  expect((await stream(foreign.token)).status).toBe(404);
+  expect((await stream(owner.token, -1)).status).toBe(400);
+  const controller = new AbortController();
+  const readers: ReadableStreamDefaultReader<string>[] = [];
+  try {
+    await append("history");
+    const response = await stream(friend.token, 0, controller.signal);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/event-stream");
+    const first = readerFor(response);
+    readers.push(first);
+    expect((await readPage(first)).entries.map(({ seq }) => seq)).toEqual([1]);
+    await append("live");
+    const live = await readPage(first);
+    expect(live.entries.map(({ seq }) => seq)).toEqual([2]);
+    controller.abort();
+    expect((await first.read()).done).toBe(true);
+
+    await append("while disconnected");
+    const resumed = readerFor(await stream(friend.token, live.cursor));
+    readers.push(resumed);
+    expect((await readPage(resumed)).entries.map(({ seq }) => seq)).toEqual([3]);
+    const otherReader = readerFor(
+      await app.request(`/team-api/v1/tasks/${other.id}/events/stream`, {
+        headers: auth(owner.token),
+      }),
+    );
+    readers.push(otherReader);
+    expect((await readPage(otherReader)).entries).toEqual([]);
+    const otherRead = otherReader.read();
+    await append("next live event");
+    expect((await readPage(resumed)).entries.map(({ seq }) => seq)).toEqual([4]);
+    await otherReader.cancel();
+    expect((await otherRead).done).toBe(true);
+
+    await service.revoke(root, friend.member.id);
+    expect((await resumed.read()).done).toBe(true);
+    expect((await stream(friend.token, 4)).status).toBe(401);
+  } finally {
+    controller.abort();
+    await Promise.all(readers.map((reader) => reader.cancel()));
+  }
+});
+
 it("网页领取只允许执行成员本人，配对不假装执行器在线，停止后旧租约不能交付", async () => {
   const { root, human, friend, bot } = await fixture();
   const work = await task(root, friend.member.id);

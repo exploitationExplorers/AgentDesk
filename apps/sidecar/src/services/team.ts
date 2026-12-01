@@ -31,6 +31,7 @@ import { businessDatabase, type BusinessDatabase } from "../db/business-database
 import { sqliteDocuments } from "./storage/async-documents";
 import type { AsyncDocumentRepository, TaskPersistence } from "./storage/async-ports";
 import { TeamExecutionHistory } from "./team-execution-history";
+import { blockAssignedTasks, expireTaskLeases } from "./team-task-lease";
 import { TeamOperations } from "./team-operations";
 import type { TeamImageConnector } from "./team-image-connector";
 
@@ -121,9 +122,17 @@ export class TeamService {
     if (!record.tasks.some((task) => task.id === id)) fail("任务不存在", ErrorCode.NotFound);
     return this.execution.page(record.id, id, after);
   }
+  subscribeExecution(
+    actor: TeamActor,
+    id: string,
+    wake: () => void,
+    accessChanged: () => void,
+  ): () => void {
+    return this.execution.subscribe(actor, id, wake, accessChanged);
+  }
   async appendExecution(actor: TeamActor, id: string, raw: unknown) {
     const input = TeamExecutionBatch.parse(raw);
-    return this.business
+    const result = await this.business
       .transaction(async () => {
         const { record, me } = await this.access(actor);
         const task = this.leased(record, actor, id, input.lease);
@@ -134,6 +143,8 @@ export class TeamService {
         return { cursor };
       })
       .immediate();
+    this.execution.notifyAppend(actor.roomId, id);
+    return result;
   }
   private async credential(kind: Credential["kind"], roomId: string, memberId?: string) {
     for (const old of await this.credentials.list())
@@ -182,16 +193,7 @@ export class TeamService {
     if (!record || !me) fail("无权访问此项目", ErrorCode.Forbidden);
     if (owner && (me.role !== "owner" || actor.kind !== "human"))
       fail("只有项目负责人本人可以操作", ErrorCode.Forbidden);
-    for (const task of record.tasks) {
-      if (task.status === "running" && Date.parse(task.leaseExpiresAt ?? "") <= Date.now()) {
-        task.status = "blocked";
-        task.progress = "连接租约已过期，请确认旧进程已停止后明确重试";
-        task.executionRequestedAt = undefined;
-        task.leaseHash = undefined;
-        task.leaseExpiresAt = undefined;
-        task.updatedAt = now();
-      }
-    }
+    expireTaskLeases(record.tasks, Date.now());
     return { record, me };
   }
   private async audit(record: RoomRecord, content: string) {
@@ -305,7 +307,7 @@ export class TeamService {
   }
   async pair(raw: unknown): Promise<TeamSession> {
     const input = TeamCredentialInput.parse(raw);
-    return this.business
+    const session = await this.business
       .transaction(async () => {
         const ticket = await this.credentials.get(digest(input.code));
         if (!ticket || ticket.kind !== "pair" || ticket.expiresAt <= Date.now() || !ticket.memberId)
@@ -317,7 +319,7 @@ export class TeamService {
         });
         for (const old of await this.credentials.list())
           if (old.kind === "agent" && old.memberId === me.id) await this.credentials.delete(old.id);
-        this.blockAssigned(record, me.id, "Agent 已重新配对，请明确重试未完成任务");
+        blockAssignedTasks(record.tasks, me.id, "Agent 已重新配对，请明确重试未完成任务");
         me.executor = input.name;
         me.connectedAt = now();
         me.workerSeenAt = undefined;
@@ -327,20 +329,11 @@ export class TeamService {
         return { token, member: me, room: record.room };
       })
       .immediate();
-  }
-  private blockAssigned(record: RoomRecord, memberId: string, reason: string) {
-    for (const task of record.tasks)
-      if (task.assigneeId === memberId && task.status === "running") {
-        task.status = "blocked";
-        task.executionRequestedAt = undefined;
-        task.leaseHash = undefined;
-        task.leaseExpiresAt = undefined;
-        task.progress = reason;
-        task.updatedAt = now();
-      }
+    this.execution.notifyRevoked(session.room.id, session.member.id, true);
+    return session;
   }
   async revoke(actor: TeamActor, memberId: string, connectionOnly = false) {
-    return this.business
+    const result = await this.business
       .transaction(async () => {
         const { record } = await this.access(actor, memberId !== actor.memberId || !connectionOnly);
         if (actor.kind !== "human") fail("请由成员本人撤销", ErrorCode.Forbidden);
@@ -354,7 +347,7 @@ export class TeamService {
         if (!connectionOnly) member.revoked = true;
         member.connectedAt = undefined;
         member.workerSeenAt = undefined;
-        this.blockAssigned(record, memberId, "成员或 Agent 授权已撤销");
+        blockAssignedTasks(record.tasks, memberId, "成员或 Agent 授权已撤销");
         await this.audit(
           record,
           `${member.name} 的${connectionOnly ? "Agent 连接" : "项目权限"}已撤销。`,
@@ -362,6 +355,8 @@ export class TeamService {
         return { ok: true };
       })
       .immediate();
+    this.execution.notifyRevoked(actor.roomId, memberId, connectionOnly);
+    return result;
   }
   async detail(actor: TeamActor): Promise<TeamDetail> {
     return this.business

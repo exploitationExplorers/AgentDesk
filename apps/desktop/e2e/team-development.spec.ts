@@ -117,7 +117,14 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
       expect(response.ok()).toBe(true);
     };
     await report("已进入独立 worktree，开始核对登录模块");
+    const eventsPath = `/team-api/v1/tasks/${claim.task.id}/events`;
+    const subscription = friend.waitForResponse((response) =>
+      new URL(response.url()).pathname.endsWith(`${eventsPath}/stream`),
+    );
     await ownTask.getByRole("button", { name: /执行过程/ }).click();
+    const subscribed = await subscription;
+    expect(subscribed.ok()).toBe(true);
+    expect(subscribed.headers()["content-type"]).toContain("text/event-stream");
     const log = ownTask.getByRole("log");
     await expect(log).toContainText("已进入独立 worktree");
     const flow = ownTask.getByLabel("本机执行流向");
@@ -127,6 +134,8 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
     await expect(flow).toContainText("1 条上报");
     await flow.getByRole("button", { name: "暂停光线" }).click();
     await expect(flow).toHaveClass(/light-motion-paused/);
+    // Older team hosts only support the paginated JSON endpoint.
+    await friend.route(`**${eventsPath}/stream?**`, (route) => route.fulfill({ status: 404 }));
     await friend.reload();
     await friend.getByRole("button", { name: "任务与进度", exact: true }).click();
     await expect(friend.getByRole("log")).toContainText("登录接口单测通过");
