@@ -18,7 +18,7 @@ import { messages, traces } from "../db/schema";
 import { errorMessage, newId, nowIso, toJsonSafe } from "../util";
 import type { ApprovalService } from "./approvals";
 import { ConversationStore } from "./conversation-store";
-import { ConversationService } from "./conversations";
+import type { ConversationService } from "./conversations";
 import type { ConversationContextService } from "./conversation-context";
 import {
   acquireConversation,
@@ -28,12 +28,12 @@ import {
 import type { MemoryService } from "./memory";
 import { formatBehaviorGuidance, type EvolutionService } from "./evolution";
 import type { ProjectInstructionService } from "./project-instructions";
+import type { ProjectKnowledgeService } from "./project-knowledge";
 import { createDelegateHandler } from "./task-executor";
 import type { TaskService } from "./tasks";
 import { readRunToolHistory, RunToolHistory } from "./run-tool-history";
 const TERMINAL_TASK = new Set(["completed", "failed", "cancelled", "closed"]);
 export class ChatService {
-  readonly conversations: ConversationService;
   private readonly conversationStore: ConversationStore;
   private contextService?: ConversationContextService;
   private evolutionService?: EvolutionService;
@@ -68,8 +68,9 @@ export class ChatService {
     private readonly projectInstructions: ProjectInstructionService,
     private readonly autoApprove: AutoApprove,
     private readonly maskFactory: () => MaskStore | undefined,
+    private readonly projectKnowledge: ProjectKnowledgeService,
+    readonly conversations: ConversationService,
   ) {
-    this.conversations = new ConversationService(db);
     this.conversationStore = new ConversationStore(db);
   }
   listConversations(query: ConversationQuery = {}): Conversation[] {
@@ -382,7 +383,14 @@ export class ChatService {
           shadow?.runId ?? `chat:${conversationId}:${assistantId}`,
         );
         const guidance = behavior ? formatBehaviorGuidance(behavior) : undefined;
-        const context = [projectContext, guidance].filter(Boolean).join("\n\n") || undefined;
+        const knowledgeContext = await this.projectKnowledge.contextForConversation(
+          conversationId,
+          effectiveWorkspace,
+          req.message,
+        );
+        const context =
+          [projectContext, knowledgeContext?.text, guidance].filter(Boolean).join("\n\n") ||
+          undefined;
         const prepared = await this.contextService?.prepare({
           conversationId,
           history,
@@ -451,6 +459,7 @@ export class ChatService {
           agent: result.agent,
           toolCalls: result.toolCalls,
           display: progress.blocks,
+          knowledgeReferences: knowledgeContext?.references,
           createdAt: nowIso(),
         });
         try {

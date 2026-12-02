@@ -34,7 +34,9 @@ import { loadTeamImageConnector } from "./services/team-image-connector";
 import { createCollaborationExecutor } from "./services/collaboration-executor";
 import { ConversationStore } from "./services/conversation-store";
 import { ConversationContextService } from "./services/conversation-context";
+import { ConversationService } from "./services/conversations";
 import { ProjectInsightService } from "./services/project-insights";
+import { ProjectKnowledgeService } from "./services/project-knowledge";
 import { DeployService } from "./services/deploy";
 import { DiskService } from "./services/disk";
 import { FeedService } from "./services/feed";
@@ -102,6 +104,7 @@ export interface Container {
   team: TeamService;
   context: ConversationContextService;
   insights: ProjectInsightService;
+  knowledge: ProjectKnowledgeService;
   tasks: TaskService;
   workflows: WorkflowService;
   scheduler: Scheduler;
@@ -321,6 +324,14 @@ export async function createContainer(
   // 而 TaskService 的构造又需要先拿到 executor：用 lazyTasks 打破这个循环依赖，
   // executor 内部让出一次微任务后才会用到它，构造完成时机已经晚于下面的赋值。
   const conversationStore = new ConversationStore(db, options.messages);
+  const conversations = new ConversationService(db);
+  const knowledge = new ProjectKnowledgeService(
+    projects,
+    persistence.documents("projectKnowledge"),
+    persistence,
+    persistence.documents("projectKnowledgeConflicts"),
+    conversations,
+  );
   const context = new ConversationContextService(db, providers, {
     maskFactory,
     business,
@@ -335,6 +346,7 @@ export async function createContainer(
     context,
     registry: effectiveRegistry,
     projectInstructions,
+    knowledge: remoteOptions ? undefined : knowledge,
     memory,
     evolution: remoteOptions ? undefined : evolution,
     autoApprove,
@@ -427,6 +439,8 @@ export async function createContainer(
     projectInstructions,
     autoApprove,
     maskFactory,
+    knowledge,
+    conversations,
   );
   chat.setContextService(context);
   if (!remoteOptions) chat.setEvolutionService(evolution);
@@ -479,6 +493,7 @@ export async function createContainer(
     team,
     context,
     insights,
+    knowledge,
     tasks,
     workflows,
     scheduler,

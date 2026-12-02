@@ -15,6 +15,8 @@ export * from "./contracts/context";
 export * from "./contracts/workbench";
 export * from "./contracts/session-hub";
 export * from "./contracts/project-insights";
+export * from "./contracts/project-knowledge";
+export * from "./contracts/project-knowledge-conflict";
 export * from "./contracts/approval";
 export * from "./contracts/settings";
 export * from "./contracts/storage";

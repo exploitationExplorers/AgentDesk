@@ -20,6 +20,7 @@ import type { ConversationStore } from "./conversation-store";
 import type { ConversationContextService } from "./conversation-context";
 import { acquireConversation } from "./conversation-activity";
 import type { ProjectInstructionService } from "./project-instructions";
+import type { ProjectKnowledgeService } from "./project-knowledge";
 import type { MemoryService } from "./memory";
 import { formatBehaviorGuidance, type EvolutionService } from "./evolution";
 import type { RunExecutor, RunOutcome, TaskService } from "./tasks";
@@ -168,6 +169,7 @@ export interface RealExecutorDeps {
   /** 用于在方案关口场景下，把可用工具收紧到"只读工具 + tasks.submit_plan"。 */
   registry: ToolRegistry;
   projectInstructions: ProjectInstructionService;
+  knowledge?: Pick<ProjectKnowledgeService, "contextForConversation">;
   autoApprove: AutoApprove;
   maskFactory: () => MaskStore | undefined;
   cloudPolicy?: {
@@ -344,6 +346,11 @@ export function createOrchestratorExecutor(deps: RealExecutorDeps): RunExecutor 
       }
       try {
         const projectContext = await deps.projectInstructions.load(run.input.workspace, signal);
+        const knowledgeContext = await deps.knowledge?.contextForConversation(
+          task.conversationId,
+          run.input.workspace,
+          run.input.userMessage,
+        );
         const memoryScope = {
           workspace: run.input.workspace,
           repositoryRoot: deps.memory
@@ -355,7 +362,14 @@ export function createOrchestratorExecutor(deps: RealExecutorDeps): RunExecutor 
           deps.memory!.sessionIndex(),
         );
         const context =
-          [run.input.context, resumeContext, projectContext, planGateHint, guidance]
+          [
+            run.input.context,
+            resumeContext,
+            projectContext,
+            knowledgeContext?.text,
+            planGateHint,
+            guidance,
+          ]
             .filter(Boolean)
             .join("\n\n") || undefined;
         const prepared = await deps.context?.prepare({
@@ -395,6 +409,7 @@ export function createOrchestratorExecutor(deps: RealExecutorDeps): RunExecutor 
           display: progress.blocks,
           agent: result.agent,
           toolCalls: result.toolCalls,
+          knowledgeReferences: knowledgeContext?.references,
           createdAt: nowIso(),
         });
         if (!isPlanGate && deps.memory) {

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AgentName, ModelSelection } from "./provider";
 import type { FileChange } from "./code";
 import type { ApprovalReason, RiskLevel } from "./approval";
+import { ProjectKnowledgeReference } from "./project-knowledge";
 
 export const ToolCallRecord = z.object({
   id: z.string(),
@@ -33,6 +34,7 @@ export const ChatMessage = z.object({
   agent: AgentName.nullable(),
   toolCalls: z.array(ToolCallRecord),
   display: z.array(ChatDisplayBlock).optional(),
+  knowledgeReferences: z.array(ProjectKnowledgeReference).optional(),
   createdAt: z.string(),
 });
 export type ChatMessage = z.infer<typeof ChatMessage>;

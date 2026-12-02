@@ -36,6 +36,7 @@ export const messages = sqliteTable(
     content: text("content").notNull(),
     agent: text("agent"),
     toolCalls: text("tool_calls", { mode: "json" }).notNull(),
+    knowledgeReferences: text("knowledge_references", { mode: "json" }),
     createdAt: text("created_at").notNull(),
   },
   (t) => [index("messages_conversation_idx").on(t.conversationId, t.createdAt)],
@@ -356,6 +357,7 @@ CREATE TABLE IF NOT EXISTS messages (
   content TEXT NOT NULL,
   agent TEXT,
   tool_calls TEXT NOT NULL,
+  knowledge_references TEXT,
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS messages_conversation_idx ON messages(conversation_id, created_at);

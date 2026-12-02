@@ -31,6 +31,8 @@ const businessCollections = new Set([
   "gitAccounts",
   "conversationContexts",
   "message_progress",
+  "projectKnowledge",
+  "projectKnowledgeConflicts",
 ]);
 const ident = (name: string) => `"${name.replaceAll('"', '""')}"`;
 function canonical(value: unknown): unknown {
@@ -177,6 +179,9 @@ export async function migrateRunner(source: Database.Database, db: PostgresUnitO
         rows("messages").map((row) => {
           const data = camel(row);
           data.toolCalls = JSON.parse(String(row.tool_calls));
+          if (typeof row.knowledge_references === "string")
+            data.knowledgeReferences = JSON.parse(row.knowledge_references);
+          else delete data.knowledgeReferences;
           if (progress.has(row.id)) data.display = progress.get(row.id);
           return {
             id: row.id,

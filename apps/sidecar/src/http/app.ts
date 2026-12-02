@@ -27,6 +27,7 @@ import { wechatRoutes } from "./routes/wechat";
 import { workflowRoutes } from "./routes/workflows";
 import { createWorkbench } from "./workbench";
 import { projectInsightRoutes } from "./routes/project-insights";
+import { projectKnowledgeRoutes } from "./routes/project-knowledge";
 import { sessionHubRoutes } from "./routes/session-hub";
 import { sessionWorkbenchRoutes } from "./routes/session-workbench";
 import { autoloopRoutes } from "./routes/autoloop";
@@ -95,6 +96,7 @@ export function createApp(container: Container, options: { webRoot?: string } = 
   app.route("/api", sessionWorkbenchRoutes(container));
   app.route("/api", autoloopRoutes(container));
   app.route("/api", projectInsightRoutes(container));
+  app.route("/api", projectKnowledgeRoutes(container.knowledge));
   app.route("/api", workflowRoutes(container));
   app.route("/api", taskRoutes(container));
   app.route("/api", cliMonitorRoutes());

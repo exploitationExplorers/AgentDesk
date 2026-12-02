@@ -25,6 +25,13 @@ export function openDatabase(dataDir: string | ":memory:"): DbHandle {
     const runColumns = raw.prepare("PRAGMA table_info(runs)").all() as Array<{ name: string }>;
     if (!runColumns.some((column) => column.name === "execution_owner"))
       raw.exec("ALTER TABLE runs ADD COLUMN execution_owner TEXT NOT NULL DEFAULT 'local'");
+    raw
+      .transaction(() => {
+        const messageColumns = raw.pragma("table_info(messages)") as Array<{ name: string }>;
+        if (!messageColumns.some((column) => column.name === "knowledge_references"))
+          raw.exec("ALTER TABLE messages ADD COLUMN knowledge_references TEXT");
+      })
+      .immediate();
     migrateRemoteDatabase(raw);
     migrateMemoryDatabase(raw);
     return { db: drizzle(raw, { schema }), raw, close: () => raw.close() };

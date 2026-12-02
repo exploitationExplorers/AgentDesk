@@ -1,6 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import type { Message } from "@agentdesk/agent-core";
-import type { AgentName, ChatMessage } from "@agentdesk/shared";
+import { ChatMessage, type AgentName } from "@agentdesk/shared";
 import type { Db } from "../db/client";
 import { messages } from "../db/schema";
 import { toJsonSafe } from "../util";
@@ -80,6 +80,9 @@ export class ConversationStore {
             ...r,
             agent: r.agent as AgentName | null,
             toolCalls: r.toolCalls as ChatMessage["toolCalls"],
+            knowledgeReferences: ChatMessage.shape.knowledgeReferences.safeParse(
+              r.knowledgeReferences ?? undefined,
+            ).data,
             display: this.progress.get(r.id)?.blocks,
           })),
     );

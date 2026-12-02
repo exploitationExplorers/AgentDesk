@@ -2,13 +2,20 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Conversation, ConversationGroup, Project } from "@agentdesk/shared";
+import {
+  ChatMessage,
+  Task,
+  type Conversation,
+  type ConversationGroup,
+  type Project,
+} from "@agentdesk/shared";
 import { loadConfig } from "../src/config";
 import { createContainer, type Container } from "../src/container";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { Collection } from "../src/db/collection";
 import { messages } from "../src/db/schema";
 import { createApp } from "../src/http/app";
+import { ConversationStore } from "../src/services/conversation-store";
 import { ConversationService } from "../src/services/conversations";
 const oldConversation = (id: string, title = id): Conversation => ({
   id,
@@ -36,6 +43,60 @@ const project = (id: string, path: string): Project => ({
   stars: null,
   prevStars: null,
 });
+
+it("upgrades an existing message table and retains old and new history across restarts", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "agentdesk-message-upgrade-"));
+  const conversationId = "upgrade";
+  try {
+    const legacy = openDatabase(dataDir);
+    try {
+      legacy.raw.exec("ALTER TABLE messages DROP COLUMN knowledge_references");
+      legacy.raw
+        .prepare("INSERT INTO messages VALUES (?, ?, 'assistant', ?, 'code', '[]', ?)")
+        .run("legacy", conversationId, "Original reply", "2026-12-01T00:00:00Z");
+    } finally {
+      legacy.close();
+    }
+
+    const reference = {
+      projectId: "project",
+      entryId: "policy",
+      title: "Order review policy",
+      source: "orders.md",
+      version: 2,
+    };
+    const upgraded = openDatabase(dataDir);
+    try {
+      const store = new ConversationStore(upgraded.db);
+      await store.insertMessage({
+        id: "new",
+        conversationId,
+        role: "assistant",
+        content: "Updated reply",
+        agent: "code",
+        toolCalls: [],
+        createdAt: "2026-12-01T00:01:00Z",
+        knowledgeReferences: [reference],
+      });
+    } finally {
+      upgraded.close();
+    }
+
+    const reopened = openDatabase(dataDir);
+    try {
+      const history = await new ConversationStore(reopened.db).listMessages(conversationId);
+      expect(history.map((message) => [message.id, message.knowledgeReferences])).toEqual([
+        ["legacy", undefined],
+        ["new", [reference]],
+      ]);
+    } finally {
+      reopened.close();
+    }
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
 describe("会话组织", () => {
   let db: DbHandle;
   let conversations: ConversationService;
@@ -197,8 +258,28 @@ describe("会话管理 API", () => {
   it("关联项目实际注入后续聊天的工作区，解除关联后不沿用旧项目", async () => {
     const workspace = join(root, "project");
     mkdirSync(workspace);
+    const otherWorkspace = join(root, "other-project");
+    mkdirSync(otherWorkspace);
     writeFileSync(join(workspace, "AGENTS.md"), "conversation-project-rule");
-    new Collection<Project>(container.dbHandle.db, "projects").put(project("linked", workspace));
+    const projects = new Collection<Project>(container.dbHandle.db, "projects");
+    projects.put(project("linked", workspace));
+    projects.put(project("other", otherWorkspace));
+    const knowledge = await container.knowledge.create("linked", {
+      title: "订单规则",
+      source: "orders.md",
+      content: "订单创建后进入待审核状态。",
+    });
+    await container.knowledge.approve("linked", knowledge.id, {
+      version: 1,
+      expectedLatestVersion: 1,
+      expectedReviewCount: 0,
+    });
+    await container.knowledge.revise("linked", knowledge.id, {
+      title: "订单规则",
+      source: "orders.md",
+      content: "订单创建后直接完成。",
+      expectedVersion: 1,
+    });
     container.chat.conversations.put(oldConversation("workspace"));
     const contexts: Array<string | undefined> = [];
     vi.spyOn(container.memory, "captureFromTurn").mockResolvedValue([]);
@@ -211,20 +292,137 @@ describe("会话管理 API", () => {
     );
     const first = await call(
       "/chat",
-      { conversationId: "workspace", message: "检查当前项目" },
+      { conversationId: "workspace", message: "检查订单规则" },
       "POST",
     );
     expect(await first.text()).toContain('"type":"done"');
     expect(contexts[0]).toContain("conversation-project-rule");
-    expect((await call("/conversations/workspace", { projectId: null }, "PATCH")).status).toBe(200);
+    expect(contexts[0]).toContain("订单创建后进入待审核状态");
+    expect(contexts[0]).toContain('"source":"orders.md"');
+    expect(contexts[0]).toContain('"version":1');
+    expect(contexts[0]).not.toContain("订单创建后直接完成");
+    const revisionPath = `/projects/linked/knowledge/${knowledge.id}/revisions/2`;
+    expect((await call(revisionPath)).status).toBe(404);
+    const savedReferences = async () => {
+      const response = await call("/conversations/workspace/messages");
+      expect(response.status).toBe(200);
+      return ChatMessage.array()
+        .parse(await response.json())
+        .filter((message) => message.role === "assistant")
+        .map((message) => message.knowledgeReferences);
+    };
+    const reference = {
+      entryId: knowledge.id,
+      projectId: "linked",
+      title: "订单规则",
+      source: "orders.md",
+      version: 1,
+    };
+    expect(await savedReferences()).toEqual([[reference]]);
+    await container.knowledge.approve("linked", knowledge.id, {
+      version: 2,
+      expectedLatestVersion: 2,
+      expectedReviewCount: 1,
+    });
     const second = await call(
       "/chat",
-      { conversationId: "workspace", message: "现在未关联项目" },
+      { conversationId: "workspace", message: "检查订单规则" },
       "POST",
     );
     expect(await second.text()).toContain('"type":"done"');
-    expect(contexts[1] ?? "").not.toContain("conversation-project-rule");
+    expect(contexts[1]).toContain('"version":2');
+    await container.knowledge.approve("linked", knowledge.id, {
+      version: 1,
+      expectedLatestVersion: 2,
+      expectedReviewCount: 2,
+    });
+    expect(await savedReferences()).toEqual([[reference], [{ ...reference, version: 2 }]]);
+    const historicRevision = await call(revisionPath);
+    expect(historicRevision.status).toBe(200);
+    expect(await historicRevision.json()).toMatchObject({
+      version: 2,
+      content: "订单创建后直接完成。",
+    });
+    expect((await call(`/projects/other/knowledge/${knowledge.id}/revisions/2`)).status).toBe(404);
+    expect((await call("/conversations/workspace", { projectId: "other" }, "PATCH")).status).toBe(
+      200,
+    );
+    const third = await call(
+      "/chat",
+      { conversationId: "workspace", message: "检查订单规则" },
+      "POST",
+    );
+    expect(await third.text()).toContain('"type":"done"');
+    expect(contexts[2] ?? "").not.toContain("conversation-project-rule");
+    expect(contexts[2] ?? "").not.toContain("orders.md");
+    expect(await savedReferences()).toEqual([
+      [reference],
+      [{ ...reference, version: 2 }],
+      undefined,
+    ]);
   });
+  it("stores knowledge on local task replies only when their workspace matches their project", async () => {
+    const workspace = join(root, "knowledge-task-workspace");
+    const otherWorkspace = join(root, "knowledge-task-unrelated");
+    mkdirSync(workspace);
+    mkdirSync(otherWorkspace);
+    const projects = new Collection<Project>(container.dbHandle.db, "projects");
+    projects.put(project("task-project", workspace));
+    projects.put(project("task-other-project", otherWorkspace));
+    const entry = await container.knowledge.create("task-project", {
+      title: "Release QA",
+      source: "release-qa.md",
+      content: "REL-230 requires a signed check.",
+    });
+    await container.knowledge.approve("task-project", entry.id, {
+      version: 1,
+      expectedLatestVersion: 1,
+      expectedReviewCount: 0,
+    });
+    const contexts: Array<string | undefined> = [];
+    vi.spyOn(container.memory, "captureFromTurn").mockResolvedValue([]);
+    vi.spyOn(container.orchestrator, "run").mockImplementation(async (options) => {
+      contexts.push(options.context);
+      return { status: "completed", text: "Done", agent: "code", toolCalls: [] };
+    });
+
+    const runTask = async (conversationId: string, executionWorkspace: string) => {
+      container.chat.conversations.put({
+        ...oldConversation(conversationId),
+        projectId: "task-project",
+      });
+      const created = await call(
+        "/tasks",
+        { goal: "Check REL-230", conversationId, workspace: executionWorkspace },
+        "POST",
+      );
+      expect(created.status).toBe(201);
+      const task = Task.parse(await created.json());
+      await vi.waitFor(async () => {
+        expect((await container.tasks.listRuns(task.id)).at(0)?.status).toBe("succeeded");
+      });
+      const response = await call(`/conversations/${conversationId}/messages`);
+      return ChatMessage.array()
+        .parse(await response.json())
+        .find(({ role }) => role === "assistant");
+    };
+    const linked = await runTask("workspace-task", workspace);
+    expect(contexts[0]).toContain("REL-230 requires a signed check.");
+    expect(linked?.knowledgeReferences).toEqual([
+      {
+        projectId: "task-project",
+        entryId: entry.id,
+        title: "Release QA",
+        source: "release-qa.md",
+        version: 1,
+      },
+    ]);
+    const mismatched = await runTask("workspace-task-mismatch", otherWorkspace);
+    expect(contexts[1] ?? "").not.toContain("release-qa.md");
+    expect(mismatched).toBeDefined();
+    expect(mismatched?.knowledgeReferences).toBeUndefined();
+  });
+
   it("生成期间调整置顶不会被完成事件覆盖，更换项目会被拒绝", async () => {
     let started!: () => void;
     let finish!: () => void;
