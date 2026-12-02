@@ -4,9 +4,13 @@ import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+const hanText = String.raw`/[\u3400-\u9fff]/`;
+
 export default tseslint.config(
   {
     ignores: [
+      "docs/**",
+      "apps/sidecar/skills/wechat-daily-report/**",
       "**/dist/**",
       "**/dist-cloud/**",
       "**/dist-team/**",
@@ -49,6 +53,33 @@ export default tseslint.config(
     },
     plugins: { "react-hooks": reactHooks },
     rules: reactHooks.configs.recommended.rules,
+  },
+  {
+    files: [
+      "apps/desktop/src/features/settings/**/*.{ts,tsx}",
+      "apps/desktop/src/app-shell/**/*.{ts,tsx}",
+      "apps/desktop/src/components/ThemeToggle.tsx",
+      "apps/desktop/src/features/approvals/**/*.ts",
+      "apps/desktop/src/features/chat/ActionPrompt.tsx",
+      "apps/desktop/src/features/code/CodeApprovalCard.tsx",
+      "apps/desktop/src/components/PaginatedGrid.tsx",
+      "apps/desktop/src/features/projects/ProjectsPage.tsx",
+      "apps/desktop/src/features/projects/ProjectKnowledge*.tsx",
+      "apps/desktop/src/features/projects/{commit,import,repository,starred}/**/*.{ts,tsx}",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...[
+          `JSXText[value=${hanText}]`,
+          `Literal[value=${hanText}]`,
+          `TemplateElement[value.raw=${hanText}]`,
+        ].map((selector) => ({
+          selector,
+          message: "Move UI copy into the locale catalog for this feature.",
+        })),
+      ],
+    },
   },
   prettier,
 );

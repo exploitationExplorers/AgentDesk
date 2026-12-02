@@ -20,6 +20,10 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${UI_PORT}`,
     channel: process.env.E2E_BROWSER_CHANNEL ?? "msedge",
     viewport: { width: 1360, height: 860 },
+    video:
+      process.env.E2E_RECORD_VIDEO === "1"
+        ? { mode: "on", size: { width: 1360, height: 860 } }
+        : "off",
     trace: "retain-on-failure",
   },
   webServer: [

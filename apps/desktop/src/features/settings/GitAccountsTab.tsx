@@ -1,20 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Github, Trash2 } from "lucide-react";
-import { useState } from "react";
-import type { GitAccount } from "@agentdesk/shared";
+import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { GitAccount } from "@agentdesk/shared";
 import { Badge, Button, Card, Field, Input, Select } from "@agentdesk/ui";
 import { api } from "../../lib/api";
 
-const TOKEN_HELP: Record<GitAccount["platform"], string> = {
-  github: "Settings → Developer settings → Personal access tokens，勾选 repo 只读即可",
-  gitee: "设置 → 私人令牌，勾选 projects、pull_requests、issues",
-  gitlab:
-    "头像 → Preferences / Edit profile → Access Tokens；勾选 read_api（或 api）。主机填写带端口的域名，例如 git.company.com:801",
-};
-
 export function GitAccountsTab() {
+  const { t } = useTranslation("settings");
+  const fieldId = useId();
+  const platformId = `${fieldId}-platform`;
+  const hostId = `${fieldId}-host`;
+  const tokenId = `${fieldId}-token`;
   const queryClient = useQueryClient();
-  const { data = [] } = useQuery({ queryKey: ["git-accounts"], queryFn: api.gitAccounts });
+  const { data: accounts = [] } = useQuery({
+    queryKey: ["git-accounts"],
+    queryFn: api.gitAccounts,
+  });
   const [form, setForm] = useState<{
     platform: GitAccount["platform"];
     host: string;
@@ -28,7 +30,7 @@ export function GitAccountsTab() {
         token: form.token || undefined,
       }),
     onSuccess: () => {
-      setForm({ ...form, token: "", host: "" });
+      setForm((current) => ({ ...current, token: "", host: "" }));
       void queryClient.invalidateQueries({ queryKey: ["git-accounts"] });
     },
   });
@@ -39,31 +41,28 @@ export function GitAccountsTab() {
 
   return (
     <div className="grid gap-5">
-      <p className="text-[13px] text-muted">
-        Token 用于拉取 PR/MR、Issue，以及在「项目中心 → 添加」中下拉选择远程仓库导入。添加 GitLab
-        主机后，remote 指向该域名的项目会被识别为 GitLab。
-      </p>
-      {data.length ? (
+      <p className="text-sm text-muted">{t("git.description")}</p>
+      {accounts.length ? (
         <Card>
-          {data.map((a) => (
+          {accounts.map((account) => (
             <div
-              key={`${a.platform}:${a.host}`}
+              key={`${account.platform}:${account.host}`}
               className="flex flex-wrap items-center gap-3 border-b px-4 py-3 last:border-b-0"
             >
-              <Github className="h-4 w-4 text-muted" />
-              <span className="text-[13px] font-medium capitalize">{a.platform}</span>
-              <span className="break-all font-mono text-[12px] text-subtle">{a.host}</span>
-              <Badge tone={a.hasToken ? "success" : "warning"}>
-                {a.hasToken ? "已配置 Token" : "无 Token"}
+              <Github className="size-4 text-muted" />
+              <span className="text-sm font-medium capitalize">{account.platform}</span>
+              <span className="break-all font-mono text-xs text-subtle">{account.host}</span>
+              <Badge tone={account.hasToken ? "success" : "warning"}>
+                {account.hasToken ? t("git.configured") : t("git.missingToken")}
               </Badge>
               <Button
                 size="icon"
                 variant="ghost"
                 className="ml-auto"
-                onClick={() => remove.mutate(`${a.platform}:${a.host.toLowerCase()}`)}
-                aria-label="删除"
+                onClick={() => remove.mutate(`${account.platform}:${account.host.toLowerCase()}`)}
+                aria-label={t("git.remove", { platform: account.platform, host: account.host })}
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 className="size-3.5" />
               </Button>
             </div>
           ))}
@@ -71,36 +70,46 @@ export function GitAccountsTab() {
       ) : null}
       <Card className="p-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-[140px_minmax(0,1fr)]">
-          <Field label="平台">
+          <Field label={t("git.platform")} htmlFor={platformId}>
             <Select
+              id={platformId}
               value={form.platform}
-              onChange={(e) =>
-                setForm({ ...form, platform: e.target.value as GitAccount["platform"] })
-              }
+              onChange={(event) => {
+                const platform = GitAccount.shape.platform.safeParse(event.target.value);
+                if (platform.success) setForm({ ...form, platform: platform.data });
+              }}
             >
               <option value="github">GitHub</option>
               <option value="gitee">Gitee</option>
-              <option value="gitlab">GitLab（自建）</option>
+              <option value="gitlab">{t("git.selfHosted")}</option>
             </Select>
           </Field>
           <Field
-            label="主机"
-            hint={form.platform === "gitlab" ? "例如 gitlab.company.com" : "留空使用默认域名"}
+            label={t("git.host")}
+            htmlFor={hostId}
+            hint={t(form.platform === "gitlab" ? "git.hostExample" : "git.defaultHost")}
           >
             <Input
+              id={hostId}
               value={form.host}
               onChange={(e) => setForm({ ...form, host: e.target.value })}
               placeholder={
                 form.platform === "gitlab"
-                  ? "git.company.com 或 git.company.com:801"
+                  ? t("git.gitlabPlaceholder")
                   : form.platform === "gitee"
                     ? "gitee.com"
                     : "github.com"
               }
             />
           </Field>
-          <Field label="Token" hint={TOKEN_HELP[form.platform]} className="sm:col-span-2">
+          <Field
+            label={t("git.token")}
+            htmlFor={tokenId}
+            hint={t(`git.tokenHelp.${form.platform}`)}
+            className="sm:col-span-2"
+          >
             <Input
+              id={tokenId}
               type="password"
               value={form.token}
               onChange={(e) => setForm({ ...form, token: e.target.value })}
@@ -109,11 +118,9 @@ export function GitAccountsTab() {
         </div>
         <div className="mt-4 flex items-center gap-3">
           <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>
-            保存账号
+            {t("git.save")}
           </Button>
-          {save.error ? (
-            <span className="text-[12px] text-danger">{save.error.message}</span>
-          ) : null}
+          {save.error ? <span className="text-xs text-danger">{save.error.message}</span> : null}
         </div>
       </Card>
     </div>

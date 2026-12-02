@@ -442,7 +442,7 @@ function Editor({ workflow }: { workflow: Workflow }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-14 shrink-0 items-center gap-3 border-b px-4">
+      <div className="flex h-14 shrink-0 items-center gap-3 border-b px-4 lg:pr-28">
         <Button size="icon" variant="ghost" asChild>
           <Link to="/workflows" aria-label="返回">
             <ArrowLeft className="h-4 w-4" />

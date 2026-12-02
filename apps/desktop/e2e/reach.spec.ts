@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  // Settings flows are independent of the host machine's disk pressure.
+  await page.route("**/api/disk/status*", (route) =>
+    route.fulfill({ json: { status: "ok", volumes: [] } }),
+  );
+});
+
 test("跨平台检索明示外部服务，开关持久化且检查结果可见", async ({ page }) => {
   await page.goto("/#/settings?tab=reach");
   await expect(page.getByRole("heading", { name: "让研究助手检索公开内容" })).toBeVisible();

@@ -1,7 +1,8 @@
 import { Fragment, useRef, useState, type Key, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Button, motion } from "@agentdesk/ui";
 
-/** 只挂载当前页，避免大量卡片及其菜单、Tooltip 一起阻塞路由提交。筛选变化时由 key 重置。 */
+// Mount only the visible page so large collections do not block navigation.
 export function PaginatedGrid<T>({
   items,
   itemKey,
@@ -15,6 +16,7 @@ export function PaginatedGrid<T>({
   label: string;
   className: string;
 }) {
+  const { t } = useTranslation("workbench");
   const pageSize = 12;
   const [requestedPage, setPage] = useState(0);
   const root = useRef<HTMLElement>(null);
@@ -40,18 +42,25 @@ export function PaginatedGrid<T>({
         ))}
       </motion.div>
       {pages > 1 ? (
-        <nav aria-label={`${label}分页`} className="mt-5 flex flex-wrap items-center gap-3">
+        <nav
+          aria-label={t("pagination.label", { list: label })}
+          className="mt-5 flex flex-wrap items-center gap-3"
+        >
           <span className="mr-auto text-xs tabular-nums text-subtle" role="status">
-            {start + 1}–{Math.min(start + pageSize, items.length)} / {items.length} 条
+            {t("pagination.range", {
+              start: start + 1,
+              end: Math.min(start + pageSize, items.length),
+              total: items.length,
+            })}
           </span>
           <Button size="sm" disabled={page === 0} onClick={() => changePage(page - 1)}>
-            上一页
+            {t("pagination.previous")}
           </Button>
           <span className="text-xs tabular-nums text-muted">
             {page + 1} / {pages}
           </span>
           <Button size="sm" disabled={page === pages - 1} onClick={() => changePage(page + 1)}>
-            下一页
+            {t("pagination.next")}
           </Button>
         </nav>
       ) : null}

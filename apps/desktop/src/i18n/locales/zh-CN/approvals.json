@@ -1,0 +1,49 @@
+{
+  "kind": {
+    "workflow": "工作流",
+    "tool": "工具",
+    "deploy": "部署",
+    "question": "追问",
+    "plan": "方案",
+    "review": "验收"
+  },
+  "risk": {
+    "safe": "安全",
+    "confirm": "需确认",
+    "dangerous": "高风险"
+  },
+  "pending": "{{count}} 个待审批",
+  "remaining": "还有 {{count}} 个待审批",
+  "dismissAll": "全部忽略",
+  "reject": "拒绝",
+  "approve": "批准执行",
+  "decisionFailed": "操作未完成，请重试。",
+  "chat": {
+    "label": "确认下一步",
+    "reject": "暂不执行",
+    "approve": "继续执行"
+  },
+  "display": {
+    "continueTask": "继续完成当前任务",
+    "localProgram": "下一步需要使用本机程序，可能创建或修改文件。是否继续？",
+    "writeFile": "将写入任务相关文件。是否继续？",
+    "patchFile": "将修改任务相关文件。是否继续？",
+    "deploy": "将更新所选服务器上的应用。是否继续部署？",
+    "pullProject": "将更新本地项目文件。是否继续？",
+    "openBrowser": "将打开浏览器完成这项任务。是否继续？",
+    "runWorkflow": "将按已选择的流程执行任务。是否继续？",
+    "forgetMemory": "将删除这条已保存的记忆。是否继续？",
+    "other": "下一步会对当前任务作出更改。是否继续？",
+    "runCommand": "执行本地命令",
+    "defaultDirectory": "默认工作目录",
+    "confirmCommand": "此操作会在你的电脑上运行，请确认符合当前任务。",
+    "technicalDetail": "命令：{{command}}\n工作目录：{{cwd}}"
+  },
+  "code": {
+    "answerNeeded": "需要你补充信息",
+    "authorization": "需要授权：{{title}}",
+    "technicalDetail": "查看命令与工作目录",
+    "answerLabel": "补充回答",
+    "sendAnswer": "发送回答"
+  }
+}

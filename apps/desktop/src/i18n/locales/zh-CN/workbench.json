@@ -1,0 +1,69 @@
+{
+  "navigation": {
+    "label": "主导航",
+    "open": "打开主导航",
+    "close": "关闭主导航",
+    "expand": "展开侧栏",
+    "collapse": "收起侧栏",
+    "search": "搜索或跳转",
+    "home": "首页",
+    "collaboration": "团队协作",
+    "bot": "Bot",
+    "code": "编码",
+    "sessions": "会话中心",
+    "projects": "项目",
+    "deploy": "部署",
+    "feed": "热榜",
+    "learning": "成长",
+    "workflows": "工作流",
+    "automations": "自动化",
+    "skills": "技能",
+    "disk": "磁盘",
+    "settings": "设置"
+  },
+  "brand": {
+    "description": "个人 Agent 工作台",
+    "changeAvatar": "更换头像",
+    "avatarUpdated": "头像已更新",
+    "avatarFailed": "头像更新失败"
+  },
+  "pending": {
+    "openConversation": "查看等待回复的对话",
+    "conversation": "有对话等待你的回复",
+    "actions": "{{count}} 个操作待审批"
+  },
+  "health": {
+    "ready": "sidecar 运行中 · {{count}} 个模型 Provider",
+    "pending": "正在连接 sidecar…",
+    "shortPending": "连接中"
+  },
+  "theme": {
+    "light": "浅色主题"
+  },
+  "palette": {
+    "label": "命令面板",
+    "placeholder": "搜索页面、项目、工作流，或输入问题…",
+    "empty": "没有匹配项",
+    "newChat": "新对话",
+    "collaboration": "Agent 群聊",
+    "projects": "项目中心",
+    "deploy": "部署中心",
+    "feed": "技术热榜",
+    "disk": "磁盘清理",
+    "cursor": "在 Cursor 中打开",
+    "claude": "用 Claude Code 打开",
+    "claudeProject": "claude · {{name}}",
+    "deployProject": "部署 {{name}}",
+    "launchFailed": "无法打开项目",
+    "deployFailed": "无法启动部署"
+  },
+  "notifications": {
+    "dismiss": "关闭"
+  },
+  "pagination": {
+    "label": "{{list}}分页",
+    "range": "{{start}}–{{end}} / {{total}} 条",
+    "previous": "上一页",
+    "next": "下一页"
+  }
+}

@@ -1,4 +1,10 @@
-export { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
+export {
+  AnimatePresence,
+  motion,
+  MotionConfig,
+  useIsPresent,
+  useReducedMotion,
+} from "motion/react";
 import type { Transition, Variants } from "motion/react";
 
 /**

@@ -1,14 +1,19 @@
-export function timeAgo(iso: string | null | undefined): string {
+const relativeTimeEnglish = new Intl.RelativeTimeFormat("en");
+
+export function timeAgo(iso: string | null | undefined, locale = "zh-CN"): string {
   if (!iso) return "";
-  const diff = Date.now() - new Date(iso).getTime();
+  const date = new Date(iso);
+  const diff = Date.now() - date.getTime();
+  const english = locale === "en";
   const minutes = Math.round(diff / 60_000);
-  if (minutes < 1) return "刚刚";
-  if (minutes < 60) return `${minutes} 分钟前`;
+  if (minutes < 1) return english ? "Just now" : "刚刚";
+  if (minutes < 60)
+    return english ? relativeTimeEnglish.format(-minutes, "minute") : `${minutes} 分钟前`;
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} 小时前`;
+  if (hours < 24) return english ? relativeTimeEnglish.format(-hours, "hour") : `${hours} 小时前`;
   const days = Math.round(hours / 24);
-  if (days < 30) return `${days} 天前`;
-  return new Date(iso).toLocaleDateString("zh-CN");
+  if (days < 30) return english ? relativeTimeEnglish.format(-days, "day") : `${days} 天前`;
+  return date.toLocaleDateString(locale);
 }
 
 /** 磁盘页用的 GB 读数，和审查页上的 8.4 GB 同一精度。 */

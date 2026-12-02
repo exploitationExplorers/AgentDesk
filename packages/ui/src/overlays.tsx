@@ -15,6 +15,8 @@ export function Dialog({
   children,
   footer,
   className,
+  closeLabel = "关闭",
+  lang,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -23,6 +25,8 @@ export function Dialog({
   children: ReactNode;
   footer?: ReactNode;
   className?: string;
+  closeLabel?: string;
+  lang?: string;
 }) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -40,6 +44,7 @@ export function Dialog({
             </DialogPrimitive.Overlay>
             <DialogPrimitive.Content asChild forceMount>
               <motion.div
+                lang={lang}
                 variants={panelVariants}
                 initial="hidden"
                 animate="visible"
@@ -66,7 +71,7 @@ export function Dialog({
                   </div>
                   <DialogPrimitive.Close
                     className="rounded-lg p-1 text-muted hover:bg-surface-2 hover:text-fg"
-                    aria-label="关闭"
+                    aria-label={closeLabel}
                   >
                     <X className="h-4 w-4" />
                   </DialogPrimitive.Close>
@@ -90,12 +95,16 @@ export function Drawer({
   title,
   children,
   width = 520,
+  closeLabel = "关闭",
+  lang,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: ReactNode;
   children: ReactNode;
   width?: number;
+  closeLabel?: string;
+  lang?: string;
 }) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -113,6 +122,7 @@ export function Drawer({
             </DialogPrimitive.Overlay>
             <DialogPrimitive.Content asChild forceMount>
               <motion.div
+                lang={lang}
                 style={{ width }}
                 variants={drawerVariants}
                 initial="hidden"
@@ -129,7 +139,7 @@ export function Drawer({
                   </DialogPrimitive.Description>
                   <DialogPrimitive.Close
                     className="rounded-lg p-1 text-muted hover:bg-surface-2 hover:text-fg"
-                    aria-label="关闭"
+                    aria-label={closeLabel}
                   >
                     <X className="h-4 w-4" />
                   </DialogPrimitive.Close>

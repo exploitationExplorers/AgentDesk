@@ -16,7 +16,7 @@ import { useState } from "react";
 import type { Approval, ToolCallRecord } from "@agentdesk/shared";
 import { Button, cn } from "@agentdesk/ui";
 import { AGENT_META, TOOL_LABELS } from "../../lib/agents";
-import { humanActionTitle } from "../../lib/approval-display";
+import { humanActionTitle } from "../approvals/approval-display";
 import { http } from "../../lib/http";
 import type { LiveStep } from "./useChatStream";
 

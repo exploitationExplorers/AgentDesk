@@ -1,0 +1,69 @@
+{
+  "navigation": {
+    "label": "Main navigation",
+    "open": "Open main navigation",
+    "close": "Close main navigation",
+    "expand": "Expand sidebar",
+    "collapse": "Collapse sidebar",
+    "search": "Search or go to",
+    "home": "Welcome",
+    "collaboration": "Team collaboration",
+    "bot": "Bot",
+    "code": "Code",
+    "sessions": "Session hub",
+    "projects": "Projects",
+    "deploy": "Deploy",
+    "feed": "Trending",
+    "learning": "Learning",
+    "workflows": "Workflows",
+    "automations": "Automations",
+    "skills": "Skills",
+    "disk": "Disk",
+    "settings": "Settings"
+  },
+  "brand": {
+    "description": "Personal Agent workbench",
+    "changeAvatar": "Change avatar",
+    "avatarUpdated": "Avatar updated",
+    "avatarFailed": "Could not update avatar"
+  },
+  "pending": {
+    "openConversation": "Open the conversation waiting for your reply",
+    "conversation": "A conversation is waiting for your reply",
+    "actions": "Actions pending approval: {{count}}"
+  },
+  "health": {
+    "ready": "Sidecar running · Model providers: {{count}}",
+    "pending": "Connecting to Sidecar…",
+    "shortPending": "Connecting"
+  },
+  "theme": {
+    "light": "Light theme"
+  },
+  "palette": {
+    "label": "Command palette",
+    "placeholder": "Search pages, projects, workflows, or enter a question…",
+    "empty": "No matches",
+    "newChat": "New chat",
+    "collaboration": "Agent group chat",
+    "projects": "Projects",
+    "deploy": "Deploy center",
+    "feed": "Trending",
+    "disk": "Disk cleanup",
+    "cursor": "Open in Cursor",
+    "claude": "Open with Claude Code",
+    "claudeProject": "Claude · {{name}}",
+    "deployProject": "Deploy {{name}}",
+    "launchFailed": "Could not open the project",
+    "deployFailed": "Could not start deployment"
+  },
+  "notifications": {
+    "dismiss": "Dismiss notification"
+  },
+  "pagination": {
+    "label": "{{list}} pagination",
+    "range": "{{start}}–{{end}} of {{total}}",
+    "previous": "Previous page",
+    "next": "Next page"
+  }
+}

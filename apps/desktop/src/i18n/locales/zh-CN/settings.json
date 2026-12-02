@@ -1,0 +1,518 @@
+{
+  "title": "设置",
+  "description": "配置你的 Agent 工作环境。",
+  "categories": "设置分类",
+  "section": {
+    "providers": {
+      "label": "模型 Provider",
+      "description": "管理可用的模型服务和连接方式。"
+    },
+    "bindings": {
+      "label": "Agent 模型",
+      "description": "为不同 Agent 选择模型与备用服务。"
+    },
+    "git": {
+      "label": "Git 平台",
+      "description": "连接代码托管平台，统一管理项目访问。"
+    },
+    "reach": {
+      "label": "跨平台检索",
+      "description": "配置搜索来源与平台连接。"
+    },
+    "general": {
+      "label": "通用",
+      "description": "调整外观、工作目录和应用偏好。"
+    },
+    "storage": {
+      "label": "存储与隐私",
+      "description": "查看当前设备用量，设置留存、清理和磁盘预留。"
+    },
+    "skills": {
+      "label": "技能",
+      "description": "查看 Agent 可按需使用的专业技能。"
+    },
+    "memory": {
+      "label": "记忆",
+      "description": "管理 Agent 保留的信息与长期偏好。"
+    },
+    "evolution": {
+      "label": "评测与进化",
+      "description": "比较改进候选、验证行为并管理可回退的版本。"
+    }
+  },
+  "skills": {
+    "help": "技能采用 SKILL.md 格式，按需加载：系统提示只放目录，命中触发词或模型调用 skills.load 时才注入完整指令。把自定义技能放到数据目录的 skills 文件夹即可。"
+  },
+  "language": {
+    "label": "设置语言",
+    "description": "在此设备上设置设置页和工作台导航的显示语言。",
+    "english": "English",
+    "simplifiedChinese": "简体中文"
+  },
+  "general": {
+    "avatar": "头像",
+    "avatarDescription": "显示在侧栏和首页。也可以直接点侧栏左上角的图标更换。",
+    "uploadAvatar": "导入头像",
+    "resetAvatar": "恢复默认",
+    "avatarUpdated": "头像已更新",
+    "avatarReset": "已恢复默认图标",
+    "avatarFailed": "头像更新失败",
+    "projects": "项目",
+    "foldersSaved": "已添加文件夹",
+    "foldersSaveFailed": "文件夹没有保存",
+    "cursorCommand": "Cursor 命令",
+    "claudeCommand": "Claude Code 命令",
+    "feedAndNetwork": "热榜与网络",
+    "feedSchedule": "每日刷新时间",
+    "feedScheduleHint": "到点自动抓取并生成速览；错过会在下次启动时补跑",
+    "feedLanguages": "GitHub Trending 语言",
+    "feedLanguagesHint": "逗号分隔，留空项表示全部语言",
+    "proxy": "HTTP 代理",
+    "proxyHint": "留空时自动使用系统代理。当前生效：{{proxy}}",
+    "noProxy": "无",
+    "deploymentAndAppearance": "部署与外观",
+    "browser": "自动化浏览器",
+    "browserHint": "使用系统已安装的浏览器，无需额外下载",
+    "theme": "主题",
+    "dark": "深色",
+    "light": "浅色",
+    "system": "跟随系统",
+    "save": "保存设置",
+    "saved": "已保存",
+    "about": "关于",
+    "version": "版本：{{version}}",
+    "checkForUpdates": "检查更新",
+    "upToDate": "已是最新版本"
+  },
+  "folders": {
+    "title": "项目文件夹",
+    "add": "添加文件夹",
+    "description": "选择存放代码的文件夹。里面的 Git 仓库会显示在项目里。",
+    "remove": "移除 {{name}}",
+    "empty": "还没有项目文件夹",
+    "emptyDescription": "添加后，项目页会找到这些位置里的仓库。",
+    "duplicate": "这个文件夹已经添加过了",
+    "pickerFailed": "无法打开文件夹选择器"
+  },
+  "git": {
+    "description": "Token 用于拉取 PR/MR、Issue，以及在「项目中心 → 添加」中下拉选择远程仓库导入。添加 GitLab 主机后，remote 指向该域名的项目会被识别为 GitLab。",
+    "configured": "已配置 Token",
+    "missingToken": "无 Token",
+    "remove": "删除 {{host}} 上的 {{platform}} 账号",
+    "platform": "平台",
+    "host": "主机",
+    "token": "Token",
+    "selfHosted": "GitLab（自建）",
+    "hostExample": "例如 gitlab.company.com",
+    "defaultHost": "留空使用默认域名",
+    "gitlabPlaceholder": "git.company.com 或 git.company.com:801",
+    "save": "保存账号",
+    "tokenHelp": {
+      "github": "在 Settings → Developer settings → Personal access tokens 创建令牌，只授予必要仓库的读取权限。",
+      "gitee": "设置 → 私人令牌，勾选 projects、pull_requests、issues。",
+      "gitlab": "在头像菜单的 Edit profile → Access Tokens 中选择 read_api 或 api。如果主机使用端口，请一并填写。"
+    }
+  },
+  "provider": {
+    "close": "关闭",
+    "fallbackDescription": "主模型失败时，AgentDesk 按顺序尝试下一个可用服务商。",
+    "importKey": "导入 API 密钥",
+    "add": "添加服务商",
+    "emptyTitle": "还没有模型服务商",
+    "emptyDescription": "从 CC Switch 或 .env 文件导入已有的密钥和服务地址。",
+    "edit": "编辑 {{name}}",
+    "create": "添加模型服务商",
+    "formDescription": "支持 OpenAI 兼容接口和 Anthropic Messages 接口。密钥加密保存在本机。",
+    "cancel": "取消",
+    "save": "保存",
+    "name": "名称",
+    "nameExample": "例如：Claude 中转站",
+    "protocol": "接口协议",
+    "protocolName": {
+      "openai-completions": "OpenAI 兼容",
+      "anthropic-messages": "Anthropic"
+    },
+    "baseUrl": "Base URL",
+    "baseUrlExample": {
+      "openai-completions": "例如 https://api.openai.com/v1",
+      "anthropic-messages": "例如 https://api.anthropic.com（不带 /v1）"
+    },
+    "models": "模型（逗号分隔，第一个为默认）",
+    "fetchModels": "获取可用模型",
+    "key": "API 密钥",
+    "keepKey": "留空则保留已保存的密钥。",
+    "source": {
+      "manual": "手动",
+      "dotenv": ".env",
+      "cc-switch": "CC Switch"
+    },
+    "missingKey": "缺少 API 密钥",
+    "latency": "{{milliseconds}} 毫秒",
+    "test": "测试",
+    "testFailed": "连接测试失败",
+    "enabled": "已启用",
+    "disabled": "已停用",
+    "confirmDelete": "删除 {{name}}？",
+    "deleteNamed": "删除 {{name}}",
+    "limits": {
+      "title": "上下文与输出上限",
+      "description": "按服务商实际支持的容量设置，单位为 token。留空时使用 32,768 的上下文窗口和 4,096 的输出上限。",
+      "presets": "{{model}} 上下文预设",
+      "context": "上下文窗口",
+      "contextForModel": "{{model}} 上下文窗口",
+      "output": "最大输出",
+      "outputForModel": "{{model}} 最大输出",
+      "budget": "预留输出和安全余量后，预计可输入 {{tokens}} tokens。",
+      "invalid": "请填写有效容量，最大输出需小于上下文窗口的一半。",
+      "saveError": "{{model}} 的上下文窗口需为 4,096–2,000,000 的整数，输出上限需为 256–200,000 的整数，且小于上下文窗口的一半。"
+    },
+    "import": {
+      "title": "导入已有的 API 密钥",
+      "description": "AgentDesk 读取本地配置文件并加密保存所选密钥。界面仅显示脱敏后的密钥。",
+      "confirm": "导入所选（{{count}}）",
+      "source": "导入来源",
+      "ccSwitch": "CC Switch",
+      "dotenv": ".env 文件",
+      "path": ".env 文件路径",
+      "pathHint": "识别 *_API_KEY、*_BASE_URL、*_MODEL，自动跳过 LangSmith 等非模型密钥。",
+      "ccSwitchHint": "读取 ~/.cc-switch 下的 cc-switch.db 或 config.json 中的 Claude 和 Codex 服务商。",
+      "scan": "扫描",
+      "empty": "没有找到可导入的模型密钥。"
+    }
+  },
+  "binding": {
+    "description": "为每个 Agent 选择主模型和备用服务商。未配置时使用 AgentDesk 的绑定，再退回首个可用服务商。",
+    "agent": "Agent",
+    "provider": "服务商",
+    "model": "模型",
+    "fallback": "备用服务商",
+    "providerForAgent": "{{agent}}服务商",
+    "modelForAgent": "{{agent}}模型",
+    "fallbackForAgent": "{{agent}}备用服务商",
+    "default": "默认",
+    "modelId": "模型 ID",
+    "automatic": "自动",
+    "save": "保存绑定",
+    "saved": "已保存绑定",
+    "loadError": "无法加载模型绑定或服务商。",
+    "saveError": "无法保存模型绑定。",
+    "agentName": {
+      "orchestrator": "AgentDesk",
+      "project": "项目",
+      "deploy": "部署",
+      "research": "研究",
+      "code": "编码",
+      "reviewer": "审查"
+    }
+  },
+  "memory": {
+    "policyTitle": "记忆与提取",
+    "policy": {
+      "enabled": {
+        "label": "启用长期记忆",
+        "description": "在对话和任务中保存并召回相关记忆。关闭后，已保存记录仍可在这里管理。"
+      },
+      "autoCaptureEnabled": {
+        "label": "自动提取候选记忆",
+        "description": "从对话提取长期偏好、项目决定、纠正反馈和资料入口。确认后才会进入索引。"
+      },
+      "allowCloudExtraction": {
+        "label": "允许模型提取",
+        "description": "提取会把相关用户文本发送给当前配置的模型；云模型会收到这些文本。关闭后仍可手动记住信息。"
+      },
+      "saveError": "无法保存记忆策略：{{detail}}"
+    },
+    "filters": {
+      "title": "记忆筛选",
+      "current": "已生效",
+      "candidate": "待确认（{{count}}）",
+      "all": "全部记录"
+    },
+    "records": "显示 {{shown}} / {{total}} 条记录",
+    "refresh": "刷新",
+    "add": "添加记忆",
+    "privacy": "用户偏好与项目事实按作用域保留。API Key、密码等凭据不进入普通记忆。更正会保留替代关系；删除后会抑制旧内容被自动重新提取。",
+    "loading": "正在加载记忆…",
+    "loadError": "加载失败：{{detail}}",
+    "retry": "重试",
+    "empty": {
+      "candidateTitle": "没有待确认的记忆",
+      "filteredTitle": "当前筛选下没有记忆",
+      "title": "这里还没有记忆",
+      "candidateDescription": "自动提取的候选会出现在这里。",
+      "reviewDescription": "有 {{count}} 条候选等待确认，请切换到“待确认”审核。",
+      "filteredDescription": "切换到“全部记录”查看已过期或被更正的内容。",
+      "description": "点击“添加记忆”直接保存，或在对话中说“记住……”。自动提取的内容需要在“待确认”中审核。"
+    },
+    "index": {
+      "title": "预览 MEMORY.md",
+      "scope": "索引作用域",
+      "user": "用户记忆",
+      "project": "{{project}}（含用户记忆）",
+      "replay": "回顾项目记忆",
+      "replayDescription": "将近期用户原话和生效主题交给所配置的模型核对。建议经审核后生效。",
+      "replayDisabled": "请先启用长期记忆和模型提取。",
+      "reviewed": "已回顾 {{reviewed}} 段原话，新增 {{proposed}} 条候选。",
+      "count": "{{count}} 个主题",
+      "truncated": "显示 {{count}} 个主题，其余主题可搜索召回。"
+    },
+    "create": {
+      "title": "添加用户记忆",
+      "description": "保存后立即生效，适用于跨项目的用户信息。此操作只写入本地；后续召回会将相关记忆提供给当前对话模型。",
+      "kind": "记忆类型",
+      "content": "记忆内容",
+      "save": "确认保存",
+      "error": "无法保存记忆：{{detail}}"
+    },
+    "cancel": "取消",
+    "kind": {
+      "preference": "偏好",
+      "fact": "事实",
+      "decision": "决定",
+      "feedback": "反馈",
+      "reference": "资料索引"
+    },
+    "status": {
+      "active": "已生效",
+      "candidate": "待确认",
+      "superseded": "已被更正",
+      "expired": "已过期"
+    },
+    "scope": {
+      "project": "项目",
+      "user": "用户"
+    },
+    "source": {
+      "auto": "自动提取",
+      "tool": "手动记录"
+    },
+    "row": {
+      "editContent": "更正记忆内容",
+      "correctionDescription": "确认后的内容会生效，原记录标记为已被更正。",
+      "saveCorrection": "保存更正",
+      "replaceDescription": "确认后替换原记忆：{{text}}",
+      "originalChanged": "原记忆已变更，请重新回顾。",
+      "updated": "更新于 {{date}}",
+      "namespace": "作用域：{{namespace}}",
+      "expires": "有效至 {{date}}",
+      "evidence": "来源：{{evidence}}",
+      "conversation": "来源会话：{{conversationId}}",
+      "approveReplacement": "确认替换",
+      "approve": "确认记住",
+      "correct": "更正",
+      "delete": "删除",
+      "deleteDescription": "删除这条记忆？它将不再被召回，旧内容也不会被自动重新记住。",
+      "confirmDelete": "确认删除"
+    }
+  },
+  "evolution": {
+    "intro": {
+      "title": "用评测决定改进是否生效",
+      "description": "从真实失败中整理候选指导，在隔离环境与当前版本比较，再审核发布。候选不会自动改变运行中的任务，也不能修改工具权限和评分规则。",
+      "scope": "记忆回归只检查本地记忆行为，不证明提示词更好。Agent 沙箱评测会调用配置的模型并产生费用，工具只操作合成测试环境。"
+    },
+    "loading": "正在加载实验与版本…",
+    "loadError": "加载失败：{{detail}}",
+    "retry": "重试",
+    "currentVersion": "当前生效版本",
+    "active": "已生效",
+    "currentInstructions": "查看当前指导",
+    "sections": {
+      "title": "进化记录分类",
+      "proposals": "改进候选（{{count}}）",
+      "evaluations": "评测记录（{{count}}）",
+      "versions": "版本历史（{{count}}）"
+    },
+    "createProposal": "提出改进",
+    "empty": {
+      "proposals": "还没有改进候选",
+      "proposalsDescription": "先根据真实失败提出一个可比较的改动，评测通过后再决定是否发布。",
+      "evaluations": "还没有评测记录",
+      "evaluationsDescription": "在候选卡片中运行本地记忆回归，或确认后启动 Agent 沙箱评测。"
+    },
+    "cancel": "取消",
+    "instructionsDefault": "使用内置指导，没有附加规则。",
+    "composer": {
+      "title": "提出一项具体改进",
+      "titleField": "标题",
+      "titleLabel": "候选标题",
+      "titleExample": "例如：修复后先验证工具返回结果",
+      "guidance": "候选指导",
+      "guidanceHint": "这是对当前附加指导的完整替换。描述可验证的行为，不要粘贴凭据或试图扩大工具权限。",
+      "guidanceExample": "说明何时采取什么行动，以及用什么结果验证完成。",
+      "save": "保存候选"
+    },
+    "evidence": {
+      "pick": "关联失败证据（最多 5 条）",
+      "failed": "运行失败",
+      "generateTitle": "从真实失败生成候选",
+      "available": "{{count}} 条可用证据",
+      "description": "只使用已记录失败或被标为无帮助的运行。选择证据后，模型将根据脱敏摘要提出附加指导；它不会直接发布改动。",
+      "empty": "暂无失败证据。可以为一条已完成运行记录反馈，再生成候选。",
+      "consent": "允许将所选运行的脱敏摘要发送给当前模型生成候选，并承担模型调用费用。",
+      "generate": "生成候选",
+      "feedback": "记录运行反馈",
+      "runId": "运行 ID",
+      "feedbackRunId": "反馈运行 ID",
+      "runIdHint": "从任务运行记录复制 ID",
+      "feedbackTitle": "哪里没有帮助",
+      "feedbackHint": "只描述问题，不包含密钥、密码或其他敏感正文。",
+      "feedbackNote": "运行反馈说明",
+      "submitFeedback": "记录为无帮助"
+    },
+    "proposal": {
+      "status": {
+        "draft": "待评测",
+        "evaluated": "已评测",
+        "published": "已发布",
+        "rejected": "已拒绝"
+      },
+      "evidenceCount": "{{count}} 条来源证据",
+      "currentGuidance": "当前生效指导",
+      "proposedGuidance": "候选完整指导",
+      "stale": "当前版本已改变，此候选基于旧版本，不能直接发布。请基于最新版本重新提出候选。",
+      "agentAction": "Agent 沙箱评测…",
+      "publishAction": "审核发布…",
+      "reject": "拒绝候选",
+      "evaluating": "正在逐案例比较当前版本与候选，可能需要几分钟。不会操作真实项目。",
+      "working": "正在处理…",
+      "startEvaluation": "启动 Agent 沙箱评测",
+      "sandboxDescription": "基线和候选使用独立测试状态。合成任务会发送给当前配置模型，产生 token 费用；工具返回只来自测试 fixtures，不执行真实命令或部署。",
+      "model": "评测模型",
+      "chooseModel": "请选择模型",
+      "modelsError": "加载模型失败：{{detail}}",
+      "enableModel": "请先在“模型 Provider”中启用至少一个模型。",
+      "consent": "允许本次评测调用模型并产生费用。",
+      "confirmEvaluation": "确认开始评测",
+      "publishTitle": "将候选发布为新的附加指导",
+      "publishDescription": "请核对上方差异和下方评测结果。发布会影响后续本地聊天与任务，正在执行的运行保持原版本。工具权限不会随指导扩大；版本历史中可以回退。",
+      "confirmPublish": "确认发布新版本",
+      "noEvaluation": "尚未评测。发布需要完整 Agent 评测通过，并且相对基线有改善、无退化。"
+    },
+    "evaluation": {
+      "memory": "本地记忆回归",
+      "agent": "Agent 沙箱评测",
+      "cases": "{{completed}}/{{expected}} 个案例",
+      "full": "完整集",
+      "partial": "部分集",
+      "eligible": "满足发布门槛",
+      "ineligible": "未满足发布门槛",
+      "canceled": "已取消",
+      "failed": "评测失败",
+      "baselinePassed": "基线通过",
+      "candidatePassed": "候选通过",
+      "changes": "改善 / 退化",
+      "criticalFailures": "关键失败",
+      "noModel": "不调用模型",
+      "modelSummary": "{{model}} · 调用 {{calls}}/{{maxCalls}} 次 · {{tokens}} tokens · {{cost}}",
+      "unknownCost": "费用未知",
+      "details": "查看逐案例结果与验证依据",
+      "passed": "通过",
+      "notPassed": "未通过",
+      "critical": "关键案例",
+      "baselineResult": "基线{{result}}",
+      "baseline": "基线",
+      "candidate": "候选",
+      "tools": "工具：{{tools}}"
+    },
+    "version": {
+      "active": "当前生效",
+      "rollback": "回退到此版本…",
+      "instructions": "查看指导内容",
+      "confirmDescription": "确认恢复“{{title}}”？后续本地运行将使用此版本，正在运行的任务和业务数据保持当前状态。",
+      "confirm": "确认回退"
+    }
+  },
+  "reach": {
+    "loading": "正在加载检索渠道…",
+    "loadFailed": "加载失败：{{detail}}",
+    "retry": "重试",
+    "title": "让研究助手检索公开内容",
+    "examples": "在对话中让助手“搜索一个开源项目”或“看看 V2EX 热门”，即可使用已启用的渠道。",
+    "dataPolicy": "Web 搜索会把查询词发送给 Exa。网页先在本地提取，失败时会把目标网址交给 Jina Reader。两者使用免费端点，可能受到额度和频率限制。请勿在查询词或网址中包含密钥、私密资料。",
+    "statusFailed": "最近调用状态暂时无法加载：{{detail}}",
+    "enabled": "已启用",
+    "disabled": "已关闭",
+    "disable": "关闭",
+    "enable": "启用",
+    "disableNamed": "关闭{{title}}渠道",
+    "enableNamed": "启用{{title}}渠道",
+    "recipients": "数据发送至：{{recipients}}",
+    "recipientSeparator": "、",
+    "noRecipients": "无外部服务",
+    "githubCredentials": "复用<gitSettings>Git 平台设置</gitSettings>中的 github.com 凭据；未配置时匿名访问，速率上限较低。仓库搜索不包含代码搜索，PR 阅读不含 diff。",
+    "v2exScope": "读取公开主题与回复，不支持全站关键词搜索。",
+    "unchecked": "尚未检查，不代表已经验证可用",
+    "lastCall": "最近调用：{{date}}",
+    "check": "检查连接",
+    "checkSuccess": "连接检查成功",
+    "checkFailed": "检查失败",
+    "webCheck": "检查连接会向 Exa 搜索“AgentDesk”；Jina 将在实际需要提取网页时使用。",
+    "action": {
+      "search": "搜索",
+      "read": "阅读",
+      "hot": "热门",
+      "node": "节点",
+      "user": "用户"
+    },
+    "channels": {
+      "web": {
+        "title": "全网",
+        "description": "全网搜索与网页正文读取"
+      },
+      "github": {
+        "title": "GitHub",
+        "description": "搜索仓库、读取仓库介绍与 Issue / PR 讨论"
+      },
+      "v2ex": {
+        "title": "V2EX",
+        "description": "V2EX 热门、节点主题、主题正文与回复"
+      }
+    }
+  },
+  "storage": {
+    "usage": {
+      "title": "当前设备用量",
+      "refresh": "刷新统计",
+      "measured": "已统计 {{size}}",
+      "partial": "已统计 {{size}}（部分数据，非完整总量）",
+      "disk": "分区剩余 {{free}} · 预留 {{reserve}}，低于预留时暂停新任务与截图。",
+      "protected": "受保护",
+      "retention": "按留存规则检查",
+      "itemPartial": "{{size}} + 未知部分",
+      "scope": "仅统计应用数据目录，工作区、模型、外部工具缓存和服务器容量另计。统计不跟随链接；无法访问或超过扫描上限的内容显示为未知。"
+    },
+    "policy": {
+      "title": "留存与磁盘预留",
+      "automatic": "启用每小时自动清理",
+      "automaticDescription": "默认关闭。启用后仅回收已关闭任务的旧事件、聊天轨迹及无引用旧截图。",
+      "field": {
+        "screenshotDays": "旧截图保留天数",
+        "traceDays": "已关闭任务轨迹保留天数",
+        "eventDays": "已关闭任务事件保留天数",
+        "cacheLimitMiB": "截图缓存软上限（MiB）",
+        "reserveGiB": "最小可用空间（GiB）",
+        "reservePercent": "分区空间预留（%）"
+      },
+      "description": "实际预留取 GiB 与分区百分比中的较大值。软上限用于提示，不是个人数据总量上限；轨迹仅随已超过事件留存期的关闭任务回收。项目文件、产物、密钥与浏览器登录态不会自动删除。",
+      "save": "保存存储策略",
+      "saved": "存储策略已保存"
+    },
+    "cleanup": {
+      "title": "清理预览",
+      "description": "使用已保存的策略。正在执行、待审批、有历史订阅或被引用的内容会跳过；旧事件回收后可继续查看任务结果与产物。删除数据库记录通常不会立即缩小主文件。",
+      "preview": "预览可清理内容",
+      "plan": "旧截图 {{files}} 个，约 {{size}}；事件 {{events}} 条；轨迹 {{traces}} 条。",
+      "execute": "执行本批清理",
+      "result": "已删除 {{files}} 个文件（{{size}}）、{{events}} 条事件、{{traces}} 条轨迹；跳过 {{skipped}} 项。剩余内容可重新预览。"
+    },
+    "credentials": {
+      "title": "个人凭证",
+      "description": "个人 API Key 保存在当前设备的加密存储，由本地模型请求使用。云端无人值守任务需要另外配置服务器服务凭证；本地设备离线时无法代为使用个人 Key。",
+      "protection": "主密钥保护方式：{{method}}。",
+      "keychain": "系统钥匙串或注入的主密钥",
+      "devKey": "开发密钥文件（请勿与数据库一起作为普通同步文件上传）",
+      "loading": "正在读取"
+    }
+  }
+}

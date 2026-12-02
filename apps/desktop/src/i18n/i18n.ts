@@ -1,0 +1,68 @@
+import { createInstance } from "i18next";
+import { initReactI18next } from "react-i18next";
+import englishApprovals from "./locales/en/approvals.json";
+import englishProjects from "./locales/en/projects.json";
+import englishSettings from "./locales/en/settings.json";
+import englishWorkbench from "./locales/en/workbench.json";
+import chineseApprovals from "./locales/zh-CN/approvals.json";
+import chineseProjects from "./locales/zh-CN/projects.json";
+import chineseSettings from "./locales/zh-CN/settings.json";
+import chineseWorkbench from "./locales/zh-CN/workbench.json";
+
+const LOCALE_STORAGE_KEY = "agentdesk-ui-locale";
+const DEFAULT_LOCALE = "zh-CN";
+
+export const desktopLocales = ["zh-CN", "en"] as const;
+export type DesktopLocale = (typeof desktopLocales)[number];
+
+type CatalogShape<T> = { [K in keyof T]: T[K] extends string ? string : CatalogShape<T[K]> };
+
+export const desktopResources = {
+  en: {
+    approvals: englishApprovals,
+    projects: englishProjects,
+    settings: englishSettings,
+    workbench: englishWorkbench,
+  },
+  "zh-CN": {
+    approvals: chineseApprovals satisfies CatalogShape<typeof englishApprovals>,
+    projects: chineseProjects satisfies CatalogShape<typeof englishProjects>,
+    settings: chineseSettings satisfies CatalogShape<typeof englishSettings>,
+    workbench: chineseWorkbench satisfies CatalogShape<typeof englishWorkbench>,
+  },
+};
+
+export function isDesktopLocale(value: unknown): value is DesktopLocale {
+  return desktopLocales.some((locale) => locale === value);
+}
+
+function readDesktopLocale(): DesktopLocale {
+  try {
+    const locale = localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (isDesktopLocale(locale)) return locale;
+  } catch {
+    // Embedded browsers can disable local storage.
+  }
+  return DEFAULT_LOCALE;
+}
+
+export const desktopI18n = createInstance();
+void desktopI18n.use(initReactI18next).init({
+  initAsync: false,
+  lng: readDesktopLocale(),
+  fallbackLng: "en",
+  supportedLngs: desktopLocales,
+  defaultNS: "settings",
+  resources: desktopResources,
+  interpolation: { escapeValue: false },
+  react: { useSuspense: false },
+});
+
+export async function setDesktopLocale(locale: DesktopLocale): Promise<void> {
+  await desktopI18n.changeLanguage(locale);
+  try {
+    localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+  } catch {
+    // The selected language remains active for this session.
+  }
+}

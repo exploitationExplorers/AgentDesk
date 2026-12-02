@@ -5,5 +5,14 @@
     "jsx": "react-jsx",
     "types": ["vite/client"]
   },
-  "include": ["src", "slide", "e2e", "scripts", "vite.config.ts", "playwright.config.ts"]
+  "include": [
+    "src",
+    "slide",
+    "e2e",
+    "e2e-image-operations",
+    "scripts",
+    "vite.config.ts",
+    "playwright.config.ts",
+    "playwright.image-operations.config.ts"
+  ]
 }

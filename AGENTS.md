@@ -34,22 +34,37 @@ don't try to force-add files under `docs/` unless explicitly asked to.
 `docs/engineering-standards.md` (local-only, see above) has the actual
 coding/architecture conventions for this repo — directory layout, TypeScript
 style, the permission/risk model, etc. Read it before a non-trivial change if
-you have access to it on this machine.
+you have access to it on this machine. For UI changes, also read
+`docs/styleguide/components.md`, `docs/styleguide/color.md`, and the applicable
+interaction or chat guide.
+
+## Checks
+
+- The active gate is the root `package.json` scripts, Husky, and commitlint: `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test`.
+- While iterating, run typecheck, ESLint, Prettier, and tests for the packages you touched. Run this gate once when the change is ready to push.
+- Run `pnpm lint:ox`, `pnpm lint:ox:audit`, and `pnpm format:ox:check <paths>` when comparing the Oxc checks. Keep git hooks enabled.
 
 ## Code ownership and boundaries
 
 - Extend the existing owner of a behavior. Keep HTTP and native bridge handlers focused on input validation, authentication, and output mapping. Put state transitions and side effects in the owning service.
 - Keep platform-neutral request, response, and event schemas in `packages/shared`. Apps may depend on packages. Shared contracts must stay independent of apps, UI, and host APIs. Put external tools and platform adapters behind an explicit interface.
-- Organize UI by feature. Use existing UI primitives and theme tokens. Keep queries, mutations, and subscriptions scoped to the resource they own. Name files for the domain operation they contain.
+- Organize UI by feature. Use `packages/ui` primitives, Tailwind, and existing theme tokens. Keep queries, mutations, and subscriptions scoped to the resource they own.
+- Put new desktop UI copy, including accessible names and validation feedback, in typed feature catalogs under `apps/desktop/src/i18n/locales`. Use matching English and Simplified Chinese keys and preserve user-provided content.
+- Extract a component for its own interaction, state, accessibility contract, or reuse. Keep single-use presentational markup with its owner when extraction only forwards props.
+- Name files for the domain operation they contain. Prefer the concrete domain concept (`tab-group-state.ts`) over a vague role. Names such as `helpers`, `utils`, `common`, `misc`, and `shared-stuff` are dumping grounds.
+- Every change considers the desktop (`apps/desktop`, Tauri), the sidecar (`apps/sidecar`), and the CLI (`apps/cli`). A missing permission or risk declaration stays fail-closed: it asks, and it does not allow.
 
 ## TypeScript and change scope
 
 - Preserve strict TypeScript. Use `unknown` and validate or narrow inputs from HTTP, external processes, and storage. Use `import type` for type-only imports. Keep ordinary types next to the implementation or schema. Use `.d.ts` for actual ambient, module, or public package declarations.
 - Keep new production code free of explicit `any`. If a third-party boundary requires an exception, keep it local and explain the reason. Preserve the existing formatter. Keep bulk formatting and build tool migrations in focused changes.
+- Before a non-trivial TS or TSX change, compare code with the same responsibility in the local Orca checkout when available. Review naming, branching, type boundaries, and component ownership.
+- Write new TS and TSX comments in English. Explain why a compatibility, boundary, performance, or security constraint exists. Keep the comment to one line when possible.
 - Split files at ownership boundaries. Use 300 lines for TS, 400 for TSX, 600 for MJS, and 800 for test files as design review targets, excluding comments and blank lines. Review new growth in legacy files. Explain an exception when a cohesive file needs to stay together.
 
 ## Verification and review
 
-- Exercise the normal entry point. Run checks for the affected packages and surfaces. Add regression tests for meaningful failures in validation, authorization, persistence, compatibility, or concurrent state. Show UI interaction with a reproducible viewport and expected outcome.
+- Exercise the normal entry point. Run the checks above for the affected packages and surfaces.
+- Add regression tests for real permission, migration, concurrency, idempotency, and compatibility invariants. Show UI interaction with a reproducible entry, viewport, and expected outcome.
 - For cross-process or cross-device changes, check cancellation, reconnect, replay, and old clients as applicable. For writes, verify authorization, conflict handling, retry behavior, and the observable result. Scope logs and credentials by project and environment.
-- Describe user impact, verification, performance implications, and rollback in the PR. Keep checks and hooks enabled. The repository scripts and CI define the active automated checks.
+- Describe user impact, verification, performance implications, and rollback in the PR. The repository scripts and CI define the active automated checks.

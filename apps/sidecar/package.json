@@ -12,7 +12,7 @@
     "build:cloud": "tsx scripts/build-cloud.ts",
     "build:team": "tsx scripts/build-team.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run test/"
   },
   "dependencies": {
     "@agentdesk/agent-core": "workspace:*",

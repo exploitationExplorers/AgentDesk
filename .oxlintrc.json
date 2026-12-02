@@ -1,0 +1,39 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "react-hooks"],
+  "categories": { "correctness": "off" },
+  "ignorePatterns": [
+    "**/bin/**",
+    "**/dist*/**",
+    "**/generated/**",
+    "**/node_modules/**",
+    "**/.tmp*/**",
+    "**/.turbo/**",
+    "**/playwright-report/**",
+    "**/test-results/**",
+    "**/vendor/**",
+    "apps/sidecar/skills/wechat-daily-report/**",
+    "**/src-tauri/gen/**",
+    "**/src-tauri/target/**"
+  ],
+  "rules": {
+    "eslint/no-fallthrough": "error",
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-explicit-any": "error"
+  },
+  "overrides": [
+    {
+      "files": [
+        "apps/cli/**/*.{ts,tsx,jsx}",
+        "apps/desktop/**/*.{ts,tsx}",
+        "packages/ui/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "react/jsx-no-duplicate-props": "error",
+        "react/jsx-no-undef": "error",
+        "react-hooks/rules-of-hooks": "error",
+        "react-hooks/exhaustive-deps": "warn"
+      }
+    }
+  ]
+}

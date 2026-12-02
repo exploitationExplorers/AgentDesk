@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { SessionWorkbench } from "@agentdesk/shared";
 import { z } from "zod";
-import { api } from "../../lib/api";
+import { pendingApprovalsQuery } from "../approvals/approval-queries";
 import type { LiveStep } from "./useChatStream";
 
 const questionOption = z.union([
@@ -16,8 +16,7 @@ const questionPayload = z.object({
 
 export function useChatApprovals(workbench: SessionWorkbench | undefined, steps: LiveStep[] = []) {
   const { data } = useQuery({
-    queryKey: ["approvals", "pending"],
-    queryFn: () => api.approvals("pending"),
+    ...pendingApprovalsQuery,
     refetchInterval: 2500,
   });
   const pendingIds = new Set(workbench?.pendingApprovalIds);

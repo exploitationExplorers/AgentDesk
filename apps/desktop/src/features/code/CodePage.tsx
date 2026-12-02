@@ -13,22 +13,21 @@ import {
   Plus,
   Radio,
   RefreshCw,
-  ShieldCheck,
   Square,
   Terminal,
   Trash2,
   X,
 } from "lucide-react";
-import type { Approval, Run, Task } from "@agentdesk/shared";
+import type { Run, Task } from "@agentdesk/shared";
 import { Button, Segmented, Tabs, TabsContent, TabsList, TabsTrigger, cn } from "@agentdesk/ui";
 import { AppMark } from "../../components/AppMark";
 import { TOOL_LABELS } from "../../lib/agents";
-import { approvalDisplay } from "../../lib/approval-display";
 import { isCliWorkbench } from "../../lib/tauri";
 import { toast } from "../../lib/toast";
 import { codeRoute } from "../../router";
 import { codeApi, type CodeSource } from "./api";
 import { outputText, stepHint } from "./activity";
+import { CodeApprovalCard } from "./CodeApprovalCard";
 import { DiffView } from "./DiffView";
 import { ArtifactWorkspace } from "./ArtifactWorkspace";
 import { useTaskEvents } from "./useTaskEvents";
@@ -72,77 +71,6 @@ const time = (date: string) =>
     minute: "2-digit",
     second: "2-digit",
   });
-
-function ApprovalCard({
-  approval,
-  source,
-  refresh,
-}: {
-  approval: Approval;
-  source: CodeSource;
-  refresh: () => void;
-}) {
-  const [answer, setAnswer] = useState("");
-  const display = approvalDisplay(approval);
-  const action = useMutation({
-    mutationFn: (approved: boolean) =>
-      approval.kind === "question" && approved
-        ? codeApi(source).answer(approval.id, answer)
-        : codeApi(source).approve(approval.id, approved),
-    onSuccess: refresh,
-  });
-  return (
-    <div className="rounded-md border border-warning/30 bg-warning/5 p-4">
-      <p className="flex items-center gap-2 text-sm font-medium">
-        <ShieldCheck className="h-4 w-4 text-warning" />
-        {approval.kind === "question" ? "需要你补充信息" : `需要授权：${display.title}`}
-      </p>
-      <p className="my-3 whitespace-pre-wrap text-xs leading-5 text-muted">
-        {approval.kind === "question" ? approval.detail : display.detail}
-      </p>
-      {display.technicalDetail ? (
-        <details className="mb-3 text-xs text-subtle">
-          <summary className="cursor-pointer hover:text-fg">查看命令与工作目录</summary>
-          <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-surface-2 p-2 font-mono text-[11px]">
-            {display.technicalDetail}
-          </pre>
-        </details>
-      ) : null}
-      {approval.kind === "question" && (
-        <textarea
-          aria-label="补充回答"
-          value={answer}
-          onChange={(e) => setAnswer(e.target.value)}
-          className="mb-3 w-full rounded-lg border bg-surface p-2 text-sm"
-        />
-      )}
-      {action.error && (
-        <p role="alert" className="mb-2 text-xs text-danger">
-          {action.error.message}
-        </p>
-      )}
-      <div className="flex gap-2">
-        <Button
-          size="sm"
-          variant="primary"
-          loading={action.isPending}
-          disabled={approval.kind === "question" && !answer.trim()}
-          onClick={() => action.mutate(true)}
-        >
-          {approval.kind === "question" ? "发送回答" : "批准执行"}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={action.isPending}
-          onClick={() => action.mutate(false)}
-        >
-          拒绝
-        </Button>
-      </div>
-    </div>
-  );
-}
 
 function NewTask({
   source,
@@ -471,7 +399,7 @@ function TaskDetail({
           {pending.length > 0 ? (
             <div className="space-y-3 px-6 pt-4">
               {pending.map((approval) => (
-                <ApprovalCard
+                <CodeApprovalCard
                   key={approval.id}
                   approval={approval}
                   source={source}
@@ -563,7 +491,7 @@ function TaskDetail({
                   onSelectStep={selectStep}
                   approvalsSlot={pending.map((approval) => (
                     <div className="mb-1" key={approval.id}>
-                      <ApprovalCard approval={approval} source={source} refresh={refresh} />
+                      <CodeApprovalCard approval={approval} source={source} refresh={refresh} />
                     </div>
                   ))}
                 />

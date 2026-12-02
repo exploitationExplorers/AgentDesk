@@ -1,0 +1,49 @@
+{
+  "kind": {
+    "workflow": "Workflow",
+    "tool": "Tool",
+    "deploy": "Deployment",
+    "question": "Question",
+    "plan": "Plan",
+    "review": "Review"
+  },
+  "risk": {
+    "safe": "Safe",
+    "confirm": "Confirmation required",
+    "dangerous": "High risk"
+  },
+  "pending": "Pending approvals: {{count}}",
+  "remaining": "Remaining approvals: {{count}}",
+  "dismissAll": "Reject all",
+  "reject": "Reject",
+  "approve": "Approve and run",
+  "decisionFailed": "Could not complete the action. Try again.",
+  "chat": {
+    "label": "Confirm next step",
+    "reject": "Skip for now",
+    "approve": "Continue"
+  },
+  "display": {
+    "continueTask": "Continue the current task",
+    "localProgram": "The next step uses a local program that may create or modify files. Continue?",
+    "writeFile": "This action writes files for the task. Continue?",
+    "patchFile": "This action modifies files for the task. Continue?",
+    "deploy": "This action updates the app on the selected server. Continue with deployment?",
+    "pullProject": "This action updates the local project files. Continue?",
+    "openBrowser": "This action opens the browser to complete the task. Continue?",
+    "runWorkflow": "This action runs the selected workflow. Continue?",
+    "forgetMemory": "This action removes the saved memory. Continue?",
+    "other": "The next step changes the current task. Continue?",
+    "runCommand": "Run a local command",
+    "defaultDirectory": "Default working directory",
+    "confirmCommand": "This action runs on your computer. Confirm that it matches the current task.",
+    "technicalDetail": "Command: {{command}}\nWorking directory: {{cwd}}"
+  },
+  "code": {
+    "answerNeeded": "More information is needed",
+    "authorization": "Authorization required: {{title}}",
+    "technicalDetail": "View command and working directory",
+    "answerLabel": "Additional information",
+    "sendAnswer": "Send answer"
+  }
+}

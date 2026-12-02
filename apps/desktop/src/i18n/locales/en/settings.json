@@ -1,0 +1,518 @@
+{
+  "title": "Settings",
+  "description": "Configure your Agent workbench.",
+  "categories": "Settings categories",
+  "section": {
+    "providers": {
+      "label": "Model providers",
+      "description": "Manage model services and connections."
+    },
+    "bindings": {
+      "label": "Agent models",
+      "description": "Choose models and fallback providers for each Agent."
+    },
+    "git": {
+      "label": "Git platforms",
+      "description": "Connect hosting platforms and manage project access."
+    },
+    "reach": {
+      "label": "Cross-platform search",
+      "description": "Configure search sources and platform connections."
+    },
+    "general": {
+      "label": "General",
+      "description": "Change appearance, project folders, and app preferences."
+    },
+    "storage": {
+      "label": "Storage and privacy",
+      "description": "Review usage, retention, cleanup, and disk reserves."
+    },
+    "skills": {
+      "label": "Skills",
+      "description": "Review the skills Agents can load on demand."
+    },
+    "memory": {
+      "label": "Memory",
+      "description": "Manage saved information and long-term Agent preferences."
+    },
+    "evolution": {
+      "label": "Evaluation and evolution",
+      "description": "Compare improvements, verify behavior, and manage versions you can roll back to."
+    }
+  },
+  "skills": {
+    "help": "Agents load SKILL.md instructions when a trigger matches or the model calls skills.load. Put custom skills in the skills folder of your data directory."
+  },
+  "language": {
+    "label": "Settings language",
+    "description": "Controls the language of Settings and workbench navigation on this device.",
+    "english": "English",
+    "simplifiedChinese": "简体中文"
+  },
+  "general": {
+    "avatar": "Avatar",
+    "avatarDescription": "Shown in the sidebar and on the home page. You can also change it from the sidebar.",
+    "uploadAvatar": "Import avatar",
+    "resetAvatar": "Restore default",
+    "avatarUpdated": "Avatar updated",
+    "avatarReset": "Default icon restored",
+    "avatarFailed": "Could not update avatar",
+    "projects": "Projects",
+    "foldersSaved": "Folder added",
+    "foldersSaveFailed": "Could not save folders",
+    "cursorCommand": "Cursor command",
+    "claudeCommand": "Claude Code command",
+    "feedAndNetwork": "Trending and network",
+    "feedSchedule": "Daily refresh time",
+    "feedScheduleHint": "Refreshes automatically. A missed refresh runs at the next launch.",
+    "feedLanguages": "GitHub Trending languages",
+    "feedLanguagesHint": "Separate languages with commas. Leave an item blank for all languages.",
+    "proxy": "HTTP proxy",
+    "proxyHint": "Leave blank to use the system proxy. Active proxy: {{proxy}}",
+    "noProxy": "None",
+    "deploymentAndAppearance": "Deployment and appearance",
+    "browser": "Automation browser",
+    "browserHint": "Uses a browser already installed on this device.",
+    "theme": "Theme",
+    "dark": "Dark",
+    "light": "Light",
+    "system": "System",
+    "save": "Save settings",
+    "saved": "Saved",
+    "about": "About",
+    "version": "Version: {{version}}",
+    "checkForUpdates": "Check for updates",
+    "upToDate": "You're on the latest version"
+  },
+  "folders": {
+    "title": "Project folders",
+    "add": "Add folder",
+    "description": "Choose where you keep code. Git repositories in those folders appear under Projects.",
+    "remove": "Remove {{name}}",
+    "empty": "No project folders",
+    "emptyDescription": "Add a folder to find its Git repositories.",
+    "duplicate": "This folder is already on the list",
+    "pickerFailed": "Could not open the folder picker"
+  },
+  "git": {
+    "description": "Tokens let AgentDesk load pull requests and issues and list remote repositories when you add a project. A configured GitLab host lets AgentDesk recognize matching repositories.",
+    "configured": "Token configured",
+    "missingToken": "No token",
+    "remove": "Remove {{platform}} account on {{host}}",
+    "platform": "Platform",
+    "host": "Host",
+    "token": "Token",
+    "selfHosted": "GitLab (self-hosted)",
+    "hostExample": "For example, gitlab.company.com",
+    "defaultHost": "Leave blank to use the default host",
+    "gitlabPlaceholder": "git.company.com or git.company.com:801",
+    "save": "Save account",
+    "tokenHelp": {
+      "github": "Create a token under Settings → Developer settings → Personal access tokens. Give it read access to the repositories you need.",
+      "gitee": "Under Settings → Personal access tokens, grant projects, pull_requests, and issues.",
+      "gitlab": "Under Edit profile → Access Tokens, select read_api or api. Include the port if the host uses one."
+    }
+  },
+  "provider": {
+    "close": "Close",
+    "fallbackDescription": "If the primary model fails, AgentDesk tries the next available provider in order.",
+    "importKey": "Import API keys",
+    "add": "Add provider",
+    "emptyTitle": "No model providers yet",
+    "emptyDescription": "Import your API keys and endpoints from CC Switch or a .env file.",
+    "edit": "Edit {{name}}",
+    "create": "Add model provider",
+    "formDescription": "Connect an OpenAI-compatible or Anthropic Messages endpoint. API keys are stored locally with encryption.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "name": "Name",
+    "nameExample": "Example: Claude gateway",
+    "protocol": "API protocol",
+    "protocolName": {
+      "openai-completions": "OpenAI compatible",
+      "anthropic-messages": "Anthropic"
+    },
+    "baseUrl": "Base URL",
+    "baseUrlExample": {
+      "openai-completions": "For example, https://api.openai.com/v1",
+      "anthropic-messages": "For example, https://api.anthropic.com (without /v1)"
+    },
+    "models": "Models (comma separated, first is the default)",
+    "fetchModels": "Fetch available models",
+    "key": "API key",
+    "keepKey": "Leave blank to keep the saved key.",
+    "source": {
+      "manual": "Manual",
+      "dotenv": ".env",
+      "cc-switch": "CC Switch"
+    },
+    "missingKey": "API key missing",
+    "latency": "{{milliseconds}} ms",
+    "test": "Test",
+    "testFailed": "Connection test failed",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "confirmDelete": "Delete {{name}}?",
+    "deleteNamed": "Delete {{name}}",
+    "limits": {
+      "title": "Context and output limits",
+      "description": "Set the limits your provider supports, in tokens. Blank values use a 32,768-token context window and a 4,096-token output limit.",
+      "presets": "{{model}} context presets",
+      "context": "Context window",
+      "contextForModel": "{{model}} context window",
+      "output": "Maximum output",
+      "outputForModel": "{{model}} maximum output",
+      "budget": "Estimated input budget: {{tokens}} tokens after reserving output and headroom.",
+      "invalid": "Enter valid limits. The maximum output must be less than half the context window.",
+      "saveError": "{{model}} requires an integer context window from 4,096 to 2,000,000 and an integer output limit from 256 to 200,000 that is less than half the context window."
+    },
+    "import": {
+      "title": "Import existing API keys",
+      "description": "AgentDesk reads local configuration files and stores selected keys with encryption. The interface displays masked keys.",
+      "confirm": "Import selected ({{count}})",
+      "source": "Import source",
+      "ccSwitch": "CC Switch",
+      "dotenv": ".env file",
+      "path": ".env file path",
+      "pathHint": "Looks for *_API_KEY, *_BASE_URL, and *_MODEL and skips non-model keys, such as LangSmith keys.",
+      "ccSwitchHint": "Read Claude and Codex providers from ~/.cc-switch/cc-switch.db or config.json.",
+      "scan": "Scan",
+      "empty": "No API keys found to import."
+    }
+  },
+  "binding": {
+    "description": "Choose a primary model and fallback provider for each agent. Agents without a binding inherit the AgentDesk binding, then use the first available provider.",
+    "agent": "Agent",
+    "provider": "Provider",
+    "model": "Model",
+    "fallback": "Fallback provider",
+    "providerForAgent": "{{agent}} provider",
+    "modelForAgent": "{{agent}} model",
+    "fallbackForAgent": "{{agent}} fallback provider",
+    "default": "Default",
+    "modelId": "Model ID",
+    "automatic": "Automatic",
+    "save": "Save bindings",
+    "saved": "Bindings saved",
+    "loadError": "Could not load model bindings or providers.",
+    "saveError": "Could not save model bindings.",
+    "agentName": {
+      "orchestrator": "AgentDesk",
+      "project": "Projects",
+      "deploy": "Deployment",
+      "research": "Research",
+      "code": "Coding",
+      "reviewer": "Review"
+    }
+  },
+  "memory": {
+    "policyTitle": "Memory and extraction",
+    "policy": {
+      "enabled": {
+        "label": "Enable long-term memory",
+        "description": "Save and recall relevant memories in conversations and tasks. Saved entries remain available here when this is off."
+      },
+      "autoCaptureEnabled": {
+        "label": "Capture memory candidates automatically",
+        "description": "Extract preferences, project decisions, corrections, and references from conversations. Review candidates before they enter the index."
+      },
+      "allowCloudExtraction": {
+        "label": "Allow model extraction",
+        "description": "Extraction sends relevant user text to the configured model, including cloud models. You can still add memories manually when this is off."
+      },
+      "saveError": "Could not save the memory policy: {{detail}}"
+    },
+    "filters": {
+      "title": "Memory filters",
+      "current": "Active",
+      "candidate": "Pending review ({{count}})",
+      "all": "All records"
+    },
+    "records": "{{shown}} of {{total}} records",
+    "refresh": "Refresh",
+    "add": "Add memory",
+    "privacy": "User preferences and project facts are stored by scope. Ordinary memories exclude credentials such as API keys and passwords. Corrections link the replacement to the original. Deletion blocks automatic recapture of the old content.",
+    "loading": "Loading memories…",
+    "loadError": "Could not load memories: {{detail}}",
+    "retry": "Retry",
+    "empty": {
+      "candidateTitle": "No memories pending review",
+      "filteredTitle": "No memories match this filter",
+      "title": "No saved memories yet",
+      "candidateDescription": "Automatically captured candidates appear here.",
+      "reviewDescription": "Candidates awaiting review: {{count}}. Open Pending review to check them.",
+      "filteredDescription": "Open All records to see expired or corrected entries.",
+      "description": "Use Add memory to save a record directly, or ask AgentDesk to remember something in chat. Automatically captured memories require review."
+    },
+    "index": {
+      "title": "Preview MEMORY.md",
+      "scope": "Index scope",
+      "user": "User memories",
+      "project": "{{project}} (includes user memories)",
+      "replay": "Review project memories",
+      "replayDescription": "Send recent user messages and active topics to the configured model for review. Suggestions take effect after approval.",
+      "replayDisabled": "Enable long-term memory and model extraction to run a review.",
+      "reviewed": "Messages reviewed: {{reviewed}}. Candidates added: {{proposed}}.",
+      "count": "Topics: {{count}}",
+      "truncated": "Topics shown: {{count}}. Search can recall additional topics."
+    },
+    "create": {
+      "title": "Add a user memory",
+      "description": "Saved memories take effect immediately across projects. Saving writes locally. When recalled, relevant memories go to the model used in the current conversation.",
+      "kind": "Memory type",
+      "content": "Memory content",
+      "save": "Save memory",
+      "error": "Could not save memory: {{detail}}"
+    },
+    "cancel": "Cancel",
+    "kind": {
+      "preference": "Preference",
+      "fact": "Fact",
+      "decision": "Decision",
+      "feedback": "Feedback",
+      "reference": "Reference"
+    },
+    "status": {
+      "active": "Active",
+      "candidate": "Pending review",
+      "superseded": "Corrected",
+      "expired": "Expired"
+    },
+    "scope": {
+      "project": "Project",
+      "user": "User"
+    },
+    "source": {
+      "auto": "Automatically captured",
+      "tool": "Manually recorded"
+    },
+    "row": {
+      "editContent": "Correct memory content",
+      "correctionDescription": "The correction takes effect once saved. The original is marked as corrected.",
+      "saveCorrection": "Save correction",
+      "replaceDescription": "Approval replaces the original memory: {{text}}",
+      "originalChanged": "The original memory has changed. Run the review again.",
+      "updated": "Updated {{date}}",
+      "namespace": "Scope: {{namespace}}",
+      "expires": "Expires {{date}}",
+      "evidence": "Source: {{evidence}}",
+      "conversation": "Source conversation: {{conversationId}}",
+      "approveReplacement": "Approve replacement",
+      "approve": "Approve memory",
+      "correct": "Correct",
+      "delete": "Delete",
+      "deleteDescription": "Delete this memory? This stops it from being recalled or captured automatically again.",
+      "confirmDelete": "Confirm deletion"
+    }
+  },
+  "evolution": {
+    "intro": {
+      "title": "Use evaluations to decide which changes to release",
+      "description": "Draft guidance from actual failures, compare it with the current version in an isolated environment, then review it for release. Proposals leave running tasks, tool permissions, and scoring rules unchanged.",
+      "scope": "Memory regression checks local memory behavior. Agent sandbox evaluation uses the configured model and may incur charges. Its tools use synthetic fixtures."
+    },
+    "loading": "Loading evaluations and versions…",
+    "loadError": "Could not load evaluations and versions: {{detail}}",
+    "retry": "Retry",
+    "currentVersion": "Current version",
+    "active": "Active",
+    "currentInstructions": "View current guidance",
+    "sections": {
+      "title": "Evolution records",
+      "proposals": "Proposals ({{count}})",
+      "evaluations": "Evaluations ({{count}})",
+      "versions": "Version history ({{count}})"
+    },
+    "createProposal": "Propose an improvement",
+    "empty": {
+      "proposals": "No proposals yet",
+      "proposalsDescription": "Use a real failure to propose a change you can compare. Review the evaluation before release.",
+      "evaluations": "No evaluations yet",
+      "evaluationsDescription": "Run a local memory regression from a proposal or confirm an Agent sandbox evaluation."
+    },
+    "cancel": "Cancel",
+    "instructionsDefault": "Using built-in guidance without additions.",
+    "composer": {
+      "title": "Propose a specific improvement",
+      "titleField": "Title",
+      "titleLabel": "Proposal title",
+      "titleExample": "Example: Verify the tool result after making a fix",
+      "guidance": "Proposed guidance",
+      "guidanceHint": "This replaces the current supplemental guidance. Describe behavior that can be verified and keep credentials and tool permissions out of the proposal.",
+      "guidanceExample": "Describe when to act, what to do, and how to verify the result.",
+      "save": "Save proposal"
+    },
+    "evidence": {
+      "pick": "Link failure evidence (up to 5)",
+      "failed": "Run failed",
+      "generateTitle": "Generate a proposal from real failures",
+      "available": "Evidence available: {{count}}",
+      "description": "Choose recorded failures or runs marked unhelpful. The model uses redacted summaries to draft guidance for review.",
+      "empty": "No failure evidence yet. Add feedback to a completed run to generate a proposal.",
+      "consent": "Allow the selected redacted run summaries to be sent to the configured model and accept any model charges.",
+      "generate": "Generate proposal",
+      "feedback": "Record run feedback",
+      "runId": "Run ID",
+      "feedbackRunId": "Feedback run ID",
+      "runIdHint": "Copy the ID from task run history",
+      "feedbackTitle": "What was unhelpful?",
+      "feedbackHint": "Describe the issue and omit keys, passwords, and other sensitive content.",
+      "feedbackNote": "Feedback details",
+      "submitFeedback": "Mark as unhelpful"
+    },
+    "proposal": {
+      "status": {
+        "draft": "Awaiting evaluation",
+        "evaluated": "Evaluated",
+        "published": "Published",
+        "rejected": "Rejected"
+      },
+      "evidenceCount": "Evidence linked: {{count}}",
+      "currentGuidance": "Current guidance",
+      "proposedGuidance": "Complete proposed guidance",
+      "stale": "The active version has changed. Create a new proposal based on the current version before publishing.",
+      "agentAction": "Agent sandbox evaluation…",
+      "publishAction": "Review and publish…",
+      "reject": "Reject proposal",
+      "evaluating": "Comparing the current version with the proposal case by case. This can take a few minutes and uses an isolated test environment.",
+      "working": "Working…",
+      "startEvaluation": "Start Agent sandbox evaluation",
+      "sandboxDescription": "The baseline and proposal use separate test state. The configured model receives synthetic tasks and may incur token charges. Tools replay fixture results in the sandbox.",
+      "model": "Evaluation model",
+      "chooseModel": "Select a model",
+      "modelsError": "Could not load models: {{detail}}",
+      "enableModel": "Enable at least one model under Model providers.",
+      "consent": "Allow model calls for this evaluation and accept any charges.",
+      "confirmEvaluation": "Confirm and evaluate",
+      "publishTitle": "Publish this proposal as supplemental guidance",
+      "publishDescription": "Review the guidance and evaluation results. The new version applies to future local chats and tasks. Running tasks retain their version. Tool permissions stay the same. Version history supports rollback.",
+      "confirmPublish": "Publish new version",
+      "noEvaluation": "No evaluation yet. Release requires a full Agent evaluation with improvements and no regressions compared with the baseline."
+    },
+    "evaluation": {
+      "memory": "Local memory regression",
+      "agent": "Agent sandbox evaluation",
+      "cases": "{{completed}} of {{expected}} cases",
+      "full": "Full suite",
+      "partial": "Partial suite",
+      "eligible": "Meets release criteria",
+      "ineligible": "Does not meet release criteria",
+      "canceled": "Canceled",
+      "failed": "Evaluation failed",
+      "baselinePassed": "Baseline passes",
+      "candidatePassed": "Proposal passes",
+      "changes": "Improvements / regressions",
+      "criticalFailures": "Critical failures",
+      "noModel": "No model calls",
+      "modelSummary": "{{model}} · {{calls}} of {{maxCalls}} calls · {{tokens}} tokens · {{cost}}",
+      "unknownCost": "Cost unknown",
+      "details": "View case results and evidence",
+      "passed": "Passed",
+      "notPassed": "Did not pass",
+      "critical": "Critical case",
+      "baselineResult": "Baseline: {{result}}",
+      "baseline": "Baseline",
+      "candidate": "Proposal",
+      "tools": "Tools: {{tools}}"
+    },
+    "version": {
+      "active": "Current",
+      "rollback": "Roll back to this version…",
+      "instructions": "View guidance",
+      "confirmDescription": "Restore “{{title}}”? Future local runs will use this version. Running tasks and project data stay as they are.",
+      "confirm": "Confirm rollback"
+    }
+  },
+  "reach": {
+    "loading": "Loading search channels…",
+    "loadFailed": "Could not load search channels: {{detail}}",
+    "retry": "Retry",
+    "title": "Search public content with the research assistant",
+    "examples": "Ask the assistant to find an open source project or check trending V2EX topics using the enabled channels.",
+    "dataPolicy": "Web search sends queries to Exa. AgentDesk tries to extract pages locally and sends the URL to Jina Reader if local extraction fails. Both services may impose rate and quota limits. Keep keys and private data out of queries and URLs.",
+    "statusFailed": "Could not load recent activity: {{detail}}",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "disable": "Disable",
+    "enable": "Enable",
+    "disableNamed": "Disable {{title}}",
+    "enableNamed": "Enable {{title}}",
+    "recipients": "Data sent to: {{recipients}}",
+    "recipientSeparator": ", ",
+    "noRecipients": "No external services",
+    "githubCredentials": "Uses github.com credentials from <gitSettings>Git platform settings</gitSettings>. Anonymous access has lower rate limits. Search covers repositories. PR reading covers descriptions and comments.",
+    "v2exScope": "Read public topics and replies. Keyword search across V2EX is unavailable.",
+    "unchecked": "Connection hasn't been checked yet.",
+    "lastCall": "Last check: {{date}}",
+    "check": "Check connection",
+    "checkSuccess": "Connection check passed",
+    "checkFailed": "Connection check failed",
+    "webCheck": "The connection check searches Exa for “AgentDesk”. Jina is used when a request needs page extraction.",
+    "action": {
+      "search": "Search",
+      "read": "Read",
+      "hot": "Trending",
+      "node": "Topics by node",
+      "user": "User"
+    },
+    "channels": {
+      "web": {
+        "title": "Web",
+        "description": "Search the web and read public pages."
+      },
+      "github": {
+        "title": "GitHub",
+        "description": "Search repositories and read descriptions, issues, and pull request discussions."
+      },
+      "v2ex": {
+        "title": "V2EX",
+        "description": "Read trending V2EX topics, nodes, and replies."
+      }
+    }
+  },
+  "storage": {
+    "usage": {
+      "title": "Storage on this device",
+      "refresh": "Refresh usage",
+      "measured": "Measured: {{size}}",
+      "partial": "Measured: {{size}} (partial total)",
+      "disk": "{{free}} available · {{reserve}} reserved. New tasks and screenshots pause when available space falls below the reserve.",
+      "protected": "Protected",
+      "retention": "Checked against retention policy",
+      "itemPartial": "{{size}} + unmeasured data",
+      "scope": "Usage covers the app data directory. Workspaces, models, external tool caches, and servers are measured separately. The scan skips links and marks inaccessible or unscanned content as unknown."
+    },
+    "policy": {
+      "title": "Retention and disk reserve",
+      "automatic": "Enable hourly cleanup",
+      "automaticDescription": "Off by default. When enabled, it removes old events and traces from closed tasks and old screenshots with no references.",
+      "field": {
+        "screenshotDays": "Days to retain old screenshots",
+        "traceDays": "Days to retain closed task traces",
+        "eventDays": "Days to retain closed task events",
+        "cacheLimitMiB": "Screenshot cache threshold (MiB)",
+        "reserveGiB": "Minimum free space (GiB)",
+        "reservePercent": "Disk space reserve (%)"
+      },
+      "description": "The reserve uses the larger of the GiB value and disk percentage. The cache threshold sends a notice. Traces are removed only after closed tasks exceed event retention. Automatic cleanup preserves project files, artifacts, keys, and browser login state.",
+      "save": "Save storage policy",
+      "saved": "Storage policy saved"
+    },
+    "cleanup": {
+      "title": "Cleanup preview",
+      "description": "Preview uses the saved policy and skips active, pending approval, subscribed, and referenced items. Task results and artifacts remain available after old events are removed. The main database file may take time to shrink.",
+      "preview": "Preview cleanup",
+      "plan": "Old screenshots: {{files}} (about {{size}}). Events: {{events}}. Traces: {{traces}}.",
+      "execute": "Run this cleanup",
+      "result": "Removed {{files}} files ({{size}}), {{events}} events, and {{traces}} traces. Skipped {{skipped}} items. Preview again to see remaining items."
+    },
+    "credentials": {
+      "title": "Personal credentials",
+      "description": "Personal API keys are encrypted on this device for local model requests. Unattended cloud tasks use service credentials configured on the server. Personal keys are unavailable while this device is offline.",
+      "protection": "Master key protection: {{method}}",
+      "keychain": "System keychain or injected master key",
+      "devKey": "Development key file. Keep it out of general database sync.",
+      "loading": "Loading"
+    }
+  }
+}

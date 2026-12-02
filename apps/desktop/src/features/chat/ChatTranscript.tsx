@@ -4,6 +4,7 @@ import { chatMessageContent, type AgentName, type ChatMessage } from "@agentdesk
 import { Markdown } from "../../components/Markdown";
 import { AGENT_META } from "../../lib/agents";
 import { ChatTimeline } from "./ChatTimeline";
+import { ChatKnowledgeReferences } from "./ChatKnowledgeReferences";
 import { SavedSteps } from "./Steps";
 import type { LiveTurn } from "./useChatStream";
 import type { useTaskObservation } from "./useTaskObservation";
@@ -41,6 +42,9 @@ const SavedMessage = memo(function SavedMessage({ message }: { message: ChatMess
             <Markdown>{chatMessageContent(message.content)}</Markdown>
           </>
         )}
+        {message.knowledgeReferences?.length ? (
+          <ChatKnowledgeReferences references={message.knowledgeReferences} />
+        ) : null}
       </div>
     </div>
   );

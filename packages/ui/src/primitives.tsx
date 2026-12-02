@@ -94,18 +94,20 @@ export function Label({
 
 export function Field({
   label,
+  htmlFor,
   hint,
   children,
   className,
 }: {
   label: string;
+  htmlFor?: string;
   hint?: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
   return (
     <div className={className}>
-      <Label>{label}</Label>
+      <Label htmlFor={htmlFor}>{label}</Label>
       {children}
       {hint ? <p className="mt-1 text-[11.5px] text-subtle">{hint}</p> : null}
     </div>

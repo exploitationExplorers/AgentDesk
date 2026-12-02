@@ -6,7 +6,7 @@ import {
   lazyRouteComponent,
 } from "@tanstack/react-router";
 import { z } from "zod";
-import { AppShell } from "./components/AppShell";
+import { AppShell } from "./app-shell/AppShell";
 
 const rootRoute = createRootRoute({ component: AppShell });
 

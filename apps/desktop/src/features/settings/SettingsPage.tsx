@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
   Brain,
@@ -13,173 +12,126 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import {
-  Badge,
-  Card,
-  PageHeader,
-  PageSurface,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@agentdesk/ui";
-import { api } from "../../lib/api";
+import { useTranslation } from "react-i18next";
+import { PageHeader, PageSurface, Tabs, TabsContent, TabsList, TabsTrigger } from "@agentdesk/ui";
 import { settingsRoute } from "../../router";
-import { BindingsTab } from "./BindingsTab";
-import { GeneralTab } from "./GeneralTab";
-import { StorageTab } from "./StorageTab";
+import { BindingsTab } from "./bindings/BindingsTab";
+import { GeneralTab } from "./general/GeneralTab";
+import { StorageTab } from "./storage/StorageTab";
 import { GitAccountsTab } from "./GitAccountsTab";
-import { MemoryTab } from "./MemoryTab";
-import { EvolutionTab } from "./EvolutionTab";
-import { ProvidersTab } from "./ProvidersTab";
-import { ReachTab } from "./ReachTab";
-import "./settings.css";
+import { MemoryTab } from "./memory/MemoryTab";
+import { EvolutionTab } from "./evolution/EvolutionTab";
+import { ProvidersTab } from "./providers/ProvidersTab";
+import { ReachTab } from "./reach/ReachTab";
+import { SkillsTab } from "./SkillsTab";
 
 const SECTIONS = [
   {
     value: "providers",
-    label: "模型 Provider",
     icon: KeyRound,
-    description: "管理可用的模型服务和连接方式。",
     component: ProvidersTab,
   },
   {
     value: "bindings",
-    label: "Agent 模型",
     icon: Bot,
-    description: "为不同 Agent 选择模型与备用服务。",
     component: BindingsTab,
   },
   {
     value: "git",
-    label: "Git 平台",
     icon: GitBranch,
-    description: "连接代码托管平台，统一管理项目访问。",
     component: GitAccountsTab,
   },
   {
     value: "reach",
-    label: "跨平台检索",
     icon: Search,
-    description: "配置搜索来源与平台连接。",
     component: ReachTab,
   },
   {
     value: "general",
-    label: "通用",
     icon: SlidersHorizontal,
-    description: "调整外观、工作目录和应用偏好。",
     component: GeneralTab,
   },
   {
     value: "storage",
-    label: "存储与隐私",
     icon: HardDrive,
-    description: "查看当前设备用量，设置留存、清理和磁盘预留。",
     component: StorageTab,
   },
   {
     value: "skills",
-    label: "技能",
     icon: Sparkles,
-    description: "查看 Agent 可按需使用的专业技能。",
     component: SkillsTab,
   },
   {
     value: "memory",
-    label: "记忆",
     icon: Brain,
-    description: "管理 Agent 保留的信息与长期偏好。",
     component: MemoryTab,
   },
   {
     value: "evolution",
-    label: "评测与进化",
     icon: FlaskConical,
-    description: "比较改进候选、验证行为并管理可回退的版本。",
     component: EvolutionTab,
   },
 ] as const;
 
-function SkillsTab() {
-  const { data = [] } = useQuery({ queryKey: ["skills"], queryFn: api.skills });
-  return (
-    <div className="grid gap-3">
-      <p className="text-[13px] text-muted">
-        技能采用 SKILL.md 格式，按需加载：系统提示只放目录，命中触发词或模型调用 skills.load
-        时才注入完整指令。把自定义技能放到数据目录的 skills 文件夹即可。
-      </p>
-      <div className="grid gap-3 md:grid-cols-2">
-        {data.map((s) => (
-          <Card key={s.name} className="p-4">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-brand" />
-              <span className="text-[13.5px] font-semibold">{s.name}</span>
-              <Badge>v{s.version}</Badge>
-            </div>
-            <p className="mt-2 text-[12.5px] text-muted">{s.description}</p>
-            <div className="mt-3 flex flex-wrap gap-1">
-              {s.agents.map((a) => (
-                <Badge key={a} tone="brand">
-                  {a}
-                </Badge>
-              ))}
-              {s.triggers.map((t) => (
-                <Badge key={t}>{t}</Badge>
-              ))}
-            </div>
-          </Card>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export function SettingsPage() {
+  const { t, i18n } = useTranslation("settings");
   const { tab = "providers" } = settingsRoute.useSearch();
   const navigate = useNavigate();
   const selected = SECTIONS.find((section) => section.value === tab) ?? SECTIONS[0];
-  const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 767px)").matches);
+  const [narrow, setNarrow] = useState(() => window.matchMedia("(width < 48rem)").matches);
   useEffect(() => {
-    const media = window.matchMedia("(max-width: 767px)");
+    const media = window.matchMedia("(width < 48rem)");
     const update = () => setNarrow(media.matches);
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
   return (
     <PageSurface>
-      <PageHeader
-        icon={<Settings className="h-5 w-5" />}
-        title="设置"
-        description="配置你的 Agent 工作环境。"
-      />
-      <Tabs
-        value={selected.value}
-        onValueChange={(v) => void navigate({ to: "/settings", search: { tab: v } })}
-        className="settings-layout"
-        orientation={narrow ? "horizontal" : "vertical"}
-        activationMode="manual"
-      >
-        <TabsList className="settings-nav" aria-label="设置分类">
-          {SECTIONS.map(({ value, label, icon: Icon }) => (
-            <TabsTrigger key={value} value={value} className="settings-nav-item">
-              <Icon className="h-4 w-4 shrink-0" />
-              <span>{label}</span>
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <div className="min-w-0">
-          {SECTIONS.map(({ value, label, description, component: Content }) => (
-            <TabsContent key={value} value={value} className="ad-tab-content pt-0">
-              <div className="mb-6 border-b border-border/60 pb-5">
-                <h2 className="text-lg font-semibold tracking-tight">{label}</h2>
-                <p className="mt-1.5 text-xs leading-6 text-muted">{description}</p>
-              </div>
-              <Content />
-            </TabsContent>
-          ))}
-        </div>
-      </Tabs>
+      <div lang={i18n.resolvedLanguage}>
+        <PageHeader
+          icon={<Settings className="size-5" />}
+          title={t("title")}
+          description={t("description")}
+        />
+        <Tabs
+          value={selected.value}
+          onValueChange={(tab) => void navigate({ to: "/settings", search: { tab } })}
+          className="grid min-w-0 grid-cols-1 items-start gap-6 md:grid-cols-[190px_minmax(0,1fr)] md:gap-9"
+          orientation={narrow ? "horizontal" : "vertical"}
+          activationMode="manual"
+        >
+          <TabsList
+            className="flex w-full min-w-0 gap-1 rounded-[18px] p-1.5 md:flex-col"
+            aria-label={t("categories")}
+          >
+            {SECTIONS.map(({ value, icon: Icon }) => (
+              <TabsTrigger
+                key={value}
+                value={value}
+                className="m-0 flex items-center gap-2 px-3 py-2.5 text-left data-[state=active]:text-brand md:gap-3 md:py-3 md:whitespace-normal"
+              >
+                <Icon className="size-4 shrink-0" />
+                <span>{t(`section.${value}.label`)}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <div className="min-w-0">
+            {SECTIONS.map(({ value, component: Content }) => (
+              <TabsContent key={value} value={value} className="ad-tab-content pt-0">
+                <div className="mb-6 border-b border-border/60 pb-5">
+                  <h2 className="text-lg font-semibold tracking-tight">
+                    {t(`section.${value}.label`)}
+                  </h2>
+                  <p className="mt-1.5 text-xs leading-6 text-muted">
+                    {t(`section.${value}.description`)}
+                  </p>
+                </div>
+                <Content />
+              </TabsContent>
+            ))}
+          </div>
+        </Tabs>
+      </div>
     </PageSurface>
   );
 }

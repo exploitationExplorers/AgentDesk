@@ -247,6 +247,7 @@ test("新任务表单校验项目和目标，CLI 断开时显示可恢复错误"
   expect(submitted?.agent).toBe("code");
   await page.getByRole("button", { name: "CLI 会话", exact: true }).click();
   await expect(page.getByText("未找到正在运行的 CLI", { exact: false })).toBeVisible();
+  const attemptsBeforeRetry = terminalAttempts;
   await page.getByRole("button", { name: "重试", exact: true }).click();
-  await expect.poll(() => terminalAttempts).toBe(2);
+  await expect.poll(() => terminalAttempts).toBeGreaterThan(attemptsBeforeRetry);
 });

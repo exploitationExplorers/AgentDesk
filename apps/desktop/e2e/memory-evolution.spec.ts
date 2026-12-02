@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  // Settings flows are independent of the host machine's disk pressure.
+  await page.route("**/api/disk/status*", (route) =>
+    route.fulfill({ json: { status: "ok", volumes: [] } }),
+  );
+});
+
 test("空库可以直接添加记忆，刷新后仍保留，并能更正与删除", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

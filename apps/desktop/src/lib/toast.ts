@@ -14,7 +14,7 @@ let toasts: ToastItem[] = [];
 const listeners = new Set<Listener>();
 
 function emit() {
-  for (const l of listeners) l();
+  for (const listener of listeners) listener();
 }
 
 export function getToasts(): ToastItem[] {
@@ -27,11 +27,11 @@ export function subscribeToasts(listener: Listener): () => void {
 }
 
 export function dismissToast(id: string): void {
-  toasts = toasts.filter((t) => t.id !== id);
+  toasts = toasts.filter((item) => item.id !== id);
   emit();
 }
 
-/** 页面内轻提示；默认 3.5s 后自动消失 */
+/** Show a transient notification. By default it expires after 3.5 seconds. */
 export function toast(
   title: string,
   opts?: { description?: string; tone?: ToastTone; durationMs?: number },
