@@ -144,6 +144,12 @@ it("执行记录 HTTP 接口可断点续读，并拒绝已撤销成员和执行�
   const resumed = TeamExecutionPage.parse(await resumedResponse.json());
   expect(resumed.entries.map(({ id, seq }) => [id, seq])).toEqual([[secondId, 2]]);
 
+  const restoredResponse = await read(friend.token, resumed.cursor + 1);
+  expect(restoredResponse.status).toBe(200);
+  const restored = TeamExecutionPage.parse(await restoredResponse.json());
+  expect(restored.cursor).toBe(resumed.cursor);
+  expect(restored.entries.map(({ id }) => id)).toEqual([firstId, secondId]);
+
   await service.revoke(root, friend.member.id);
   expect((await read(friend.token, resumed.cursor)).status).toBe(401);
   expect((await append(randomUUID(), "旧租约上报")).status).toBe(401);
@@ -214,6 +220,11 @@ it("streams committed task history, resumes by cursor, and closes after revocati
     const resumed = readerFor(await stream(friend.token, live.cursor));
     readers.push(resumed);
     expect((await readPage(resumed)).entries.map(({ seq }) => seq)).toEqual([3]);
+    const restored = readerFor(await stream(friend.token, 10));
+    readers.push(restored);
+    const replay = await readPage(restored);
+    expect(replay.cursor).toBe(3);
+    expect(replay.entries.map(({ seq }) => seq)).toEqual([1, 2, 3]);
     const otherReader = readerFor(
       await app.request(`/team-api/v1/tasks/${other.id}/events/stream`, {
         headers: auth(owner.token),
@@ -224,6 +235,7 @@ it("streams committed task history, resumes by cursor, and closes after revocati
     const otherRead = otherReader.read();
     await append("next live event");
     expect((await readPage(resumed)).entries.map(({ seq }) => seq)).toEqual([4]);
+    expect((await readPage(restored)).entries.map(({ seq }) => seq)).toEqual([4]);
     await otherReader.cancel();
     expect((await otherRead).done).toBe(true);
 

@@ -51,14 +51,17 @@ export class TeamExecutionHistory {
 
   async page(roomId: string, taskId: string, after: number): Promise<TeamExecutionPage> {
     const history = await this.load(roomId, taskId);
+    const sequence = history?.sequence ?? 0;
+    // A restored database may predate the client's cursor; replay the retained history.
+    const start = after > sequence ? 0 : after;
     const first = history?.entries[0];
     const entries = (history?.entries ?? [])
-      .filter((entry) => entry.seq > after)
+      .filter((entry) => entry.seq > start)
       .slice(0, PAGE_SIZE);
     return {
       entries,
-      cursor: entries.at(-1)?.seq ?? Math.min(after, history?.sequence ?? 0),
-      truncated: first !== undefined && first.seq > after + 1,
+      cursor: entries.at(-1)?.seq ?? start,
+      truncated: first !== undefined && first.seq > start + 1,
     };
   }
 
