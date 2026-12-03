@@ -30,6 +30,33 @@ function createMemory(withModel = false) {
 }
 
 describe("可信记忆治理", () => {
+  it("keeps project, expiry, and review filters when full-text search is unavailable", () => {
+    const { memory, handle } = createMemory();
+    const project = { workspace: "D:/projects/a" };
+    const active = memory.withContext(project, () => {
+      memory.store({ text: "Postgres candidate", kind: "reference", source: "auto" });
+      memory.store({
+        text: "Postgres expired guide",
+        kind: "reference",
+        source: "tool",
+        expiresAt: "2000-01-01T00:00:00.000Z",
+      });
+      return memory.store({ text: "Postgres active guide", kind: "reference", source: "tool" })
+        .memory;
+    });
+    memory.withContext({ workspace: "D:/projects/b" }, () => {
+      memory.store({ text: "Postgres private guide", kind: "reference", source: "tool" });
+    });
+    handle.raw.exec("DROP TABLE memories_fts");
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const results = memory.withContext(project, () => memory.recall("Postgres"));
+      expect(results.map(({ id }) => id)).toEqual([active.id]);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it("启动索引只列生效主题，正文按 ID 查阅并受当前仓库与开关约束", () => {
     const { memory, handle } = createMemory();
     const project = { workspace: "D:/projects/a" };

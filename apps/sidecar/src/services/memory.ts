@@ -18,11 +18,16 @@ import {
   type MemorySource,
 } from "@agentdesk/shared";
 import { newId, nowIso } from "../util";
+import {
+  MEMORY_KIND_LABEL,
+  memoryTokens,
+  recallMemories,
+  renderMemoryIndex,
+  rowToMemory,
+  type MemoryRow,
+} from "./memory-retrieval";
 import { containsMemoryInstructionAttack, containsSensitiveMemory } from "./memory-safety";
 
-const CJK_STOP = new Set(
-  "的了是在我你吗呢吧啊哦呀和与或及把被就也都还很这那个有不没到从对为而什哪怎么".split(""),
-);
 const Extraction = z.object({
   memories: z.array(z.object({ text: z.string().min(1).max(280), kind: MemoryKind })).max(3),
 });
@@ -38,25 +43,6 @@ const Replay = z.object({
     )
     .max(5),
 });
-
-interface MemoryRow {
-  id: string;
-  namespace: string;
-  kind: string;
-  text: string;
-  tokens: string;
-  source: string;
-  conversation_id: string | null;
-  created_at: string;
-  updated_at: string;
-  scope: string;
-  status: string;
-  workspace: string | null;
-  evidence: string | null;
-  supersedes_id: string | null;
-  review_target_id: string | null;
-  expires_at: string | null;
-}
 
 export interface MemoryContext {
   workspace?: string;
@@ -79,27 +65,6 @@ export interface StoreMemoryInput {
   evidence?: string;
 }
 
-/** 英文词与中文双字。整句中文没有空格，FTS5 的 unicode61 无法按词切开。 */
-export function memoryTokens(text: string): string[] {
-  const tokens = new Set<string>();
-  const lower = text.toLowerCase();
-  for (const word of lower.match(/[a-z0-9]{2,}/g) ?? []) tokens.add(word);
-  for (const seq of lower.match(/[\u4e00-\u9fff]+/g) ?? []) {
-    const chars = [...seq];
-    for (let i = 0; i + 1 < chars.length; i++) {
-      const a = chars[i] ?? "";
-      const b = chars[i + 1] ?? "";
-      if (!CJK_STOP.has(a) && !CJK_STOP.has(b)) tokens.add(a + b);
-    }
-  }
-  return [...tokens];
-}
-export function ftsMatchQuery(text: string): string | null {
-  const tokens = memoryTokens(text).slice(0, 32);
-  return tokens.length
-    ? tokens.map((token) => `"${token.replaceAll('"', "")}"`).join(" OR ")
-    : null;
-}
 function normalizeMemoryText(text: string): string {
   return text.replace(/\s+/g, " ").trim().slice(0, 500);
 }
@@ -115,35 +80,6 @@ export function memoryWorkspaceNamespace(workspace: string): string {
     .digest("hex")
     .slice(0, 32)}`;
 }
-function rowToMemory(row: MemoryRow): Memory {
-  return Memory.parse({
-    id: row.id,
-    namespace: row.namespace,
-    kind: row.kind,
-    text: row.text,
-    source: row.source,
-    conversationId: row.conversation_id,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    scope: row.scope,
-    status: row.status,
-    workspace: row.workspace,
-    evidence: row.evidence,
-    supersedesId: row.supersedes_id,
-    reviewTargetId: row.review_target_id,
-    expiresAt: row.expires_at,
-  });
-}
-const KIND_LABEL: Record<MemoryKindValue, string> = {
-  preference: "偏好",
-  fact: "事实",
-  decision: "决定",
-  feedback: "反馈",
-  reference: "参考",
-};
-const INDEX_LINES = 200;
-const INDEX_BYTES = 25 * 1024;
-const TOPIC_LABEL_LENGTH = 72;
 const EPISODE_BATCH = 6;
 const CORE_LIMIT = 8;
 const FOLLOW_UP_LIMIT = 3;
@@ -566,68 +502,22 @@ export class MemoryService {
       throw new AppError(ErrorCode.Forbidden, "不能访问其他项目的记忆");
     const namespaces = requested ? [requested] : this.namespaces();
     const limit = Math.min(20, Math.max(1, Math.floor(options?.limit ?? 5)));
-    const match = ftsMatchQuery(query);
-    if (!match) return [];
-    const placeholders = namespaces.map(() => "?").join(",");
-    const now = nowIso();
-    try {
-      const rows = this.raw
-        .prepare(
-          `SELECT m.* FROM memories_fts JOIN memories m ON m.rowid = memories_fts.rowid
-        WHERE memories_fts MATCH ? AND m.namespace IN (${placeholders}) AND m.status = 'active'
-        AND (m.expires_at IS NULL OR m.expires_at > ?) ORDER BY bm25(memories_fts), m.updated_at DESC LIMIT ?`,
-        )
-        .all(match, ...namespaces, now, limit) as MemoryRow[];
-      return rows.filter((row) => this.safeForRecall(row.text)).map(rowToMemory);
-    } catch (error) {
-      console.error("[memory] fts recall failed", error);
-      const wanted = new Set(memoryTokens(query));
-      return (
-        this.raw
-          .prepare(
-            `SELECT * FROM memories WHERE namespace IN (${placeholders}) AND status = 'active' AND (expires_at IS NULL OR expires_at > ?)`,
-          )
-          .all(...namespaces, now) as MemoryRow[]
-      )
-        .map((row) => ({
-          row,
-          score: row.tokens.split(" ").filter((token) => token && wanted.has(token)).length,
-        }))
-        .filter((item) => item.score > 0 && this.safeForRecall(item.row.text))
-        .sort((a, b) => b.score - a.score)
-        .slice(0, limit)
-        .map((item) => rowToMemory(item.row));
-    }
+    return recallMemories(this.raw, {
+      query,
+      namespaces,
+      limit,
+      now: nowIso(),
+      canRecall: (text) => this.safeForRecall(text),
+    });
   }
 
-  /** 按当前可见作用域渲染虚拟 MEMORY.md。索引行只携带有界的摘要和主题 ID。 */
+  // Render the virtual index with the caller's current access scope.
   index(): MemoryIndex {
-    const namespaces = this.namespaces();
-    const rows = this.raw
-      .prepare(
-        `SELECT * FROM memories WHERE namespace IN (${namespaces.map(() => "?").join(",")})
-      AND status = 'active' AND (expires_at IS NULL OR expires_at > ?)
-      ORDER BY updated_at DESC, id`,
-      )
-      .iterate(...namespaces, nowIso()) as Iterable<MemoryRow>;
-    const lines = ["# MEMORY.md", ""];
-    let size = Buffer.byteLength(lines.join("\n") + "\n");
-    for (const row of rows) {
-      if (!this.safeForRecall(row.text) || !/^[\w-]{1,128}$/.test(row.id)) continue;
-      const item = rowToMemory(row);
-      const prefix = item.text
-        .replace(/[<>[\]\\]/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-      const label = [...prefix].slice(0, TOPIC_LABEL_LENGTH).join("");
-      const line = `- [${item.id}.md] ${item.scope === "project" ? "项目" : "用户"} · ${KIND_LABEL[item.kind]} · ${label}${label.length < prefix.length ? "…" : ""}`;
-      const nextSize = size + Buffer.byteLength(line + "\n");
-      if (lines.length >= INDEX_LINES || nextSize > INDEX_BYTES)
-        return { markdown: lines.join("\n") + "\n", count: lines.length - 2, truncated: true };
-      lines.push(line);
-      size = nextSize;
-    }
-    return { markdown: lines.join("\n") + "\n", count: lines.length - 2, truncated: false };
+    return renderMemoryIndex(this.raw, {
+      namespaces: this.namespaces(),
+      now: nowIso(),
+      canRecall: (text) => this.safeForRecall(text),
+    });
   }
 
   sessionIndex(): string {
@@ -700,7 +590,7 @@ export class MemoryService {
       )
       .map((item) => ({
         id: item.id,
-        kind: KIND_LABEL[item.kind],
+        kind: MEMORY_KIND_LABEL[item.kind],
         text: item.text,
         observedAt: item.updatedAt,
       }));
