@@ -1,4 +1,49 @@
 {
+  "taskCard": {
+    "status": {
+      "waiting": "Claimed · waiting for local runner",
+      "queued": "Queued",
+      "running": "Running",
+      "blocked": "Blocked",
+      "submitted": "Awaiting review",
+      "approved": "Approved",
+      "cancelled": "Cancelled"
+    },
+    "worker": {
+      "notPaired": "No Agent is paired. Use Connect my Agent in the top-right corner.",
+      "offline": "The Agent is paired, but its local runner is offline. Start work on your computer after claiming the task in the browser.",
+      "unknown": "The local runner is online, but repository connection status is unknown.",
+      "waitingRepository": "The local runner is online and waiting for the {{repository}} runner.",
+      "online": "The {{repository}} runner is online. Execution and delivery still require confirmation in the terminal."
+    },
+    "kind": {
+      "integrate": "Integration regression",
+      "develop": "Feature development"
+    },
+    "attempt": "Attempt {{count}}",
+    "source": "View original request",
+    "dependencyPending": "Some dependencies are not approved yet. The runner will wait after claiming.",
+    "actions": {
+      "accept": "Claim task",
+      "retry": "Retry and claim",
+      "withdraw": "Withdraw claim",
+      "stop": "Stop execution",
+      "stopMember": "Stop execution"
+    },
+    "confirm": {
+      "retry": "Confirm that the old terminal task has stopped. Retrying creates a new branch and asks the local runner to confirm again. Continue?",
+      "stop": "Stop this task? The local runner will stop on its next heartbeat and keep files already produced.",
+      "stopMember": "Stop this member's running task?"
+    },
+    "runner": {
+      "summary": "How to start the local runner",
+      "description": "Run this in your interactive terminal with your repository and check configuration paths, then keep the terminal open and follow the prompts.",
+      "windows": "Windows can use agentdesk-team.cmd. Configure the Agent and project checks in runner.json.",
+      "guide": "Installation and setup guide"
+    },
+    "requirements": "Requirements and acceptance criteria",
+    "dependency": "Dependency"
+  },
   "mobileDevices": {
     "title": "Mobile devices",
     "pair": "Generate pairing code",

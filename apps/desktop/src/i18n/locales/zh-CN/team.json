@@ -1,4 +1,49 @@
 {
+  "taskCard": {
+    "status": {
+      "waiting": "已领取 · 等待本机",
+      "queued": "待领取",
+      "running": "执行中",
+      "blocked": "已阻塞",
+      "submitted": "待验收",
+      "approved": "已验收",
+      "cancelled": "已取消"
+    },
+    "worker": {
+      "notPaired": "尚未配对 Agent，请先点击右上角「连接我的 Agent」。",
+      "offline": "Agent 已配对，但本机执行器未在线。请先在网页领取任务，再在自己的电脑启动 work。",
+      "unknown": "本机执行器在线，仓库连接状态未知。",
+      "waitingRepository": "本机执行器在线，正在等待「{{repository}}」的执行器连接。",
+      "online": "「{{repository}}」的执行器在线；执行与交付仍需在终端确认。"
+    },
+    "kind": {
+      "integrate": "集成回归",
+      "develop": "功能开发"
+    },
+    "attempt": "第 {{count}} 次执行",
+    "source": "查看需求原文",
+    "dependencyPending": "依赖任务尚未全部验收，接单后仍会等待依赖。",
+    "actions": {
+      "accept": "领取任务",
+      "retry": "重试并领取",
+      "withdraw": "撤回领取",
+      "stop": "停止执行",
+      "stopMember": "停止执行"
+    },
+    "confirm": {
+      "retry": "请确认旧终端任务已停止。重试将创建新分支，并在本机再次确认执行。继续？",
+      "stop": "停止本次任务？本机将在下次心跳停止，已产生的文件会保留。",
+      "stopMember": "停止该成员正在执行的任务？"
+    },
+    "runner": {
+      "summary": "如何启动本机执行器",
+      "description": "在自己的交互终端运行，替换成本机仓库与检查配置路径；保持终端打开并按提示确认。",
+      "windows": "Windows 可使用 agentdesk-team.cmd。runner.json 配置自己的 Agent 与项目实际检查命令。",
+      "guide": "安装与配置说明"
+    },
+    "requirements": "要求与验收标准",
+    "dependency": "依赖"
+  },
   "mobileDevices": {
     "title": "移动设备",
     "pair": "生成配对码",

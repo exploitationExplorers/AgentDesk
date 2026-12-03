@@ -1,4 +1,5 @@
 import { CornerUpLeft } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import {
   PrimaryTeamRepositoryId,
   teamRepositories,
@@ -11,7 +12,7 @@ import { TeamOperationsHandoffSummary } from "./TeamOperationsHandoffSummary";
 import { TeamTaskDelivery } from "./TeamTaskDelivery";
 import { TeamTaskReview } from "./TeamTaskReview";
 import { isTeamHost } from "./team-api";
-import { isTeamWorkerOnline, teamTaskStatus, teamTaskWorkerStatus } from "./team-task-display";
+import { isTeamWorkerOnline, teamTaskWorkerStatus } from "./team-task-display";
 
 type TeamTaskCardProps = {
   task: TeamTask;
@@ -32,6 +33,7 @@ export function TeamTaskCard({
   busy,
   token,
 }: TeamTaskCardProps) {
+  const { t } = useTranslation("team");
   const owner = detail.me.role === "owner";
   const mine = task.assigneeId === detail.me.id;
   const assignee = detail.members.find((member) => member.id === task.assigneeId);
@@ -39,16 +41,19 @@ export function TeamTaskCard({
   const online = isTeamWorkerOnline(assignee, repositoryId);
   const waiting = task.status === "queued" && !!task.executionRequestedAt;
   const repository = teamRepositories(detail.room).find((binding) => binding.id === repositoryId);
+  const workerStatus = teamTaskWorkerStatus(assignee, repository);
 
   return (
     <article className={`team-task team-task-${task.status}`} data-testid="team-task">
       <div className="team-task-heading">
         <h3>{task.title}</h3>
-        <span role="status">{waiting ? "已领取 · 等待本机" : teamTaskStatus[task.status]}</span>
+        <span role="status">
+          {waiting ? t("taskCard.status.waiting") : t(`taskCard.status.${task.status}`)}
+        </span>
       </div>
       <p className="team-muted">
-        {task.kind === "integrate" ? "集成回归" : "功能开发"} · {repository?.name} ·{" "}
-        {assignee?.name} · 第 {task.attempt} 次执行
+        {task.kind === "integrate" ? t("taskCard.kind.integrate") : t("taskCard.kind.develop")} ·{" "}
+        {repository?.name} · {assignee?.name} · {t("taskCard.attempt", { count: task.attempt })}
       </p>
       <p>{task.progress}</p>
       {task.sourceMessageId ? (
@@ -57,11 +62,15 @@ export function TeamTaskCard({
       <TeamExecutionPanel task={task} token={token} online={online} />
       {mine && !["approved", "cancelled", "submitted"].includes(task.status) ? (
         <div className="team-execution">
-          <p className="team-muted">{teamTaskWorkerStatus(assignee, repository)}</p>
+          <p className="team-muted">
+            {t(`taskCard.worker.${workerStatus.key}`, {
+              repository: "repositoryName" in workerStatus ? workerStatus.repositoryName : "",
+            })}
+          </p>
           {task.dependsOn.some(
             (id) => !detail.tasks.some((item) => item.id === id && item.status === "approved"),
           ) ? (
-            <p className="team-muted">依赖任务尚未全部验收，接单后仍会等待依赖。</p>
+            <p className="team-muted">{t("taskCard.dependencyPending")}</p>
           ) : null}
           <div className="team-task-controls">
             {task.status === "queued" && !waiting ? (
@@ -70,49 +79,41 @@ export function TeamTaskCard({
                 disabled={busy || !assignee?.connectedAt}
                 onClick={() => control("accept")}
               >
-                领取任务
+                {t("taskCard.actions.accept")}
               </button>
             ) : null}
             {task.status === "blocked" ? (
               <button
                 disabled={busy || !assignee?.connectedAt}
                 onClick={() => {
-                  if (
-                    confirm(
-                      "请确认旧终端任务已停止。重试将创建新分支，并在本机再次确认执行。继续？",
-                    )
-                  )
-                    control("retry");
+                  if (confirm(t("taskCard.confirm.retry"))) control("retry");
                 }}
               >
-                重试并领取
+                {t("taskCard.actions.retry")}
               </button>
             ) : null}
             {waiting || task.status === "running" ? (
               <button
                 disabled={busy}
                 onClick={() => {
-                  if (confirm("停止本次任务？本机将在下次心跳停止，已产生的文件会保留。"))
-                    control("stop");
+                  if (confirm(t("taskCard.confirm.stop"))) control("stop");
                 }}
               >
-                {waiting ? "撤回领取" : "停止执行"}
+                {waiting ? t("taskCard.actions.withdraw") : t("taskCard.actions.stop")}
               </button>
             ) : null}
           </div>
           <details>
-            <summary>如何启动本机执行器</summary>
-            <p>在自己的交互终端运行，替换成本机仓库与检查配置路径；保持终端打开并按提示确认。</p>
+            <summary>{t("taskCard.runner.summary")}</summary>
+            <p>{t("taskCard.runner.description")}</p>
             <code className="team-command">
-              {isTeamHost() ? "agentdesk-team work" : "agentdesk team work"} --repo "/本机/项目仓库"
-              --runner-config "/本机/runner.json"
+              {isTeamHost() ? "agentdesk-team work" : "agentdesk team work"} --repo
+              &quot;/path/to/repository&quot; --runner-config &quot;/path/to/runner.json&quot;
             </code>
-            <p>
-              Windows 可使用 agentdesk-team.cmd。runner.json 配置自己的 Agent 与项目实际检查命令。
-            </p>
+            <p>{t("taskCard.runner.windows")}</p>
             {isTeamHost() ? (
               <a href="/downloads/TEAM-GUIDE.txt" target="_blank" rel="noreferrer">
-                安装与配置说明
+                {t("taskCard.runner.guide")}
               </a>
             ) : null}
           </details>
@@ -122,14 +123,14 @@ export function TeamTaskCard({
         <button
           disabled={busy}
           onClick={() => {
-            if (confirm("停止该成员正在执行的任务？")) control("stop");
+            if (confirm(t("taskCard.confirm.stopMember"))) control("stop");
           }}
         >
-          停止执行
+          {t("taskCard.actions.stopMember")}
         </button>
       ) : null}
       <details>
-        <summary>要求与验收标准</summary>
+        <summary>{t("taskCard.requirements")}</summary>
         <p className="team-pre">{task.instructions}</p>
         <ul>
           {task.acceptance.map((item, index) => (
@@ -138,7 +139,7 @@ export function TeamTaskCard({
         </ul>
         {task.dependsOn.length ? (
           <p>
-            依赖：
+            {t("taskCard.dependency")}：
             {task.dependsOn
               .map((id) => detail.tasks.find((item) => item.id === id)?.title ?? id)
               .join("、")}
@@ -168,6 +169,7 @@ function SourceMessageLink({
   messageId: string;
   onLocateSource: (messageId: string) => void;
 }) {
+  const { t } = useTranslation("team");
   return (
     <button
       type="button"
@@ -175,7 +177,7 @@ function SourceMessageLink({
       onClick={() => onLocateSource(messageId)}
     >
       <CornerUpLeft size={14} />
-      查看需求原文
+      {t("taskCard.source")}
     </button>
   );
 }
