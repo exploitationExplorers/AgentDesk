@@ -1,4 +1,15 @@
 {
+  "dialogs": {
+    "createProject": "创建团队项目",
+    "joinProject": "加入团队项目"
+  },
+  "joinForm": {
+    "name": "你的名字",
+    "code": "单次邀请码",
+    "note": "加入后可读取项目群历史与交付；连接 Agent 还需你在本机明确配对。",
+    "error": "无法加入项目。",
+    "submit": "确认加入"
+  },
   "projectForm": {
     "name": "项目名称",
     "owner": "你的名字",

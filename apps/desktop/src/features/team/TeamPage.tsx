@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Plus, Users, ClipboardList, ArrowUp, CornerUpLeft, X, ChevronRight } from "lucide-react";
 import type { TeamDetail, TeamRoomInput, TeamSession, TeamTaskInput } from "@agentdesk/shared";
 import { Markdown } from "../../components/Markdown";
@@ -23,6 +24,7 @@ import { TeamOperationsPanel } from "./TeamOperationsPanel";
 import { TeamMobileDevices } from "./TeamMobileDevices";
 import { TeamTaskCard } from "./TeamTaskCard";
 import { TeamProjectForm } from "./TeamProjectForm";
+import { TeamJoinForm } from "./TeamJoinForm";
 import { errorText, isTeamWorkerOnline } from "./team-task-display";
 
 function Modal({
@@ -60,6 +62,7 @@ function Modal({
   );
 }
 export function TeamPage() {
+  const { t } = useTranslation("team");
   const search = useSearch({ strict: false }) as { invite?: string };
   const navigate = useNavigate(),
     client = useQueryClient();
@@ -672,7 +675,7 @@ export function TeamPage() {
         </main>
       </div>
       {modal === "create" ? (
-        <Modal title="创建团队项目" close={() => setModal(null)}>
+        <Modal title={t("dialogs.createProject")} close={() => setModal(null)}>
           <TeamProjectForm
             busy={create.isPending}
             error={create.error}
@@ -681,40 +684,16 @@ export function TeamPage() {
         </Modal>
       ) : null}
       {modal === "join" ? (
-        <Modal title="加入团队项目" close={() => setModal(null)}>
-          <form
-            className="cc-modal-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              join.mutate();
-            }}
-          >
-            <label className="cc-field">
-              你的名字
-              <input
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                required
-                maxLength={80}
-              />
-            </label>
-            <label className="cc-field">
-              单次邀请码
-              <input
-                value={code}
-                onChange={(event) => setCode(event.target.value)}
-                required
-                autoComplete="off"
-              />
-            </label>
-            <p className="cc-modal-note">
-              加入后可读取项目群历史与交付；连接 Agent 还需你在本机明确配对。
-            </p>
-            {join.error ? <p role="alert">{errorText(join.error)}</p> : null}
-            <button className="cc-primary" disabled={join.isPending}>
-              确认加入
-            </button>
-          </form>
+        <Modal title={t("dialogs.joinProject")} close={() => setModal(null)}>
+          <TeamJoinForm
+            name={name}
+            code={code}
+            busy={join.isPending}
+            error={join.error}
+            onNameChange={setName}
+            onCodeChange={setCode}
+            onSubmit={() => join.mutate()}
+          />
         </Modal>
       ) : null}
       {modal === "plan" &&

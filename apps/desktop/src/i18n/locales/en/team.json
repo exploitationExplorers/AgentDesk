@@ -1,4 +1,15 @@
 {
+  "dialogs": {
+    "createProject": "Create a team project",
+    "joinProject": "Join a team project"
+  },
+  "joinForm": {
+    "name": "Your name",
+    "code": "Single-use invitation code",
+    "note": "Members can read project history and deliveries after joining. Pair your Agent separately on your computer.",
+    "error": "Could not join the project.",
+    "submit": "Join project"
+  },
   "projectForm": {
     "name": "Project name",
     "owner": "Your name",
