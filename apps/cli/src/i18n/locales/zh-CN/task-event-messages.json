@@ -1,0 +1,30 @@
+{
+  "triggers": {
+    "create": "新建",
+    "followup": "追加指令",
+    "resume": "重跑",
+    "continue": "继续",
+    "delegate": "委派"
+  },
+  "childRun": "[子运行] ",
+  "runStarted": "运行开始（agent={{agent}}, {{trigger}}）",
+  "runEndedWithError": "运行结束：{{status}}（{{error}}）",
+  "runEnded": "运行结束：{{status}}",
+  "taskStatus": "任务状态：{{status}}",
+  "planUpdated": "方案已更新（版本 {{version}}）",
+  "delegated": "委派给 {{agent}}：{{reason}}",
+  "tool": "[工具] {{name}}",
+  "approval": "[审批] {{title}}",
+  "timelineRunStarted": "运行开始 agent={{agent}} trigger={{trigger}}",
+  "timelineRunEndedWithError": "运行结束 {{status}}（{{error}}）",
+  "timelineRunEnded": "运行结束 {{status}}",
+  "timelineStatus": "[任务] 状态变为 {{status}}",
+  "timelinePlan": "[任务] 方案更新到版本 {{version}}",
+  "agentStarted": "Agent {{agent}} 开始执行",
+  "agentEnded": "Agent {{agent}} 结束",
+  "toolCalled": "调用工具 {{name}}",
+  "toolFailed": "工具结果 失败",
+  "toolSucceeded": "工具结果 成功",
+  "approvalRequired": "需要审批：{{title}}",
+  "error": "错误：{{detail}}"
+}

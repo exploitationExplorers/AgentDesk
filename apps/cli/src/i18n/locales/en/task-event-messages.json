@@ -1,0 +1,30 @@
+{
+  "triggers": {
+    "create": "new",
+    "followup": "follow-up",
+    "resume": "retry",
+    "continue": "continue",
+    "delegate": "delegation"
+  },
+  "childRun": "[Child run] ",
+  "runStarted": "Run started (agent={{agent}}, {{trigger}})",
+  "runEndedWithError": "Run ended: {{status}} ({{error}})",
+  "runEnded": "Run ended: {{status}}",
+  "taskStatus": "Task status: {{status}}",
+  "planUpdated": "Plan updated (version {{version}})",
+  "delegated": "Delegated to {{agent}}: {{reason}}",
+  "tool": "[Tool] {{name}}",
+  "approval": "[Approval] {{title}}",
+  "timelineRunStarted": "Run started agent={{agent}} trigger={{trigger}}",
+  "timelineRunEndedWithError": "Run ended {{status}} ({{error}})",
+  "timelineRunEnded": "Run ended {{status}}",
+  "timelineStatus": "[Task] Status changed to {{status}}",
+  "timelinePlan": "[Task] Plan updated to version {{version}}",
+  "agentStarted": "Agent {{agent}} started",
+  "agentEnded": "Agent {{agent}} ended",
+  "toolCalled": "Called tool {{name}}",
+  "toolFailed": "Tool result: failed",
+  "toolSucceeded": "Tool result: succeeded",
+  "approvalRequired": "Approval required: {{title}}",
+  "error": "Error: {{detail}}"
+}

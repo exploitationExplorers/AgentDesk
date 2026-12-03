@@ -30,6 +30,7 @@
   },
   "dependencies": {
     "better-sqlite3": "^12.4.1",
+    "i18next": "26.7.2",
     "ink": "^8.0.0",
     "ink-text-input": "^6.0.0",
     "marked": "^15.0.12",

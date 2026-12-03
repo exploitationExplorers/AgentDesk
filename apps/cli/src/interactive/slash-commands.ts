@@ -1,42 +1,48 @@
 import type { AgentModelBinding, AgentName, ModelSelection, Provider } from "@agentdesk/shared";
+import { slashCommandMessages, type SlashCommandName } from "../i18n/slash-command-messages.js";
 
-export interface SlashCommand {
-  name: string;
+interface CommandDefinition {
+  name: SlashCommandName;
   aliases?: string[];
+}
+
+interface SlashCommand extends CommandDefinition {
   description: string;
   args?: string;
 }
 
-export const SLASH_COMMANDS: SlashCommand[] = [
-  { name: "help", aliases: ["?"], description: "查看命令与快捷键", args: "[命令]" },
-  {
-    name: "model",
-    description: "选择当前会话的模型",
-    args: "[模型 | provider/模型 | default | refresh]",
-  },
-  { name: "clear", aliases: ["new", "reset"], description: "清空当前上下文并开始新会话" },
-  { name: "resume", aliases: ["continue"], description: "恢复历史会话", args: "[会话 ID 或标题]" },
-  { name: "rename", description: "重命名当前会话", args: "<标题>" },
-  { name: "agents", aliases: ["agent"], description: "选择当前会话的 Agent", args: "[名称]" },
-  {
-    name: "config",
-    aliases: ["settings"],
-    description: "调整终端显示设置",
-    args: "[color | motion | emoji | verbose] [on | off]",
-  },
-  { name: "theme", description: "切换终端配色", args: "[default | plain]" },
-  { name: "status", description: "查看当前模型、会话与服务状态" },
-  { name: "context", description: "查看当前会话的上下文统计" },
-  { name: "permissions", aliases: ["approvals"], description: "查看工具权限与待处理审批" },
-  { name: "tools", description: "查看可用工具及风险等级", args: "[搜索词]" },
-  { name: "skills", description: "查看已加载的 Skills", args: "[搜索词]" },
-  { name: "tasks", description: "查看后台任务", args: "[状态]" },
-  { name: "memory", description: "查看长期记忆", args: "[搜索词 | index [已登记项目路径]]" },
-  { name: "export", description: "将当前会话导出为 Markdown", args: "[文件路径]" },
-  { name: "doctor", description: "检查服务连接与模型配置" },
-  { name: "version", description: "查看 CLI 版本" },
-  { name: "exit", aliases: ["quit"], description: "退出终端会话" },
+const SLASH_COMMANDS: readonly CommandDefinition[] = [
+  { name: "help", aliases: ["?"] },
+  { name: "model" },
+  { name: "clear", aliases: ["new", "reset"] },
+  { name: "resume", aliases: ["continue"] },
+  { name: "rename" },
+  { name: "agents", aliases: ["agent"] },
+  { name: "config", aliases: ["settings"] },
+  { name: "theme" },
+  { name: "status" },
+  { name: "context" },
+  { name: "permissions", aliases: ["approvals"] },
+  { name: "tools" },
+  { name: "skills" },
+  { name: "tasks" },
+  { name: "memory" },
+  { name: "export" },
+  { name: "doctor" },
+  { name: "version" },
+  { name: "exit", aliases: ["quit"] },
 ];
+
+export function describeSlashCommand(definition: CommandDefinition): SlashCommand {
+  return { ...definition, ...slashCommandMessages().commands[definition.name] };
+}
+
+export function slashCommandHelp(query: string) {
+  const name = query.replace(/^\//, "");
+  return SLASH_COMMANDS.filter(
+    (command) => !query || command.name === name || command.aliases?.includes(name),
+  ).map(describeSlashCommand);
+}
 
 export function parseSlashCommand(input: string) {
   const match = /^\/([^\s]*)\s*([\s\S]*)$/.exec(input.trim());
@@ -56,7 +62,7 @@ export function commandSuggestions(input: string): SlashCommand[] {
   const query = input.slice(1).toLowerCase();
   return SLASH_COMMANDS.filter((command) =>
     [command.name, ...(command.aliases ?? [])].some((name) => name.startsWith(query)),
-  );
+  ).map(describeSlashCommand);
 }
 
 export interface ModelOption extends ModelSelection {
@@ -84,7 +90,7 @@ export function modelOptions(
     );
 }
 
-/** 与服务端默认解析顺序一致，跳过停用或没有密钥的 Provider。 */
+// Follow the server's fallback order and skip disabled providers or providers without a key.
 export function defaultModelOption(
   providers: Provider[],
   bindings: AgentModelBinding[],

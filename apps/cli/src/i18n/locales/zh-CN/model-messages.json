@@ -1,0 +1,15 @@
+{
+  "defaultModel": "默认模型",
+  "unconfigured": "未配置",
+  "invalidModel": "模型格式无效，请使用 /model providerId/模型。",
+  "ambiguousModel": "多个 Provider 提供同名模型，请用 /model providerId/模型 指定，或从 /model 菜单选择。",
+  "noModels": "没有可用模型。请先运行 agentdesk init，或在工作台配置并启用 Provider 和 API Key。",
+  "providerError": "{{provider}}：{{error}}",
+  "refreshWarnings": "部分 Provider 刷新失败，已保留已配置的模型：\n{{warnings}}",
+  "menuTitle": "选择模型 · 当前 {{model}}",
+  "currentSelection": "当前模型：{{model}}（{{providerId}}）",
+  "currentDefault": "当前模型：{{model}}（默认）",
+  "switched": "当前会话已切换到 {{model}}。",
+  "restored": "已恢复默认模型：{{model}}。",
+  "failed": "执行失败：{{error}}"
+}

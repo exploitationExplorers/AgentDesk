@@ -19,7 +19,13 @@ import type { CommandPanelData } from "./CommandPanel.js";
 import type { HistoryMessage } from "./types.js";
 import type { AccessibilityTheme } from "./theme.js";
 import { resolveThemeChoice, themeChoiceMessage, themePanelItems } from "./theme-controller.js";
-import { defaultModelOption, parseSlashCommand, SLASH_COMMANDS } from "./slash-commands.js";
+import {
+  defaultModelOption,
+  describeSlashCommand,
+  parseSlashCommand,
+  slashCommandHelp,
+} from "./slash-commands.js";
+import { slashCommandMessages } from "../i18n/slash-command-messages.js";
 import { executeModelCommand } from "./model-command.js";
 import { modelMessages } from "../i18n/model-messages.js";
 
@@ -123,14 +129,16 @@ export function useSlashCommands(options: Options) {
         return result;
       }
       const { command, args } = parsed;
+      const helpMessages = slashCommandMessages();
       if (!command) {
-        onResult(input, `未知指令 /${parsed.name}。输入 /help 查看可用指令。`);
+        onResult(input, helpMessages.unknown(parsed.name));
         return;
       }
       if (["help", "--help", "-h"].includes(args)) {
+        const help = describeSlashCommand(command);
         show(`/${command.name}`, [
-          command.description,
-          `用法：/${command.name} ${command.args ?? ""}`,
+          help.description,
+          `${helpMessages.usage} /${help.name}${help.args ? ` ${help.args}` : ""}`,
         ]);
         return;
       }
@@ -141,23 +149,16 @@ export function useSlashCommands(options: Options) {
           : Promise.resolve<HistoryMessage[]>([]);
       switch (command.name) {
         case "help": {
-          const matching = args
-            ? SLASH_COMMANDS.filter(
-                (item) =>
-                  item.name === args.replace(/^\//, "") ||
-                  item.aliases?.includes(args.replace(/^\//, "")),
-              )
-            : SLASH_COMMANDS;
-          show("命令与快捷键", [
-            ...matching.map(
-              (item) =>
-                `/${item.name}${item.args ? ` ${item.args}` : ""} — ${item.description}${item.aliases ? `（${item.aliases.map((alias) => `/${alias}`).join("、")}）` : ""}`,
-            ),
-            ...(matching.length ? [] : [`未找到命令 ${args}。`]),
-            "输入 / 打开菜单；Tab 补全；↑↓ 选择命令或浏览输入历史。",
-            "Esc 关闭菜单或中断回复；Ctrl+C 清空输入 / 中断 / 退出。",
-            "Ctrl+O 展开工具详情；Tab 在执行时进入步骤导航。",
-          ]);
+          const matching = slashCommandHelp(args);
+          const lines = matching.map((item) => {
+            const names = item.aliases
+              ?.map((alias) => `/${alias}`)
+              .join(helpMessages.aliasSeparator);
+            const aliases = names ? helpMessages.aliases(names) : "";
+            return `/${item.name}${item.args ? ` ${item.args}` : ""} — ${item.description}${aliases}`;
+          });
+          if (!lines.length) lines.push(helpMessages.notFound(args));
+          show(helpMessages.helpTitle, [...lines, ...helpMessages.shortcuts]);
           break;
         }
         case "model":

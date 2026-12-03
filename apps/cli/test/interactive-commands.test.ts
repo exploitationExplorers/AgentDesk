@@ -246,7 +246,12 @@ test("取消正在加载的菜单后，延迟请求不会重新打开菜单", as
 
 test("/model uses the terminal locale while preserving provider names and model IDs", async (t) => {
   process.env.LC_ALL = "en_US.UTF-8";
-  const { instance, chats } = await setup(t);
+  const { instance, chats, requests } = await setup(t);
+  await submit(instance, "/model --help");
+  await waitFor(instance, (frame) => frame.includes("Usage: /model"));
+  assert.match(instance.lastFrame() ?? "", /Choose the model for this session/);
+  assert.ok(!requests.some(({ path }) => path === "/providers"));
+  await key(instance, "\x1b");
   await submit(instance, "/model");
   await waitFor(instance, (frame) => frame.includes("Select model · Current: model-a"));
   assert.match(instance.lastFrame() ?? "", /测试中转/);

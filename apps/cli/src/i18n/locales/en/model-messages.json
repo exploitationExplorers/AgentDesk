@@ -1,0 +1,15 @@
+{
+  "defaultModel": "Default model",
+  "unconfigured": "Not configured",
+  "invalidModel": "Invalid model. Use /model providerId/model.",
+  "ambiguousModel": "Multiple providers offer this model. Use /model providerId/model or the /model menu.",
+  "noModels": "No models available. Run agentdesk init or enable a provider and configure its API key in the workbench.",
+  "providerError": "{{provider}}: {{error}}",
+  "refreshWarnings": "Some providers could not refresh. Configured models are still available:\n{{warnings}}",
+  "menuTitle": "Select model · Current: {{model}}",
+  "currentSelection": "Current model: {{model}} ({{providerId}})",
+  "currentDefault": "Current model: {{model}} (default)",
+  "switched": "Switched this session to {{model}}.",
+  "restored": "Restored default model: {{model}}.",
+  "failed": "Command failed: {{error}}"
+}

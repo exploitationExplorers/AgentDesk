@@ -1,0 +1,46 @@
+{
+  "helpTitle": "Commands and shortcuts",
+  "usage": "Usage:",
+  "unknown": "Unknown command /{{name}}. Enter /help to see available commands.",
+  "notFound": "No command matches {{name}}.",
+  "aliases": " ({{names}})",
+  "aliasSeparator": ", ",
+  "shortcuts": [
+    "Enter / to open the menu, Tab to complete, or ↑↓ to select a command or browse input history.",
+    "Esc closes the menu or interrupts a reply. Ctrl+C clears input, interrupts, or exits.",
+    "Ctrl+O expands tool details. Tab opens step navigation while a task is running."
+  ],
+  "commands": {
+    "help": { "description": "Show commands and shortcuts", "args": "[command]" },
+    "model": {
+      "description": "Choose the model for this session",
+      "args": "[model | provider/model | default | refresh]"
+    },
+    "clear": { "description": "Clear the current context and start a new session" },
+    "resume": { "description": "Resume a previous session", "args": "[session ID or title]" },
+    "rename": { "description": "Rename the current session", "args": "<title>" },
+    "agents": { "description": "Choose the agent for this session", "args": "[name]" },
+    "config": {
+      "description": "Adjust terminal display settings",
+      "args": "[color | motion | emoji | verbose] [on | off]"
+    },
+    "theme": { "description": "Change the terminal theme", "args": "[default | plain]" },
+    "status": { "description": "Show the current model, session, and service status" },
+    "context": { "description": "Show context statistics for the current session" },
+    "permissions": { "description": "Show tool permissions and pending approvals" },
+    "tools": {
+      "description": "Show available tools and their risk levels",
+      "args": "[search term]"
+    },
+    "skills": { "description": "Show loaded skills", "args": "[search term]" },
+    "tasks": { "description": "Show background tasks", "args": "[status]" },
+    "memory": {
+      "description": "Show long-term memory",
+      "args": "[search term | index [registered project path]]"
+    },
+    "export": { "description": "Export the current session as Markdown", "args": "[file path]" },
+    "doctor": { "description": "Check connectivity and model configuration" },
+    "version": { "description": "Show the CLI version" },
+    "exit": { "description": "Exit the terminal session" }
+  }
+}

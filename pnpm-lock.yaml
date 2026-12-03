@@ -68,6 +68,9 @@ importers:
       better-sqlite3:
         specifier: ^12.4.1
         version: 12.11.1
+      i18next:
+        specifier: 26.7.2
+        version: 26.7.2(typescript@5.9.3)
       ink:
         specifier: ^8.0.0
         version: 8.0.0(@types/react@19.3.0)(react@19.3.1)

@@ -1,0 +1,40 @@
+{
+  "helpTitle": "命令与快捷键",
+  "usage": "用法：",
+  "unknown": "未知指令 /{{name}}。输入 /help 查看可用指令。",
+  "notFound": "未找到命令 {{name}}。",
+  "aliases": "（{{names}}）",
+  "aliasSeparator": "、",
+  "shortcuts": [
+    "输入 / 打开菜单；Tab 补全；↑↓ 选择命令或浏览输入历史。",
+    "Esc 关闭菜单或中断回复；Ctrl+C 清空输入 / 中断 / 退出。",
+    "Ctrl+O 展开工具详情；Tab 在执行时进入步骤导航。"
+  ],
+  "commands": {
+    "help": { "description": "查看命令与快捷键", "args": "[命令]" },
+    "model": {
+      "description": "选择当前会话的模型",
+      "args": "[模型 | provider/模型 | default | refresh]"
+    },
+    "clear": { "description": "清空当前上下文并开始新会话" },
+    "resume": { "description": "恢复历史会话", "args": "[会话 ID 或标题]" },
+    "rename": { "description": "重命名当前会话", "args": "<标题>" },
+    "agents": { "description": "选择当前会话的 Agent", "args": "[名称]" },
+    "config": {
+      "description": "调整终端显示设置",
+      "args": "[color | motion | emoji | verbose] [on | off]"
+    },
+    "theme": { "description": "切换终端配色", "args": "[default | plain]" },
+    "status": { "description": "查看当前模型、会话与服务状态" },
+    "context": { "description": "查看当前会话的上下文统计" },
+    "permissions": { "description": "查看工具权限与待处理审批" },
+    "tools": { "description": "查看可用工具及风险等级", "args": "[搜索词]" },
+    "skills": { "description": "查看已加载的 Skills", "args": "[搜索词]" },
+    "tasks": { "description": "查看后台任务", "args": "[状态]" },
+    "memory": { "description": "查看长期记忆", "args": "[搜索词 | index [已登记项目路径]]" },
+    "export": { "description": "将当前会话导出为 Markdown", "args": "[文件路径]" },
+    "doctor": { "description": "检查服务连接与模型配置" },
+    "version": { "description": "查看 CLI 版本" },
+    "exit": { "description": "退出终端会话" }
+  }
+}
