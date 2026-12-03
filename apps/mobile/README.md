@@ -15,13 +15,15 @@ executors. Each mobile join creates a member; the owner can revoke that member
 from the team workbench. Removing a project on the phone deletes its local
 credential only.
 
-While a project is open, the app checks for updates every 15 seconds and
-refreshes when it returns to the foreground. It also supports manual refresh.
-After a network error, the selected task resumes from the last successful
-cursor when the next refresh succeeds. Records stay in memory while the task
-is open and are hidden during a connection failure. Only project connection
-credentials are saved in native secure storage.
+While a project is open, the app checks project access and task status every
+15 seconds. The selected task receives new execution records as they arrive.
+Older team servers without event streaming use the same 15-second interval
+for execution records. The app stops listening in the background and refreshes
+on return or on demand.
+
+After a stream closes, the app hides records until access is confirmed again,
+then resumes from the last successful cursor. Records stay in memory while
+the task is open. Only connection credentials are saved in native secure storage.
 
 The current workflow is read-only after joining. Device-level authorization,
-push notifications, approvals, and live event streaming are separate roadmap
-items.
+push notifications, and approvals are separate roadmap items.

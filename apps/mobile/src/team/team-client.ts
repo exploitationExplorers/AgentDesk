@@ -8,6 +8,7 @@ import {
 import type { ZodType } from "zod";
 import { z } from "zod";
 import { emptyExecutionHistory, mergeExecutionPage } from "./team-execution-history";
+import { readExecutionStream } from "./team-execution-stream";
 
 const TeamProjectSnapshot = TeamDetail.pick({ room: true, me: true }).extend({
   tasks: z.array(
@@ -49,7 +50,13 @@ type TeamFetch = (
     body?: string;
     signal?: AbortSignal;
   },
-) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+) => Promise<{
+  ok: boolean;
+  status: number;
+  json(): Promise<unknown>;
+  headers?: Pick<Headers, "get">;
+  body?: ReadableStream<Uint8Array> | null;
+}>;
 
 export function teamOrigin(address: string): string {
   let url: URL;
@@ -148,6 +155,47 @@ export function createTeamClient(fetchTeam: TeamFetch) {
         if (page.entries.length < 100) break;
       }
       return history;
+    },
+    async streamExecution(
+      connection: TeamConnection,
+      taskId: string,
+      history: TeamExecutionPage,
+      signal: AbortSignal,
+      onHistory: (history: TeamExecutionPage) => void,
+    ): Promise<"unsupported" | "closed"> {
+      const path = `/team-api/v1/tasks/${encodeURIComponent(taskId)}/events/stream`;
+      const response = await fetchTeam(
+        `${teamOrigin(connection.origin)}${path}?after=${history.cursor}`,
+        {
+          method: "GET",
+          redirect: "error",
+          credentials: "omit",
+          headers: { Accept: "text/event-stream", Authorization: `Bearer ${connection.token}` },
+          signal,
+        },
+      );
+      const contentType = response.headers
+        ?.get("Content-Type")
+        ?.split(";")[0]
+        ?.trim()
+        .toLowerCase();
+      if (!response.ok || contentType !== "text/event-stream" || !response.body) {
+        void response.body?.cancel().catch(() => undefined);
+        if (response.status === 401 || response.status === 403) {
+          throw new TeamClientError("sessionExpired");
+        }
+        if (response.ok || [404, 405, 501].includes(response.status)) return "unsupported";
+        throw new TeamClientError("unavailable");
+      }
+
+      let latest = history;
+      await readExecutionStream(response.body, signal, (page) => {
+        const next = mergeExecutionPage(latest, page);
+        if (!next) throw new TeamClientError("unavailable");
+        latest = next;
+        onHistory(next);
+      });
+      return "closed";
     },
   };
 }
