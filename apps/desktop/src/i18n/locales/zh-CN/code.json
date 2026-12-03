@@ -1,4 +1,19 @@
 {
+  "status": {
+    "pending": "待开始",
+    "queued": "排队中",
+    "planning": "规划中",
+    "awaiting_plan_approval": "方案待确认",
+    "running": "执行中",
+    "awaiting_review": "待验收",
+    "completed": "已完成",
+    "failed": "失败",
+    "cancelled": "已停止",
+    "closed": "已归档"
+  },
+  "task": {
+    "awaitingApproval": "等待你的确认"
+  },
   "newTask": {
     "title": "交给 AgentDesk 一项编码任务",
     "description": "选择项目，描述目标，查看它逐步完成。",

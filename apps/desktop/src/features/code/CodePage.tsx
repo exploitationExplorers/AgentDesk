@@ -45,18 +45,18 @@ const CliTerminal = lazy(() =>
   import("./CliTerminal").then((module) => ({ default: module.CliTerminal })),
 );
 
-const STATUS: Record<Task["status"], string> = {
-  pending: "待开始",
-  queued: "排队中",
-  planning: "规划中",
-  awaiting_plan_approval: "方案待确认",
-  running: "执行中",
-  awaiting_review: "待验收",
-  completed: "已完成",
-  failed: "失败",
-  cancelled: "已停止",
-  closed: "已归档",
-};
+const STATUS_KEYS = {
+  pending: "status.pending",
+  queued: "status.queued",
+  planning: "status.planning",
+  awaiting_plan_approval: "status.awaiting_plan_approval",
+  running: "status.running",
+  awaiting_review: "status.awaiting_review",
+  completed: "status.completed",
+  failed: "status.failed",
+  cancelled: "status.cancelled",
+  closed: "status.closed",
+} as const satisfies Record<Task["status"], `status.${string}`>;
 const activeTask = (task: Task) => ["queued", "planning", "running"].includes(task.status);
 /** 可归档：终态 + 待验收（清空侧栏历史）；进行中的执行不清理。 */
 const CLEARABLE: ReadonlySet<Task["status"]> = new Set([
@@ -221,6 +221,7 @@ function TaskDetail({
   source: CodeSource;
   onWorkspaceViewChange?: (view: "execution" | "collaboration") => void;
 }) {
+  const { t } = useTranslation("code");
   const client = useQueryClient();
   const refresh = () => {
     void client.invalidateQueries({ queryKey: ["code"] });
@@ -365,7 +366,7 @@ function TaskDetail({
                 busy ? "animate-pulse bg-emerald-400" : "bg-subtle",
               )}
             />
-            {pending.length ? "等待你的确认" : STATUS[task.status]}
+            {pending.length ? t("task.awaitingApproval") : t(STATUS_KEYS[task.status])}
           </span>
           {busy && (
             <Button
@@ -727,6 +728,7 @@ function TaskDetail({
 }
 
 export function CodePage() {
+  const { t } = useTranslation("code");
   const search = codeRoute.useSearch();
   // CLI 内置工作台已经连接当前实例，不能再发现另一个默认数据目录。
   const cliWorkbench = isCliWorkbench();
@@ -908,7 +910,7 @@ export function CodePage() {
                         </span>
                       </div>
                       <div className="mt-2 flex justify-between pl-4 text-[10px] text-subtle">
-                        <span>{STATUS[task.status]}</span>
+                        <span>{t(STATUS_KEYS[task.status])}</span>
                         <span>
                           {new Date(task.updatedAt).toLocaleDateString("zh-CN", {
                             month: "2-digit",

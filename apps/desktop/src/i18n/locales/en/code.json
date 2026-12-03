@@ -1,4 +1,19 @@
 {
+  "status": {
+    "pending": "Not started",
+    "queued": "Queued",
+    "planning": "Planning",
+    "awaiting_plan_approval": "Plan approval needed",
+    "running": "Running",
+    "awaiting_review": "Ready for review",
+    "completed": "Completed",
+    "failed": "Failed",
+    "cancelled": "Stopped",
+    "closed": "Archived"
+  },
+  "task": {
+    "awaitingApproval": "Waiting for your approval"
+  },
   "newTask": {
     "title": "Give AgentDesk a coding task",
     "description": "Choose a project, describe the goal, and watch the work progress step by step.",
