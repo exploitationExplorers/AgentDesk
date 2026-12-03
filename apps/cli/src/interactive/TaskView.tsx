@@ -6,6 +6,7 @@ import {
   consumeSse as defaultConsumeSse,
   type ApiState,
 } from "../client.js";
+import { taskCommandMessages } from "../i18n/task-command-messages.js";
 import {
   createInitialSession,
   findPendingApproval,
@@ -106,7 +107,7 @@ export default function TaskView({
           `/tasks/${encodeURIComponent(task.id)}/stream?after=${afterSeq}`,
           { signal: controller.signal },
         );
-        if (!response.body) throw new Error("服务未返回事件流。");
+        if (!response.body) throw new Error(taskCommandMessages().missingStream);
         await consumeSse(response.body, async (record) => {
           if (!active || controller.signal.aborted) return;
           dispatch(record);

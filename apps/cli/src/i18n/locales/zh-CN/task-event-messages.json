@@ -7,6 +7,15 @@
     "delegate": "委派"
   },
   "childRun": "[子运行] ",
+  "runStatuses": {
+    "queued": "排队中",
+    "running": "执行中",
+    "succeeded": "完成",
+    "failed": "失败",
+    "cancelled": "已取消"
+  },
+  "liveRun": "执行中…",
+  "thinking": "思考中…",
   "runStarted": "运行开始（agent={{agent}}, {{trigger}}）",
   "runEndedWithError": "运行结束：{{status}}（{{error}}）",
   "runEnded": "运行结束：{{status}}",

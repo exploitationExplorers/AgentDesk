@@ -1,0 +1,20 @@
+{
+  "approve": "Approve",
+  "deny": "Deny",
+  "approveRemember": "Approve and remember: {{scope}}",
+  "denyRemember": "Deny and remember: {{scope}}",
+  "rememberCommand": "commands starting with \"{{prefix}}\"",
+  "rememberFile": "file {{path}}",
+  "rememberRecipe": "deployment recipe {{recipeId}}",
+  "resolved": "· Handled or ended",
+  "approved": "✓ Approved",
+  "denied": "✗ Denied",
+  "runCommand": "Run command",
+  "workingDirectory": "Working directory: {{directory}}",
+  "defaultDirectory": "(default)",
+  "dangerousCommand": "This command may change system state. Review it before approving.",
+  "approvalKeys": "Enter approve · ↑↓ select · Esc deny (or press y/n) · Ctrl+D debug details",
+  "debug": "Debug: {{detail}}",
+  "defaultRisk": "No saved rule matched. Approval follows the operation's default risk level.",
+  "classifierReason": "Classifier requires confirmation: {{note}}"
+}

@@ -1,0 +1,20 @@
+{
+  "approve": "批准",
+  "deny": "拒绝",
+  "approveRemember": "批准并记住{{scope}}",
+  "denyRemember": "拒绝并记住{{scope}}",
+  "rememberCommand": "\"{{prefix}}\" 开头的命令",
+  "rememberFile": "文件 {{path}}",
+  "rememberRecipe": "部署配方 {{recipeId}}",
+  "resolved": "· 已处理或已结束",
+  "approved": "✓ 已批准",
+  "denied": "✗ 已拒绝",
+  "runCommand": "执行命令",
+  "workingDirectory": "工作目录：{{directory}}",
+  "defaultDirectory": "(默认)",
+  "dangerousCommand": "此命令可能修改系统状态，请确认后再执行。",
+  "approvalKeys": "Enter 批准 · ↑↓ 选择 · Esc 拒绝（也可直接按 y/n） · Ctrl+D 调试信息",
+  "debug": "调试：{{detail}}",
+  "defaultRisk": "没有命中已保存的规则，按该操作的默认风险等级审批。",
+  "classifierReason": "分类器判断仍需确认：{{note}}"
+}

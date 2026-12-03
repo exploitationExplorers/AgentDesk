@@ -273,7 +273,13 @@ async function waitFor(
   throw new Error(`等待超时，最后一帧：\n${instance.lastFrame() ?? ""}`);
 }
 
-test("根 Run 流式文本渲染，run_ended/task_status 更新运行状态与状态栏", async () => {
+test("English task view localizes run status and preserves streamed text", async (t) => {
+  const originalLocale = process.env.LC_ALL;
+  process.env.LC_ALL = "en_US.UTF-8";
+  t.after(() => {
+    if (originalLocale === undefined) delete process.env.LC_ALL;
+    else process.env.LC_ALL = originalLocale;
+  });
   const { consumeSse, settle } = deferredConsumeSse(async (onEvent) => {
     await onEvent(
       record(1, "run-1", null, {
@@ -307,8 +313,8 @@ test("根 Run 流式文本渲染，run_ended/task_status 更新运行状态与�
     }),
   );
   await waitFor(instance, (frame) => frame.includes("你好，已完成"));
-  await waitFor(instance, (frame) => frame.includes("completed"));
-  assert.ok(required(instance.lastFrame()).includes("succeeded"));
+  await waitFor(instance, (frame) => frame.includes("Status completed"));
+  assert.match(required(instance.lastFrame()), /orchestrator · new · Succeeded/);
   settle();
   instance.unmount();
 });

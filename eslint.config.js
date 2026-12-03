@@ -59,6 +59,8 @@ export default tseslint.config(
       "apps/cli/src/interactive/model-command.ts",
       "apps/cli/src/interactive/slash-commands.ts",
       "apps/cli/src/interactive/{CommandPanel,ConversationPicker,InputBar,StatusBar,TaskStatusBar}.tsx",
+      "apps/cli/src/interactive/{ApprovalCard,RunView,StepList,TaskView}.tsx",
+      "apps/cli/src/interactive/approval/{BashApproval.tsx,payload.ts}",
       "apps/cli/src/task-{commands,output}.ts",
       "apps/desktop/src/features/settings/**/*.{ts,tsx}",
       "apps/desktop/src/app-shell/**/*.{ts,tsx}",

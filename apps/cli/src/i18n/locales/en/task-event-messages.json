@@ -7,6 +7,15 @@
     "delegate": "delegation"
   },
   "childRun": "[Child run] ",
+  "runStatuses": {
+    "queued": "Queued",
+    "running": "Running",
+    "succeeded": "Succeeded",
+    "failed": "Failed",
+    "cancelled": "Cancelled"
+  },
+  "liveRun": "Running…",
+  "thinking": "Thinking…",
   "runStarted": "Run started (agent={{agent}}, {{trigger}})",
   "runEndedWithError": "Run ended: {{status}} ({{error}})",
   "runEnded": "Run ended: {{status}}",

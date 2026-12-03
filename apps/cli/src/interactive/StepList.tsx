@@ -1,5 +1,6 @@
 import type { Ref } from "react";
 import { Box, Text, type DOMElement } from "ink";
+import { cliTranslation } from "../i18n/i18n.js";
 import ApprovalCard from "./ApprovalCard.js";
 import StepRow from "./StepRow.js";
 import type { DelegateStep, RunNode, Step, StepViewProps } from "./types.js";
@@ -10,13 +11,6 @@ const STATUS_COLOR = {
   succeeded: "green",
   failed: "red",
   cancelled: "yellow",
-};
-const STATUS_LABEL = {
-  queued: "排队中",
-  running: "执行中",
-  succeeded: "完成",
-  failed: "失败",
-  cancelled: "已取消",
 };
 
 // DelegateRunView 与 StepList 原本是互相导入的两个文件：StepList 渲染 delegate 步骤时调用
@@ -34,6 +28,7 @@ function DelegateRunView({
   theme,
   runsById,
 }: StepViewProps & { step: DelegateStep; run?: RunNode }) {
+  const { catalog } = cliTranslation("task-event-messages");
   const status = run?.runStatus ?? "running";
   const color = STATUS_COLOR[status] ?? "cyan";
   return (
@@ -41,7 +36,7 @@ function DelegateRunView({
       <Text color={color}>
         {"↳ "}
         <Text bold>{step.agent}</Text>
-        {` · ${STATUS_LABEL[status] ?? status}`}
+        {` · ${catalog.runStatuses[status] ?? status}`}
       </Text>
       {run ? (
         <>

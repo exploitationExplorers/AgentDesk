@@ -5,11 +5,13 @@ import englishSlashCommands from "./locales/en/slash-commands.json" with { type:
 import englishTaskCommands from "./locales/en/task-command-messages.json" with { type: "json" };
 import englishTaskEvents from "./locales/en/task-event-messages.json" with { type: "json" };
 import englishTerminalUi from "./locales/en/terminal-ui.json" with { type: "json" };
+import englishToolApprovals from "./locales/en/tool-approvals.json" with { type: "json" };
 import chineseModel from "./locales/zh-CN/model-messages.json" with { type: "json" };
 import chineseSlashCommands from "./locales/zh-CN/slash-commands.json" with { type: "json" };
 import chineseTaskCommands from "./locales/zh-CN/task-command-messages.json" with { type: "json" };
 import chineseTaskEvents from "./locales/zh-CN/task-event-messages.json" with { type: "json" };
 import chineseTerminalUi from "./locales/zh-CN/terminal-ui.json" with { type: "json" };
+import chineseToolApprovals from "./locales/zh-CN/tool-approvals.json" with { type: "json" };
 
 const english = {
   "model-messages": englishModel,
@@ -17,6 +19,7 @@ const english = {
   "task-command-messages": englishTaskCommands,
   "task-event-messages": englishTaskEvents,
   "terminal-ui": englishTerminalUi,
+  "tool-approvals": englishToolApprovals,
 };
 
 const resources = {
@@ -27,6 +30,7 @@ const resources = {
     "task-command-messages": chineseTaskCommands,
     "task-event-messages": chineseTaskEvents,
     "terminal-ui": chineseTerminalUi,
+    "tool-approvals": chineseToolApprovals,
   },
 } satisfies Record<ReturnType<typeof cliLocale>, typeof english>;
 

@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import { approvalOptionsFor } from "../src/interactive/approval/payload.js";
+
+const originalLocale = process.env.LC_ALL;
+beforeEach(() => {
+  process.env.LC_ALL = "zh_CN.UTF-8";
+});
+afterEach(() => {
+  if (originalLocale === undefined) delete process.env.LC_ALL;
+  else process.env.LC_ALL = originalLocale;
+});
 
 function payload(tool: string, args: unknown) {
   return { tool, args };
@@ -44,5 +53,22 @@ test("未知工具或缺字段只有批准/拒绝两个选项", () => {
   assert.deepEqual(
     missingField.map((o) => o.id),
     ["yes", "no"],
+  );
+});
+
+test("English approval labels preserve decision IDs and the literal file path", () => {
+  const file = "src/配置-{{scope}}-$t(deny).ts";
+  const request = payload("fs.write", { path: file });
+  const originalIds = approvalOptionsFor(request).map(({ id }) => id);
+  process.env.LC_ALL = "en_US.UTF-8";
+
+  const options = approvalOptionsFor(request);
+  assert.deepEqual(
+    options.map(({ id }) => id),
+    originalIds,
+  );
+  assert.deepEqual(
+    options.map(({ label }) => label),
+    ["Approve", `Approve and remember: file ${file}`, "Deny", `Deny and remember: file ${file}`],
   );
 });
