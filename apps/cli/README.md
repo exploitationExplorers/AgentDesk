@@ -146,11 +146,17 @@ agentdesk team work --repo /path/to/project --runner-config /path/to/runner.json
 
 负责人分派后，执行成员在网页点击「领取任务」，保持本机 `work` 运行接单，并在终端确认执行。网页显示配对和执行器在线状态；成员可以撤回领取、停止执行、确认旧进程退出后重试。停止请求会在执行器下次心跳时生效。检查通过后由本人确认推送及共享摘要，再由负责人验收。
 
+如果 Git 已推送但团队服务的回执丢失，`team work` 会核对同一次执行的交付状态。租约仍有效时可补发一次登记。仍无法确认时，命令会退出并显示分支和提交 SHA，成员可以在项目网页核对执行记录后再决定是否重试。
+
 `runner.json` 的 `executor` 支持 `codex`、`claude`、`custom`；检查命令来自本机配置。必须使用项目实际的构建／测试命令；Windows `.cmd/.bat` 不直接作为检查 executable，可使用 `node` 加对应 CLI 的 JS 入口。所有成员需具备仓库读写权限，起始仓库保持干净。
 
 普通群消息不自动调用 Agent，外部 Agent 可以用 `read` / `say` 读群、参与讨论。`work` 是需要交互终端保持运行的本机执行器，关闭终端会断开，与后台个人任务 `run` 的生命周期不同。当前桌面聊天会话不会直接变成团队群成员。
 
 已配对的 Agent 可用 `agentdesk team propose-goal "新的项目目标"` 提交修改预览，通过 `agentdesk team operations` 查看最近的运营记录。批准、撤回批准和执行由项目负责人在网页「运营操作」完成。
+
+如果测试连接器已启用名称查询，使用 `agentdesk team find-image "记录名称"` 查询候选记录。确认候选的记录 ID 后再提交图片更新。已登记联调交接的任务可用 `agentdesk team propose-image 联调任务ID 记录ID https://图片地址 --request-id UUID` 提交测试图片更新预览。任务 ID 可通过 `agentdesk team read` 查看。新申请使用新的 UUID，核对或重试同一申请时沿用原 UUID 和参数。`propose-image` 可加 `--source-message-id UUID` 关联 `team read` 返回的群聊消息。只有群聊消息时，使用 `agentdesk team propose-image 记录ID https://图片地址 --source-message-id UUID --request-id UUID`。`team operations --source-message-id UUID` 可查看该消息关联的运营记录。
+
+如果测试连接器已启用恢复，使用 `agentdesk team operations` 查看可以发起恢复的原操作 ID，再用 `agentdesk team propose-image-restore 原操作ID --request-id UUID` 提交恢复预览。项目负责人在网页单独审批及执行。
 
 独立轻量客户端由部署者提供 tgz 安装包，使用 `agentdesk-team …`（Windows 可使用 `agentdesk-team.cmd`），与完整 CLI 的 `agentdesk team …` 共用连接格式。团队凭据在当前 CLI 根目录的 `team/connection.json`，多项目配对和所有后续命令均使用对应的 `--data-dir`。不要分享该文件。
 
@@ -195,7 +201,7 @@ agentdesk web
 
 ## 从源码构建
 
-需要仓库声明的 `pnpm@10.33.3`（pnpm 10+）、Rust 工具链，以及[固定的 Autoloop Node 运行时](https://github.com/exploitationExplorers/AgentDesk/blob/main/packages/autoloop-runtime/README.md)。在仓库根目录：
+需要仓库声明的 `pnpm@10.33.3`（pnpm 10+）与[锁定的 Autoloop Node 运行时](https://github.com/exploitationExplorers/AgentDesk/blob/main/packages/autoloop-runtime/README.md)。Apple Silicon 和 Linux x64 可在仓库根目录运行 `pnpm --filter @agentdesk/autoloop-runtime install:runtime` 安装运行时。Windows x64 按运行时文档准备运行时及 Rust 工具链。
 
 ```powershell
 pnpm install

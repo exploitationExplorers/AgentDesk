@@ -1,0 +1,12 @@
+{
+  "mobileDevices": {
+    "title": "Mobile devices",
+    "pair": "Generate pairing code",
+    "server": "Team server: {{origin}}",
+    "expires": "Expires {{date}}",
+    "empty": "No paired devices",
+    "revoke": "Revoke access",
+    "confirm": "Revoke access for {{name}}?",
+    "error": "Could not update mobile devices. Try again."
+  }
+}

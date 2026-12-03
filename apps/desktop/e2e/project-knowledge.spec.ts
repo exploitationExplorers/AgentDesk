@@ -50,6 +50,15 @@ test("keeps an imported draft when the source already belongs to a knowledge ent
     await expect(
       knowledge.getByRole("button", { name: "returns 待审核", exact: true }),
     ).toHaveCount(1);
+
+    await knowledge.getByRole("button", { name: "审核并生效" }).click();
+    await expect(knowledge.getByText("已生效 v2", { exact: true })).toBeVisible();
+    await knowledge.getByRole("button", { name: "v1", exact: true }).click();
+    await knowledge.getByRole("button", { name: "恢复此历史版本", exact: true }).click();
+    await expect(knowledge.getByText("已生效 v1", { exact: true })).toBeVisible();
+    await knowledge.getByText("审核记录（3）", { exact: true }).click();
+    await expect(knowledge.getByText("v2 → v1 · 版本变更", { exact: true })).toBeVisible();
+    await expect(knowledge.getByRole("button", { name: "v2", exact: true })).toBeVisible();
   } finally {
     await rm(repository, { recursive: true, force: true });
   }

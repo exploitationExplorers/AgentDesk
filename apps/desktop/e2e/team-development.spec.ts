@@ -76,6 +76,12 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
     await map.getByRole("button", { name: /朋友的 Codex/ }).click();
     const assignments = map.getByRole("region", { name: "朋友的 Codex的任务" });
     await expect(assignments).toContainText("开发 IM 账号模块");
+    const primaryHeartbeat = await request.post("http://127.0.0.1:17950/team-api/v1/claim", {
+      headers: { ...headers, "Content-Type": "application/json" },
+    });
+    expect(primaryHeartbeat.ok()).toBe(true);
+    expect(await primaryHeartbeat.json()).toBeNull();
+    await expect(ownTask).toContainText("正在等待「账号服务」的执行器连接");
     expect(
       await (
         await request.post("http://127.0.0.1:17950/team-api/v1/claim", {
@@ -84,6 +90,7 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
         })
       ).json(),
     ).toBeNull();
+    await expect(ownTask).toContainText("「账号服务」的执行器在线");
     await ownTask.getByRole("button", { name: "领取任务", exact: true }).click();
     await expect(ownTask.getByRole("status")).toHaveText("已领取 · 等待本机");
     await expect(assignments).toContainText("等待本机");
@@ -165,24 +172,76 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
     await page.getByLabel("发送到项目群").fill("确认，沿用项目错误码契约。");
     await page.getByRole("button", { name: "发送群消息" }).click();
     await expect(friend.getByText("确认，沿用项目错误码契约。", { exact: true })).toBeVisible();
-    await request.post(`http://127.0.0.1:17950/team-api/v1/tasks/${claim.task.id}/submit`, {
+    const submitUrl = `http://127.0.0.1:17950/team-api/v1/tasks/${claim.task.id}/submit`;
+    const failedRevision = "d".repeat(40);
+    const failedSubmission = await request.post(submitUrl, {
       headers,
       data: {
         lease: claim.lease,
         delivery: {
-          revision: "b".repeat(40),
+          revision: failedRevision,
+          summary: "登录接口待修正",
+          checks: [{ name: "账号模块单测", exitCode: 1 }],
+        },
+      },
+    });
+    expect(failedSubmission.ok()).toBe(true);
+    await page.getByRole("button", { name: "任务与进度", exact: true }).click();
+    const card = page.getByTestId("team-task");
+    const reviewNote = card.getByLabel("处理意见：开发 IM 账号模块");
+    await expect(card).toContainText("登录接口待修正");
+    const comparison = card.getByRole("link", { name: "查看提交差异" });
+    const comparisonBase = `https://github.com/team/im-accounts/compare/${baseRevision}..`;
+    await expect(comparison).toHaveAttribute("href", `${comparisonBase}${failedRevision}`);
+    await reviewNote.fill("修复失败的单测后重新提交。");
+    await expect(card.getByRole("button", { name: "验收通过", exact: true })).toBeDisabled();
+    await card.getByRole("button", { name: "退回修改", exact: true }).click();
+    await expect(card).not.toContainText("登录接口待修正");
+    await friend.getByRole("button", { name: "任务与进度", exact: true }).click();
+    await ownTask.getByRole("button", { name: "领取任务", exact: true }).click();
+    await expect(ownTask.getByRole("status")).toHaveText("已领取 · 等待本机");
+    const retryResponse = await request.post("http://127.0.0.1:17950/team-api/v1/claim", {
+      headers,
+      data: { repository },
+    });
+    expect(retryResponse.ok()).toBe(true);
+    const retry = (await retryResponse.json()) as TeamClaim;
+    expect(retry.task.attempt).toBe(2);
+    const successfulRevision = "b".repeat(40);
+    const successfulSubmission = await request.post(submitUrl, {
+      headers,
+      data: {
+        lease: retry.lease,
+        delivery: {
+          revision: successfulRevision,
           summary: "登录功能已交付，含未授权测试",
           checks: [{ name: "账号模块单测", exitCode: 0 }],
         },
       },
     });
-    await page.getByRole("button", { name: "任务与进度", exact: true }).click();
-    const card = page.getByTestId("team-task");
+    expect(successfulSubmission.ok()).toBe(true);
     await expect(card).toContainText("登录功能已交付");
-    await card
-      .getByLabel("处理意见：开发 IM 账号模块")
-      .fill("已检查接口和测试，功能验收通过，等待整体集成。");
+    await expect(comparison).toHaveAttribute("href", `${comparisonBase}${successfulRevision}`);
+    await expect(reviewNote).toHaveValue("");
+    const executionToggle = card.getByRole("button", { name: /执行过程/ });
+    if ((await executionToggle.getAttribute("aria-expanded")) === "false")
+      await executionToggle.click();
+    const deliveryLog = card.getByRole("log");
+    await expect(deliveryLog).toContainText(`${claim.task.branch} @ ${failedRevision}`);
+    await expect(deliveryLog).toContainText("账号模块单测（退出码 1）");
+    await expect(deliveryLog).toContainText(`${retry.task.branch} @ ${successfulRevision}`);
+    await expect(deliveryLog).toContainText("账号模块单测（退出码 0）");
+    await reviewNote.fill("已检查接口和测试，功能验收通过，等待整体集成。");
+    const reviewRequest = page.waitForRequest(
+      (outgoing) =>
+        outgoing.method() === "POST" &&
+        new URL(outgoing.url()).pathname.endsWith(`/tasks/${retry.task.id}/review`),
+    );
     await card.getByRole("button", { name: "验收通过", exact: true }).click();
+    expect((await reviewRequest).postDataJSON()).toMatchObject({
+      action: "approve",
+      expectedDelivery: { attempt: 2, revision: successfulRevision },
+    });
     await expect(card.getByRole("status")).toHaveText("已验收");
     await page.screenshot({ path: testInfo.outputPath("team-delivery.png") });
     await page.reload();
@@ -199,6 +258,71 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
       true,
     );
     await page.screenshot({ path: testInfo.outputPath("team-mobile.png") });
+    await page.getByRole("button", { name: "群聊讨论", exact: true }).click();
+    const requirementMessage = page
+      .getByRole("article")
+      .filter({ has: page.getByText("请确认登录接口使用统一错误码。", { exact: true }) })
+      .filter({ hasNot: page.getByText("确认，沿用项目错误码契约。", { exact: true }) });
+    await requirementMessage.getByRole("button", { name: "分配为任务" }).click();
+    const followUpForm = page.getByRole("dialog", { name: "分配开发任务" });
+    await expect(followUpForm.getByLabel("开发要求与范围")).toHaveValue(
+      "请确认登录接口使用统一错误码。",
+    );
+    await followUpForm.getByLabel("任务名称").fill("验证账号集成");
+    await followUpForm.getByLabel("分配给").selectOption({ label: "项目负责人 · 尚未连接 Agent" });
+    await followUpForm.getByLabel("开发要求与范围").fill("核对账号模块交付");
+    await followUpForm.getByLabel("验收标准（每行一项）").fill("检查集成结果");
+    await followUpForm.getByRole("checkbox", { name: /开发 IM 账号模块/ }).check();
+    await followUpForm.getByRole("button", { name: "分配任务", exact: true }).click();
+    await expect(followUpForm).not.toBeVisible();
+    await page.getByRole("button", { name: "查看需求原文" }).click();
+    await expect(requirementMessage).toBeFocused();
+    await page.getByRole("button", { name: "协作图", exact: true }).click();
+    await map.getByRole("button", { name: /前置任务：开发 IM 账号模块/ }).click();
+    await expect(assignments.getByRole("heading", { name: "开发 IM 账号模块" })).toBeFocused();
+    await assignments.getByRole("button", { name: /后续任务：验证账号集成/ }).click();
+    const ownerAssignments = map.getByRole("region", { name: "项目负责人的任务" });
+    await expect(ownerAssignments.getByRole("heading", { name: "验证账号集成" })).toBeFocused();
+    await page.getByRole("button", { name: "群聊讨论", exact: true }).click();
+    await requirementMessage.getByRole("button", { name: "拟定任务计划" }).click();
+    const planDialog = page.getByRole("dialog", { name: "确认任务计划" });
+    await planDialog.getByLabel("任务名称").fill("缺少前置任务的集成");
+    await planDialog.getByLabel("任务类型").selectOption("integrate");
+    await planDialog.getByLabel("开发要求与范围").fill("汇总已验收任务");
+    await planDialog.getByLabel("验收标准（每行一项）").fill("通过回归");
+    await planDialog.getByRole("button", { name: "加入计划" }).click();
+    await planDialog.getByRole("button", { name: "确认分配 1 项任务" }).click();
+    await expect(planDialog.getByRole("alert")).toContainText("集成任务必须选择待汇总的任务");
+    await planDialog.getByRole("button", { name: "移除末项" }).click();
+    for (const title of ["修改接口契约", "验证客户端提示"]) {
+      await planDialog.getByLabel("任务名称").fill(title);
+      await planDialog.getByLabel("开发要求与范围").fill(title);
+      await planDialog.getByLabel("验收标准（每行一项）").fill("通过回归");
+      if (title === "验证客户端提示")
+        await planDialog.getByRole("checkbox", { name: "修改接口契约", exact: true }).check();
+      await planDialog.getByRole("button", { name: "加入计划" }).click();
+    }
+    await page.reload();
+    await requirementMessage.getByRole("button", { name: "拟定任务计划" }).click();
+    await expect(planDialog.getByRole("listitem")).toHaveCount(2);
+    await page.route(
+      "**/team-api/v1/task-plans",
+      async (route) => {
+        const committed = await route.fetch();
+        expect(committed.status()).toBe(201);
+        await route.abort("connectionreset");
+      },
+      { times: 1 },
+    );
+    await planDialog.getByRole("button", { name: "确认分配 2 项任务" }).click();
+    await expect(planDialog.getByRole("alert")).toBeVisible();
+    await page.reload();
+    await requirementMessage.getByRole("button", { name: "拟定任务计划" }).click();
+    await expect(planDialog.getByRole("button", { name: "移除末项" })).toBeDisabled();
+    await planDialog.getByRole("button", { name: "核对并重试原计划" }).click();
+    await expect(planDialog).not.toBeVisible();
+    await expect(page.getByRole("heading", { name: "验证客户端提示", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "修改接口契约", exact: true })).toHaveCount(1);
     expect(errors).toEqual([]);
   } finally {
     await context.close();

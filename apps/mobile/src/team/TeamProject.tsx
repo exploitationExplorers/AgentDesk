@@ -4,6 +4,7 @@ import { useTeamTranslation } from "../i18n/team-translation";
 import type { TeamConnection } from "./team-client";
 import { teamLayout } from "./team-layout";
 import { useTeamProject } from "./use-team-project";
+import { TeamApprovals } from "./TeamApprovals";
 
 export function TeamProject({
   connection,
@@ -11,15 +12,18 @@ export function TeamProject({
   onExpired,
   onForget,
   busy,
+  approvalId,
 }: {
   connection: TeamConnection;
   onBack: () => void;
   onExpired: (memberId: string) => void;
   onForget: (memberId: string) => void;
   busy: boolean;
+  approvalId?: string;
 }) {
   const labels = useTeamTranslation();
   const [taskId, setTaskId] = useState<string | null>(null);
+  const [showApprovals, setShowApprovals] = useState(Boolean(approvalId));
   const { snapshot, refresh } = useTeamProject(connection, taskId, onExpired);
   const project = snapshot.state === "ready" ? snapshot : null;
   const task = project?.detail.tasks.find((candidate) => candidate.id === taskId);
@@ -39,6 +43,18 @@ export function TeamProject({
           {labels.errors[snapshot.issue]}
         </Text>
       )}
+      {project?.detail.me.role === "owner" &&
+        connection.deviceId &&
+        (showApprovals ? (
+          <TeamApprovals
+            key={approvalId}
+            connection={connection}
+            initialId={approvalId}
+            onExpired={onExpired}
+          />
+        ) : (
+          <Button title={labels.approvals.title} onPress={() => setShowApprovals(true)} />
+        ))}
       {project && (
         <View style={teamLayout.section}>
           <Text accessibilityRole="header" style={teamLayout.heading}>

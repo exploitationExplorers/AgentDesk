@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TeamRoomGoal } from "./team";
+import { TeamDelivery, TeamOperationsHandoff, TeamRoomGoal } from "./team";
 
 export const TeamOperationToolId = z.enum(["project.goal.update", "record.image.update"]);
 const request = z.strictObject({
@@ -27,11 +27,14 @@ export const TeamImageUrl = z
       return false;
     }
   });
+export const TeamImageValue = z.union([TeamImageUrl, z.literal("")]);
+export const TeamImageRestoreInput = z.strictObject({ requestId: z.uuid() });
 export const TeamOperationInput = z.discriminatedUnion("tool", [
   request.extend({ tool: z.literal("project.goal.update"), value: TeamRoomGoal }),
   request.extend({
     tool: z.literal("record.image.update"),
     targetId: TeamImageRecordId,
+    sourceTaskId: z.uuid().optional(),
     value: TeamImageUrl,
   }),
 ]);
@@ -43,10 +46,18 @@ export const TeamOperationSnapshot = z.object({
   revision: z.string().min(1).max(256),
 });
 export type TeamOperationSnapshot = z.infer<typeof TeamOperationSnapshot>;
+export const TeamOperationHandoffEvidence = TeamOperationsHandoff.extend({
+  taskId: z.uuid(),
+  taskTitle: z.string(),
+  delivery: TeamDelivery.pick({ revision: true, checks: true }),
+});
+export type TeamOperationHandoffEvidence = z.infer<typeof TeamOperationHandoffEvidence>;
 const preview = z.object({
   targetId: z.string(),
   before: TeamOperationSnapshot,
   after: z.string().max(12000),
+  handoff: TeamOperationHandoffEvidence.optional(),
+  restoresOperationId: z.uuid().optional(),
   connector: z
     .object({
       name: z.string(),
@@ -79,11 +90,22 @@ export const TeamOperation = z.discriminatedUnion("status", [
   }),
 ]);
 export type TeamOperation = z.infer<typeof TeamOperation>;
+export const TeamOperationListQuery = z.object({
+  before: z.uuid().optional(),
+  sourceMessageId: z.uuid().optional(),
+});
+export type TeamOperationListQuery = z.infer<typeof TeamOperationListQuery>;
 export const TeamOperationPage = z.object({
   items: z.array(TeamOperation),
   nextBefore: z.string().uuid().optional(),
+  restorableImageOperationIds: z.array(z.uuid()).optional(),
   imageConnector: z
-    .object({ name: z.string(), environment: z.string(), searchByName: z.literal(true).optional() })
+    .object({
+      name: z.string(),
+      environment: z.string(),
+      searchByName: z.literal(true).optional(),
+      restoreImages: z.literal(true).optional(),
+    })
     .optional(),
 });
 export type TeamOperationPage = z.infer<typeof TeamOperationPage>;

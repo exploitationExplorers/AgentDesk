@@ -2,8 +2,8 @@
   "projects": "Team projects",
   "join": "Join a project",
   "address": "Team server (HTTPS)",
-  "name": "Display name",
-  "code": "Member invitation code",
+  "name": "Display or device name",
+  "code": "Invitation or mobile pairing code",
   "connecting": "Joining…",
   "loading": "Loading…",
   "refresh": "Refresh",
@@ -17,12 +17,41 @@
   "truncated": "Earlier events are no longer available.",
   "forget": "Remove from this device",
   "connectionLimit": "Remove a saved project before joining another.",
+  "approvalLinkUnavailable": "This approval link does not match a saved project.",
+  "approvals": {
+    "title": "Operations approvals",
+    "all": "Pending approvals",
+    "loading": "Checking approval status…",
+    "error": "Could not load the current approval status.",
+    "reload": "Check again",
+    "empty": "No pending approvals",
+    "project": "Project settings",
+    "before": "Current value",
+    "after": "Proposed value",
+    "noValue": "Empty",
+    "approve": "Approve proposal",
+    "reject": "Reject proposal",
+    "tool": {
+      "project.goal.update": "Update project goal",
+      "record.image.update": "Update record image"
+    },
+    "status": {
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "revoked": "Approval revoked",
+      "executing": "In progress",
+      "needs_review": "Awaiting verification",
+      "completed": "Completed",
+      "conflicted": "Conflict",
+      "failed": "Failed"
+    }
+  },
   "storageFailed": "Could not access saved connections.",
   "saveFailed": "You joined the project, but this device could not save the connection. Request a new invitation to try again.",
   "errors": {
     "invalidAddress": "Enter the team server’s HTTPS address without a path.",
-    "invalidInvite": "Check your name and use a valid member invitation.",
-    "sessionExpired": "Access has ended. Ask for a new member invitation.",
+    "invalidInvite": "Check your name and use a valid invitation or pairing code.",
+    "sessionExpired": "Access has ended. Request a new invitation or pairing code.",
     "unavailable": "Could not read the team server. Check your connection and try again."
   },
   "status": {

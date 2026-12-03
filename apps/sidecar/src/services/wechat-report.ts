@@ -68,20 +68,36 @@ export class WechatReportService {
     return join(this.dataDir, "wechat-reports");
   }
 
+  private pythonCandidates(): Array<{ bin: string; prefix: string[] }> {
+    const venv =
+      process.platform === "win32"
+        ? join(this.skillDir(), ".venv", "Scripts", "python.exe")
+        : join(this.skillDir(), ".venv", "bin", "python");
+    return [
+      { bin: venv, prefix: [] },
+      { bin: "python3", prefix: [] },
+      { bin: "python", prefix: [] },
+      { bin: "py", prefix: ["-3"] },
+    ];
+  }
+
   private async resolvePython(): Promise<string> {
     if (this.pythonBin) return this.pythonBin;
-    for (const candidate of ["python", "py"]) {
-      const args = candidate === "py" ? ["-3", "--version"] : ["--version"];
-      const result = await run(candidate, args, { timeoutMs: 8_000 });
-      if (result.code === 0) {
-        this.pythonBin = candidate === "py" ? "py" : "python";
-        return this.pythonBin;
-      }
+    for (const candidate of this.pythonCandidates()) {
+      const version = await run(candidate.bin, [...candidate.prefix, "--version"], {
+        timeoutMs: 8_000,
+      });
+      if (version.code !== 0) continue;
+      const imports = await run(
+        candidate.bin,
+        [...candidate.prefix, "-c", "import jieba, jinja2, PIL"],
+        { timeoutMs: 8_000 },
+      );
+      if (imports.code !== 0) continue;
+      this.pythonBin = candidate.bin;
+      return this.pythonBin;
     }
-    throw new AppError(
-      ErrorCode.BadRequest,
-      "未找到 Python，请安装 Python 3.10+ 并确保 python 在 PATH 中",
-    );
+    throw new AppError(ErrorCode.BadRequest, "未找到已安装 jieba、jinja2、pillow 的 Python 3.10+");
   }
 
   private async pythonArgs(
@@ -90,9 +106,8 @@ export class WechatReportService {
   ): Promise<{ bin: string; args: string[] }> {
     const bin = await this.resolvePython();
     const script = join(this.skillDir(), "scripts", scriptRel);
-    return bin === "py"
-      ? { bin, args: ["-3", script, ...extra] }
-      : { bin, args: [script, ...extra] };
+    const prefix = bin === "py" ? ["-3"] : [];
+    return { bin, args: [...prefix, script, ...extra] };
   }
 
   private async runPython(scriptRel: string, extra: string[], cwd?: string): Promise<string> {

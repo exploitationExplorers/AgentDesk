@@ -3,6 +3,7 @@ import {
   TeamImageRecordSearchResult,
   TeamOperation,
   TeamOperationPage,
+  TeamTask,
   type TeamOperationInput,
 } from "@agentdesk/shared";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -189,6 +190,99 @@ function deferred() {
   return { promise, resolve };
 }
 
+it("binds a reviewed integration delivery to the remote preview and readback", async () => {
+  const { service, root, owner, member, calls, snapshot } = await fixture();
+  const operator = await service.authenticate(member.token);
+  const app = createTeamApp(service, { adminKey: "test" });
+  const post = (token: string, path: string, body: unknown) =>
+    app.request(`/team-api/v1${path}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const taskInput = {
+    title: "Catalog integration checks",
+    instructions: "Verify the image configuration contract",
+    assigneeId: operator.memberId,
+    kind: "integrate",
+    acceptance: ["Catalog check passes"],
+  };
+  const pairing = await service.pairCode(operator);
+  const worker = await service.authenticate(
+    (await service.pair({ code: pairing.code, name: "Integration worker" })).token,
+  );
+  const delivery = {
+    revision: "c".repeat(40),
+    summary: "Catalog check passed against the test contract",
+    checks: [{ name: "catalog integration", exitCode: 0 }],
+  };
+  async function submit(taskId: string) {
+    await service.control(operator, taskId, { action: "accept" });
+    const claim = await service.claim(worker);
+    if (!claim || claim.task.id !== taskId) throw new Error("Expected the requested task");
+    await service.submit(worker, taskId, { lease: claim.lease, delivery });
+  }
+  const prerequisite = await service.createTask(root, { ...taskInput, kind: "develop" });
+  await submit(prerequisite.id);
+  await service.review(root, prerequisite.id, { action: "approve", note: "Verified development" });
+  const task = await service.createTask(root, { ...taskInput, dependsOn: [prerequisite.id] });
+  await submit(task.id);
+  const operationsHandoff = {
+    environment: "test",
+    interfaceVersion: "catalog-v2",
+    instructions: "Replace the test item image and verify the stored URL",
+  };
+  const review = { action: "approve", note: "Verified integration", operationsHandoff };
+  const input = { ...proposal(), sourceTaskId: task.id };
+  expect((await post(member.token, `/tasks/${task.id}/review`, review)).status).toBe(403);
+  expect((await post(member.token, "/operations", input)).status).toBe(409);
+  const other = await service.authenticate((await service.create(base)).token);
+  const otherTask = await service.createTask(other, {
+    ...taskInput,
+    kind: "develop",
+    assigneeId: other.memberId,
+  });
+  expect(
+    (await post(member.token, "/operations", { ...input, sourceTaskId: otherTask.id })).status,
+  ).toBe(404);
+  expect(calls).toEqual([]);
+
+  expect(
+    (await post(owner.token, `/tasks/${task.id}/review`, { ...review, action: "revise" })).status,
+  ).toBe(400);
+  const accepted = await post(owner.token, `/tasks/${task.id}/review`, review);
+  expect(accepted.status).toBe(200);
+  expect(TeamTask.parse(await accepted.json()).operationsHandoff).toEqual(operationsHandoff);
+  const proposed = await post(member.token, "/operations", input);
+  expect(proposed.status).toBe(201);
+  const preview = TeamOperation.parse(await proposed.json());
+  expect(preview.preview.handoff).toEqual({
+    ...operationsHandoff,
+    taskId: task.id,
+    taskTitle: task.title,
+    delivery: { revision: delivery.revision, checks: delivery.checks },
+  });
+  expect(
+    (await post(member.token, "/operations", { ...input, sourceTaskId: undefined })).status,
+  ).toBe(409);
+  const retried = await post(member.token, "/operations", input);
+  expect(TeamOperation.parse(await retried.json())).toEqual(preview);
+  expect(calls).toEqual([`GET /adapter/records/${recordId}`]);
+
+  const path = `/operations/${preview.id}/action`;
+  expect((await post(member.token, path, { action: "approve" })).status).toBe(403);
+  expect((await post(owner.token, path, { action: "approve" })).status).toBe(200);
+  expect(snapshot()).toEqual(initial);
+  const result = await post(owner.token, path, { action: "execute" });
+  expect(result.status).toBe(200);
+  expect(TeamOperation.parse(await result.json())).toMatchObject({
+    status: "completed",
+    preview: { handoff: preview.preview.handoff },
+    execution: { observed: snapshot() },
+  });
+  expect(snapshot().value).toBe(replacement);
+});
+
 it("writes once after approval, persists the uncertain outcome and verifies it after restart", async () => {
   const test = await fixture();
   const { service, root, config, fetcher } = test;
@@ -311,4 +405,152 @@ it("does not accept a receipt whose target or written value differs from the app
     ).toMatchObject({ status: "needs_review" });
   }
   expect(test.calls.filter((call) => call.startsWith("PUT"))).toHaveLength(1);
+});
+
+async function restorationFixture() {
+  const test = await fixture();
+  test.changeSnapshot({ ...initial, value: "" });
+  const service = new TeamService(
+    db.db,
+    undefined,
+    new TeamImageConnector({ ...test.config, restoreImages: true }, test.fetcher),
+  );
+  const app = createTeamApp(service, { adminKey: "test" });
+  const request = (token: string, path: string, data?: unknown) =>
+    app.request(`/team-api/v1/operations${path}`, {
+      method: data === undefined ? "GET" : "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: data === undefined ? undefined : JSON.stringify(data),
+    });
+  const message = await service.message(test.root, {
+    requestId: randomUUID(),
+    content: "Update the test item image and keep its previous value available.",
+  });
+  const preview = await service.operations.request(test.root, {
+    ...proposal(),
+    sourceMessageId: message.id,
+  });
+  await service.operations.act(test.root, preview.id, { action: "approve" });
+  const original = await service.operations.act(test.root, preview.id, { action: "execute" });
+  expect(original.status).toBe("completed");
+  return {
+    ...test,
+    service,
+    original,
+    request,
+    restorePath: `/${original.id}/restore`,
+    writes: () => test.calls.filter((call) => call.startsWith("PUT")).length,
+  };
+}
+
+it("restores an unset image through owner approval and reserves the original across requests", async () => {
+  const { member, owner, original, request, restorePath, root, service, snapshot, writes } =
+    await restorationFixture();
+  const pairing = await service.pairCode(root);
+  const agent = await service.pair({ code: pairing.code, name: "Catalog assistant" });
+  const restorableIds = async (query = "") =>
+    TeamOperationPage.parse(await (await request(member.token, query)).json())
+      .restorableImageOperationIds;
+  expect(await restorableIds()).toEqual([original.id]);
+  expect(
+    (await request(member.token, restorePath, { requestId: randomUUID(), value: "" })).status,
+  ).toBe(400);
+  expect((await request(member.token, "", { ...proposal(), value: "" })).status).toBe(400);
+
+  const attempts = [{ requestId: randomUUID() }, { requestId: randomUUID() }];
+  const results = await Promise.all(
+    attempts.map((input) => request(agent.token, restorePath, input)),
+  );
+  expect(results.map((response) => response.status).sort()).toEqual([201, 409]);
+  const created = results.find((response) => response.status === 201);
+  if (!created) throw new Error("Expected one restoration preview");
+  const recovery = TeamOperation.parse(await created.json());
+  expect(recovery).toMatchObject({
+    status: "pending",
+    requester: { kind: "agent", memberId: root.memberId },
+    preview: { restoresOperationId: original.id, before: snapshot(), after: "" },
+  });
+  const scopedPage = TeamOperationPage.parse(
+    await (await request(member.token, `?sourceMessageId=${original.sourceMessageId}`)).json(),
+  );
+  expect(scopedPage.items.map(({ id, sourceMessageId }) => ({ id, sourceMessageId }))).toEqual([
+    { id: recovery.id, sourceMessageId: original.sourceMessageId },
+    { id: original.id, sourceMessageId: original.sourceMessageId },
+  ]);
+  expect(await restorableIds(`?before=${recovery.id}`)).toEqual([]);
+  const input = { requestId: recovery.id };
+  expect(
+    TeamOperation.parse(await (await request(agent.token, restorePath, input)).json()),
+  ).toEqual(recovery);
+  expect((await request(owner.token, restorePath, input)).status).toBe(409);
+  const actionPath = `/${recovery.id}/action`;
+  expect((await request(owner.token, actionPath, { action: "execute" })).status).toBe(409);
+  expect((await request(agent.token, actionPath, { action: "approve" })).status).toBe(403);
+  expect((await request(owner.token, actionPath, { action: "approve" })).status).toBe(200);
+  expect((await request(agent.token, actionPath, { action: "execute" })).status).toBe(403);
+  expect(writes()).toBe(1);
+  expect(snapshot().value).toBe(replacement);
+
+  const execute = () => request(owner.token, actionPath, { action: "execute" });
+  const completed = TeamOperation.parse(await (await execute()).json());
+  expect(completed).toMatchObject({ status: "completed", execution: { observed: snapshot() } });
+  expect(snapshot().value).toBe("");
+  expect(TeamOperation.parse(await (await execute()).json())).toEqual(completed);
+  expect(
+    TeamOperation.parse(await (await request(agent.token, restorePath, input)).json()),
+  ).toEqual(completed);
+  expect((await request(member.token, restorePath, { requestId: randomUUID() })).status).toBe(409);
+  expect(
+    (await request(member.token, `/${recovery.id}/restore`, { requestId: randomUUID() })).status,
+  ).toBe(409);
+  expect(await restorableIds()).toEqual([]);
+  expect(writes()).toBe(2);
+});
+
+it("checks connector capability and preserves another edit before and after preview", async () => {
+  const {
+    config,
+    fetcher,
+    member,
+    owner,
+    original,
+    request,
+    restorePath,
+    root,
+    snapshot,
+    changeSnapshot,
+    writes,
+  } = await restorationFixture();
+  const disabled = new TeamService(db.db, undefined, new TeamImageConnector(config, fetcher));
+  await expect(
+    disabled.operations.restoreImage(root, original.id, { requestId: randomUUID() }),
+  ).rejects.toThrow("未启用图片恢复");
+
+  const uploaded = snapshot();
+  const intervening = { value: uploaded.value, revision: "intervening-revision" };
+  changeSnapshot(intervening);
+  expect((await request(member.token, restorePath, { requestId: randomUUID() })).status).toBe(409);
+  expect(writes()).toBe(1);
+
+  changeSnapshot(uploaded);
+  const firstRequest = await request(member.token, restorePath, { requestId: randomUUID() });
+  const firstPreview = TeamOperation.parse(await firstRequest.json());
+  expect(
+    (await request(owner.token, `/${firstPreview.id}/action`, { action: "reject" })).status,
+  ).toBe(200);
+  const response = await request(member.token, restorePath, { requestId: randomUUID() });
+  expect(response.status).toBe(201);
+  const recovery = TeamOperation.parse(await response.json());
+  const actionPath = `/${recovery.id}/action`;
+  expect((await request(owner.token, actionPath, { action: "approve" })).status).toBe(200);
+  await expect(disabled.operations.act(root, recovery.id, { action: "execute" })).rejects.toThrow(
+    "未启用图片恢复",
+  );
+  expect(writes()).toBe(1);
+  changeSnapshot(intervening);
+  const conflicted = TeamOperation.parse(
+    await (await request(owner.token, actionPath, { action: "execute" })).json(),
+  );
+  expect(conflicted).toMatchObject({ status: "conflicted", execution: { observed: intervening } });
+  expect(snapshot()).toEqual(intervening);
 });

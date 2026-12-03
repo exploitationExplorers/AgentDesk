@@ -3,20 +3,25 @@ import {
   PrimaryTeamRepositoryId,
   teamRepositories,
   type TeamDetail,
+  type TeamMessage,
   type TeamTaskInput,
 } from "@agentdesk/shared";
 import { errorText, teamTaskStatus } from "./team-task-display";
 
 export function TeamTaskForm({
   detail,
+  sourceMessage,
   save,
   busy,
   error,
+  submitLabel = "分配任务",
 }: {
   detail: TeamDetail;
+  sourceMessage?: TeamMessage;
   save: (input: TeamTaskInput) => void;
   busy: boolean;
   error: unknown;
+  submitLabel?: string;
 }) {
   const repositories = teamRepositories(detail.room);
   const [repositoryId, setRepositoryId] = useState<string>(PrimaryTeamRepositoryId);
@@ -33,6 +38,7 @@ export function TeamTaskForm({
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         save({
+          ...(sourceMessage && { sourceMessageId: sourceMessage.id }),
           title: String(data.get("title")),
           instructions: String(data.get("instructions")),
           assigneeId: String(data.get("assignee")),
@@ -90,7 +96,13 @@ export function TeamTaskForm({
       </label>
       <label className="cc-field">
         开发要求与范围
-        <textarea name="instructions" required maxLength={16000} rows={4} />
+        <textarea
+          name="instructions"
+          defaultValue={sourceMessage?.content}
+          required
+          maxLength={16000}
+          rows={4}
+        />
       </label>
       <label className="cc-field">
         验收标准（每行一项）
@@ -110,7 +122,7 @@ export function TeamTaskForm({
       </p>
       {error ? <p role="alert">{errorText(error)}</p> : null}
       <button className="cc-primary" disabled={busy}>
-        分配任务
+        {submitLabel}
       </button>
     </form>
   );

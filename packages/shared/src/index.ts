@@ -10,6 +10,7 @@ export * from "./contracts/feed";
 export * from "./contracts/chat";
 export * from "./contracts/collaboration";
 export * from "./contracts/team";
+export * from "./contracts/team-mobile-device";
 export * from "./contracts/team-operation";
 export * from "./contracts/context";
 export * from "./contracts/workbench";

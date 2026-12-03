@@ -3,7 +3,7 @@ import { THEME_PALETTES, type ThemePalette } from "./preferences.js";
 
 const COMMON = ["help", "data-dir", "plain", "no-color", "no-motion", "no-emoji", "theme"];
 const COMMAND_OPTIONS = {
-  team: ["server", "repo", "runner-config", "once"],
+  team: ["server", "repo", "runner-config", "once", "request-id", "source-message-id"],
   connect: ["server", "json", "yes", "code", "project"],
   start: ["foreground", "port"],
   restart: ["foreground", "port"],
@@ -26,6 +26,49 @@ const COMMAND_OPTIONS = {
   version: [],
 };
 
+function validateTeamAction(
+  positionals: string[],
+  values: { "request-id"?: string; "source-message-id"?: string },
+) {
+  const { "request-id": requestId, "source-message-id": sourceMessageId } = values;
+  const action = positionals[0];
+  const actions = [
+    "pair",
+    "work",
+    "read",
+    "say",
+    "operations",
+    "propose-goal",
+    "find-image",
+    "propose-image",
+    "propose-image-restore",
+  ];
+  if (!action || !actions.includes(action)) throw new Error(`team 支持 ${actions.join("、")}。`);
+  if (requestId !== undefined && action !== "propose-image" && action !== "propose-image-restore")
+    throw new Error("--request-id 仅用于图片更新或恢复提案。");
+  if (sourceMessageId !== undefined && !["operations", "propose-image"].includes(action))
+    throw new Error("--source-message-id 用于查询运营记录或提交图片更新提案。");
+  if (action === "propose-image") {
+    if (positionals.length === 4 || (positionals.length === 3 && sourceMessageId)) return;
+    throw new Error(
+      "team propose-image 需要记录 ID、图片 HTTPS 地址，以及联调任务 ID 或 --source-message-id。",
+    );
+  }
+  if (action === "find-image" || action === "propose-image-restore") {
+    if (positionals.length !== 2 || !positionals[1]?.trim())
+      throw new Error(
+        action === "find-image"
+          ? "team find-image 需要记录名称。"
+          : "team propose-image-restore 需要原操作 ID。",
+      );
+    return;
+  }
+  if (!["say", "propose-goal"].includes(action) && positionals.length !== 1)
+    throw new Error("此 team 命令不接受额外参数");
+  if (action === "propose-goal" && !positionals.slice(1).join(" ").trim())
+    throw new Error("team propose-goal 需要新的项目目标。");
+}
+
 export function parseCommand(argv: string[]) {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -37,6 +80,8 @@ export function parseCommand(argv: string[]) {
       server: { type: "string" },
       repo: { type: "string" },
       "runner-config": { type: "string" },
+      "request-id": { type: "string" },
+      "source-message-id": { type: "string" },
       once: { type: "boolean" },
       yes: { type: "boolean" },
       code: { type: "string" },
@@ -87,16 +132,7 @@ export function parseCommand(argv: string[]) {
   }
   if (!values.help && !values.version) {
     if (command === "team") {
-      const action = positionals[0];
-      if (
-        !action ||
-        !["pair", "work", "read", "say", "operations", "propose-goal"].includes(action)
-      )
-        throw new Error("team 需要 pair、work、read、say、operations 或 propose-goal。");
-      if (!["say", "propose-goal"].includes(action) && positionals.length !== 1)
-        throw new Error("此 team 命令不接受额外参数");
-      if (action === "propose-goal" && !positionals.slice(1).join(" ").trim())
-        throw new Error("team propose-goal 需要新的项目目标。");
+      validateTeamAction(positionals, values);
     } else if (command === "connect") {
       if (
         positionals.length !== 1 ||
@@ -141,8 +177,16 @@ export const HELP = `AgentDesk — 本地 Agent 工作台命令行
   team work --repo 仓库 --runner-config 本机配置.json [--once]
                          领取开发/集成任务，在独立 worktree 执行并回传交付
   team read / team say "消息"           查看项目/任务，或以 Agent 身份参与讨论
-  team operations / team propose-goal "新目标"
-                         查看近期运营记录，或提交待负责人审批的项目目标预览
+  team operations [--source-message-id UUID]
+                         查看近期运营记录，或按群聊消息筛选
+  team propose-goal "新目标"
+                         提交待负责人审批的项目目标预览
+  team find-image "记录名称"          在已启用的测试连接器中查找候选记录
+  team propose-image 联调任务ID 记录ID https://图片地址 [--request-id UUID] [--source-message-id UUID]
+  team propose-image 记录ID https://图片地址 --source-message-id UUID [--request-id UUID]
+                         从群聊消息或已验收的联调交接提交图片更新预览
+  team propose-image-restore 原操作ID [--request-id UUID]
+                         从已完成的图片更新提交恢复预览
   connect pair --server https://你的域名
                          用手机配对码授权本机项目（交互输入，不在命令行记录配对码）
   connect start / status / revoke

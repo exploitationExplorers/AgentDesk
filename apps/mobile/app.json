@@ -7,6 +7,6 @@
     "platforms": ["ios", "android"],
     "ios": { "bundleIdentifier": "io.agentdesk.mobile" },
     "android": { "package": "io.agentdesk.mobile" },
-    "plugins": ["expo-router", "expo-secure-store", "expo-localization"]
+    "plugins": ["expo-router", "expo-secure-store", "expo-localization", "expo-notifications"]
   }
 }

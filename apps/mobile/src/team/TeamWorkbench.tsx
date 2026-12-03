@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
 import { Button, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTeamTranslation } from "../i18n/team-translation";
@@ -13,10 +14,14 @@ import {
 } from "./team-connection-store";
 import { teamLayout } from "./team-layout";
 import { teamClient } from "./use-team-project";
+import { parseTeamApprovalTarget } from "./team-approval-target";
+import { registerTeamNotifications } from "./team-notifications";
 
 type WorkbenchIssue = TeamIssue | "storageFailed" | "saveFailed";
 
 export function TeamWorkbench() {
+  const params = useLocalSearchParams();
+  const approvalTarget = parseTeamApprovalTarget(params);
   const labels = useTeamTranslation();
   const [connections, setConnections] = useState<TeamConnection[] | null>(null);
   const [memberId, setMemberId] = useState<string | null>(null);
@@ -24,7 +29,39 @@ export function TeamWorkbench() {
   const [busy, setBusy] = useState(false);
   const [loadVersion, setLoadVersion] = useState(0);
   const mutation = useRef(false);
+  const [openedApproval, setOpenedApproval] = useState<string | undefined>();
+  const [missingApprovalProject, setMissingApprovalProject] = useState(false);
+  const consumedApproval = useRef<string | undefined>(undefined);
   const selected = connections?.find((connection) => connection.memberId === memberId);
+  const linkedRoomId = approvalTarget?.roomId;
+  const linkedApprovalId = approvalTarget?.approvalId;
+
+  useEffect(() => {
+    if (!selected?.deviceId) return;
+    const controller = new AbortController();
+    void registerTeamNotifications(selected, async (input) => {
+      await teamClient.registerNotification(selected, input, controller.signal);
+    }).catch(() => {
+      // Notification setup is optional; approval polling remains available.
+    });
+    return () => {
+      controller.abort();
+    };
+  }, [selected]);
+
+  useEffect(() => {
+    if (!connections || !linkedRoomId || !linkedApprovalId) return;
+    const intent = `${linkedRoomId}:${linkedApprovalId}`;
+    if (consumedApproval.current === intent) return;
+    consumedApproval.current = intent;
+    const matching = connections.find(
+      (connection) => connection.roomId === linkedRoomId && connection.deviceId,
+    );
+    setMissingApprovalProject(!matching);
+    if (!matching) return;
+    setMemberId(matching.memberId);
+    setOpenedApproval(linkedApprovalId);
+  }, [connections, linkedRoomId, linkedApprovalId]);
 
   useEffect(() => {
     let active = true;
@@ -57,8 +94,15 @@ export function TeamWorkbench() {
         request.signal,
       );
       consumedInvite = true;
+      const previous = connections.find((entry) => entry.memberId === connection.memberId);
+      if (previous?.deviceId && previous.origin === connection.origin) {
+        await teamClient.revokeDevice(previous, request.signal);
+      }
       await saveConnection(connection);
-      setConnections((saved) => [connection, ...(saved ?? [])]);
+      setConnections((saved) => [
+        connection,
+        ...(saved ?? []).filter((entry) => entry.memberId !== connection.memberId),
+      ]);
       setMemberId(connection.memberId);
       return true;
     } catch (error) {
@@ -106,6 +150,25 @@ export function TeamWorkbench() {
     },
     [discard],
   );
+  async function disconnect(connection: TeamConnection) {
+    if (mutation.current) return;
+    mutation.current = true;
+    setBusy(true);
+    setIssue(null);
+    const request = new AbortController();
+    const timeout = setTimeout(() => request.abort(), 12_000);
+    try {
+      await teamClient.revokeDevice(connection, request.signal);
+    } catch {
+      setIssue("unavailable");
+      return;
+    } finally {
+      clearTimeout(timeout);
+      mutation.current = false;
+      setBusy(false);
+    }
+    await discard(connection.memberId, false);
+  }
   const issueText =
     issue &&
     (issue === "storageFailed" || issue === "saveFailed" ? labels[issue] : labels.errors[issue]);
@@ -118,14 +181,23 @@ export function TeamWorkbench() {
             {issueText}
           </Text>
         )}
+        {missingApprovalProject && (
+          <Text accessibilityRole="alert" style={teamLayout.error}>
+            {labels.approvalLinkUnavailable}
+          </Text>
+        )}
         {selected ? (
           <TeamProject
-            key={selected.memberId}
+            key={`${selected.memberId}:${openedApproval ?? ""}`}
             connection={selected}
             busy={busy}
-            onBack={() => setMemberId(null)}
+            approvalId={openedApproval}
+            onBack={() => {
+              setOpenedApproval(undefined);
+              setMemberId(null);
+            }}
             onExpired={onExpired}
-            onForget={(id) => void discard(id, false)}
+            onForget={() => void disconnect(selected)}
           />
         ) : (
           <View style={teamLayout.section}>

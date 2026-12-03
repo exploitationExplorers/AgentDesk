@@ -1,0 +1,12 @@
+{
+  "mobileDevices": {
+    "title": "移动设备",
+    "pair": "生成配对码",
+    "server": "团队服务：{{origin}}",
+    "expires": "有效期至 {{date}}",
+    "empty": "暂无已配对设备",
+    "revoke": "撤销访问",
+    "confirm": "撤销「{{name}}」的访问权限？",
+    "error": "无法更新移动设备，请重试。"
+  }
+}

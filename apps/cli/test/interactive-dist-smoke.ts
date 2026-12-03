@@ -116,6 +116,7 @@ async function checkSlashCommands() {
   const commandSteps = (command: string) => [
     { needle: `› ${command}`, action: () => child.stdin.write("\r") },
   ];
+  const composerPrompt = "› 输入消息";
   const steps = [
     { needle: "空闲", action: () => child.stdin.write("/model") },
     ...commandSteps("/model"),
@@ -128,14 +129,14 @@ async function checkSlashCommands() {
       action: () => child.stdin.write("discard-draft"),
     },
     { needle: "› discard-draft", action: () => child.stdin.write("\x03") },
-    { needle: "输入消息，或 / 查看指令", action: () => child.stdin.write("/version") },
+    { needle: composerPrompt, action: () => child.stdin.write("/version") },
     ...commandSteps("/version"),
     { needle: "AgentDesk v", action: () => child.stdin.write("/clear") },
     ...commandSteps("/clear"),
     { needle: "已开始新会话", action: () => child.stdin.write("/help") },
     ...commandSteps("/help"),
     { needle: "命令与快捷键", action: () => child.stdin.write("\x1b") },
-    { needle: "输入消息，或 / 查看指令", action: () => child.stdin.write("/exit") },
+    { needle: composerPrompt, action: () => child.stdin.write("/exit") },
     ...commandSteps("/exit"),
   ];
   try {

@@ -2,158 +2,51 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   TeamOperationPage,
   type TeamDetail,
-  type TeamOperation,
   type TeamOperationAction,
   type TeamOperationInput,
 } from "@agentdesk/shared";
 import { useRef, useState } from "react";
+import { TeamOperationCard } from "./TeamOperationCard";
+import { TeamOperationsHandoffSummary } from "./TeamOperationsHandoffSummary";
 import { TeamImageRecordField } from "./TeamImageRecordField";
 import { teamRequest } from "./team-api";
 import { errorText } from "./team-task-display";
-
-const statusText: Record<TeamOperation["status"], string> = {
-  pending: "待审批",
-  approved: "已批准 · 待执行",
-  rejected: "已拒绝",
-  revoked: "已撤回批准",
-  executing: "执行中 · 等待回执",
-  needs_review: "结果待核对",
-  completed: "已完成 · 读回一致",
-  conflicted: "目标已变化 · 未写入",
-};
-
-function OperationCard({
-  operation,
-  detail,
-  busy,
-  act,
-}: {
-  operation: TeamOperation;
-  detail: TeamDetail;
-  busy: boolean;
-  act: (action: TeamOperationAction["action"]) => void;
-}) {
-  const name = (memberId: string) =>
-    detail.members.find((member) => member.id === memberId)?.name ?? "项目成员";
-  const time = (at: string) => new Date(at).toLocaleString("zh-CN");
-  const source = detail.messages.find((message) => message.id === operation.sourceMessageId);
-  const owner = detail.me.role === "owner";
-  const connector = operation.preview.connector;
-  const canVerify = operation.status === "executing" || operation.status === "needs_review";
-  return (
-    <article className="team-task team-operation">
-      <div className="team-task-heading">
-        <h3>{connector ? "更新记录图片" : "修改项目目标"}</h3>
-        <span role="status">{statusText[operation.status]}</span>
-      </div>
-      <p className="team-muted">
-        {detail.room.name} · {name(operation.requester.memberId)}
-        {operation.requester.kind === "agent" ? "的 Agent" : ""} · {time(operation.requester.at)}
-      </p>
-      {source ? <p className="team-muted">来源消息 · {source.content.slice(0, 120)}</p> : null}
-      {connector ? (
-        <p className="team-muted">
-          {connector.name} · 测试环境 · {connector.targetName}（{operation.preview.targetId}）
-        </p>
-      ) : null}
-      <dl className="team-operation-preview">
-        <div>
-          <dt>修改前</dt>
-          <dd>{operation.preview.before.value || "未设置"}</dd>
-        </div>
-        <div>
-          <dt>拟修改为</dt>
-          <dd>{operation.preview.after}</dd>
-        </div>
-      </dl>
-      {"approval" in operation ? (
-        <p className="team-muted">
-          {name(operation.approval.memberId)}批准于 {time(operation.approval.at)}
-        </p>
-      ) : null}
-      {"decision" in operation ? (
-        <p className="team-muted">
-          {name(operation.decision.memberId)}处理于 {time(operation.decision.at)}
-        </p>
-      ) : null}
-      {"execution" in operation ? (
-        <div className="team-operation-readback">
-          <p className="team-muted">
-            {name(operation.execution.memberId)}执行于 {time(operation.execution.at)}
-          </p>
-          {"verified" in operation.execution && operation.execution.verified ? (
-            <p className="team-muted">
-              {name(operation.execution.verified.memberId)}核对于{" "}
-              {time(operation.execution.verified.at)}
-            </p>
-          ) : null}
-          {"observed" in operation.execution ? (
-            <dl className="team-operation-preview">
-              <div>
-                <dt>读回结果</dt>
-                <dd>{operation.execution.observed.value || "未设置"}</dd>
-              </div>
-            </dl>
-          ) : null}
-        </div>
-      ) : null}
-      {owner && operation.status === "pending" ? (
-        <div className="team-task-controls">
-          <button className="cc-primary" disabled={busy} onClick={() => act("approve")}>
-            批准预览
-          </button>
-          <button disabled={busy} onClick={() => act("reject")}>
-            拒绝
-          </button>
-        </div>
-      ) : null}
-      {owner && operation.status === "approved" ? (
-        <div className="team-task-controls">
-          <button className="cc-primary" disabled={busy} onClick={() => act("execute")}>
-            执行修改
-          </button>
-          <button disabled={busy} onClick={() => act("revoke")}>
-            撤回批准
-          </button>
-        </div>
-      ) : null}
-      {owner && canVerify ? (
-        <div className="team-task-controls">
-          <button disabled={busy} onClick={() => act("verify")}>
-            重新查询回执
-          </button>
-        </div>
-      ) : null}
-    </article>
-  );
-}
 
 export function TeamOperationsPanel({
   detail,
   token,
   source,
   clearSource,
+  onLocateSource,
   onChanged,
 }: {
   detail: TeamDetail;
   token: string;
   source: TeamDetail["messages"][number] | undefined;
   clearSource: () => void;
+  onLocateSource: (messageId: string) => void;
   onChanged: () => void;
 }) {
   const client = useQueryClient();
-  const [before, setBefore] = useState<string>();
+  const [cursor, setCursor] = useState<{ before: string; sourceMessageId?: string }>();
+  const sourceMessageId = source?.id;
+  const before = cursor?.sourceMessageId === sourceMessageId ? cursor?.before : undefined;
   const [value, setValue] = useState("");
   const [recordId, setRecordId] = useState("");
+  const [sourceTaskId, setSourceTaskId] = useState("");
   const [tool, setTool] = useState<TeamOperationInput["tool"]>("project.goal.update");
   const pendingInput = useRef<TeamOperationInput | undefined>(undefined);
+  const recoveryRequestIds = useRef(new Map<string, string>());
   const key = ["team", detail.room.id, detail.me.id, "operations"];
   const list = useQuery({
-    queryKey: [...key, before ?? "latest"],
-    queryFn: async () =>
-      TeamOperationPage.parse(
-        await teamRequest<unknown>(before ? `/operations?before=${before}` : "/operations", token),
-      ),
+    queryKey: [...key, sourceMessageId ?? "all", before ?? "latest"],
+    queryFn: async ({ signal }) => {
+      const query = new URLSearchParams();
+      if (before) query.set("before", before);
+      if (sourceMessageId) query.set("sourceMessageId", sourceMessageId);
+      const path = query.size ? `/operations?${query}` : "/operations";
+      return TeamOperationPage.parse(await teamRequest<unknown>(path, token, undefined, signal));
+    },
     refetchInterval: 4000,
     retry: false,
   });
@@ -163,8 +56,8 @@ export function TeamOperationsPanel({
       pendingInput.current = undefined;
       setValue("");
       setRecordId("");
-      setBefore(undefined);
-      clearSource();
+      setSourceTaskId("");
+      setCursor(undefined);
       void client.invalidateQueries({ queryKey: key });
     },
   });
@@ -176,11 +69,52 @@ export function TeamOperationsPanel({
       onChanged();
     },
   });
-  const error = request.error ?? action.error ?? list.error;
+  const restore = useMutation({
+    mutationFn: (operationId: string) => {
+      const requestId = recoveryRequestIds.current.get(operationId) ?? crypto.randomUUID();
+      recoveryRequestIds.current.set(operationId, requestId);
+      return teamRequest(`/operations/${operationId}/restore`, token, { requestId });
+    },
+    onSuccess: (_, operationId) => {
+      recoveryRequestIds.current.delete(operationId);
+      setCursor(undefined);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: key }),
+  });
+  const error = request.error ?? action.error ?? restore.error ?? list.error;
   const imageConnector = list.data?.imageConnector;
+  const nextBefore = list.data?.nextBefore;
+  // Older team servers may ignore the message query parameter.
+  const operations = list.data?.items.filter(
+    (operation) => !sourceMessageId || operation.sourceMessageId === sourceMessageId,
+  );
   const isImage = tool === "record.image.update";
+  const handoffTasks = detail.tasks.filter(
+    (task) => task.kind === "integrate" && task.status === "approved" && task.operationsHandoff,
+  );
+  const selectedHandoff = handoffTasks.find((task) => task.id === sourceTaskId)?.operationsHandoff;
+  const handoffTaskId = selectedHandoff ? sourceTaskId : undefined;
   return (
     <section className="team-operations team-tasks" aria-label="运营操作">
+      {source ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
+          <div className="min-w-0 [overflow-wrap:anywhere]">
+            <h3 className="text-sm font-medium">此消息的运营记录</h3>
+            <p className="team-muted">来源消息 · {source.content.slice(0, 120)}</p>
+          </div>
+          <button
+            className="cc-text-button"
+            type="button"
+            onClick={() => {
+              setCursor(undefined);
+              clearSource();
+            }}
+            disabled={request.isPending}
+          >
+            查看全部运营记录
+          </button>
+        </div>
+      ) : null}
       <form
         className="cc-modal-form team-operation-form"
         onSubmit={(event) => {
@@ -199,11 +133,12 @@ export function TeamOperationsPanel({
             previous?.tool === tool &&
             previous.value === next &&
             previous.sourceMessageId === source?.id &&
-            (previous.tool !== "record.image.update" || previous.targetId === targetId);
+            (previous.tool !== "record.image.update" ||
+              (previous.targetId === targetId && previous.sourceTaskId === handoffTaskId));
           const input: TeamOperationInput = same
             ? previous
             : isImage
-              ? { ...shared, tool, targetId }
+              ? { ...shared, tool, targetId, sourceTaskId: handoffTaskId }
               : { ...shared, tool };
           pendingInput.current = input;
           request.mutate(input);
@@ -223,6 +158,7 @@ export function TeamOperationsPanel({
                 );
                 setValue("");
                 setRecordId("");
+                setSourceTaskId("");
               }}
             >
               <option value="project.goal.update">修改项目目标</option>
@@ -234,6 +170,24 @@ export function TeamOperationsPanel({
         ) : null}
         {isImage ? (
           <>
+            {handoffTasks.length > 0 ? (
+              <label className="cc-field">
+                联调来源
+                <select
+                  value={handoffTaskId ?? ""}
+                  disabled={request.isPending}
+                  onChange={(event) => setSourceTaskId(event.currentTarget.value)}
+                >
+                  <option value="">独立运营操作</option>
+                  {handoffTasks.map((task) => (
+                    <option key={task.id} value={task.id}>
+                      {task.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            {selectedHandoff ? <TeamOperationsHandoffSummary handoff={selectedHandoff} /> : null}
             <TeamImageRecordField
               roomId={detail.room.id}
               memberId={detail.me.id}
@@ -268,14 +222,6 @@ export function TeamOperationsPanel({
             />
           </label>
         )}
-        {source ? (
-          <div className="team-operation-source">
-            <span>来源消息 · {source.content.slice(0, 120)}</span>
-            <button className="cc-text-button" type="button" onClick={clearSource}>
-              移除
-            </button>
-          </div>
-        ) : null}
         <button
           className="cc-primary"
           disabled={
@@ -286,21 +232,33 @@ export function TeamOperationsPanel({
         </button>
       </form>
       {error ? <p role="alert">{errorText(error)}</p> : null}
-      {list.data?.items.length === 0 ? <p className="team-muted">暂无运营操作。</p> : null}
-      {list.data?.items.map((operation) => (
-        <OperationCard
+      {operations?.length === 0 ? (
+        <p className="team-muted">
+          {source ? "此页没有与这条消息关联的运营操作。" : "暂无运营操作。"}
+        </p>
+      ) : null}
+      {operations?.map((operation) => (
+        <TeamOperationCard
           key={operation.id}
           operation={operation}
           detail={detail}
-          busy={action.isPending}
+          busy={action.isPending || restore.isPending}
+          onLocateSource={onLocateSource}
           act={(next) => action.mutate({ id: operation.id, action: next })}
+          restore={
+            list.data?.restorableImageOperationIds?.includes(operation.id)
+              ? () => restore.mutate(operation.id)
+              : undefined
+          }
         />
       ))}
-      {before || list.data?.nextBefore ? (
+      {before || nextBefore ? (
         <nav className="team-task-controls" aria-label="运营记录分页">
-          {before ? <button onClick={() => setBefore(undefined)}>返回最新</button> : null}
-          {list.data?.nextBefore ? (
-            <button onClick={() => setBefore(list.data?.nextBefore)}>更早记录</button>
+          {before ? <button onClick={() => setCursor(undefined)}>返回最新</button> : null}
+          {nextBefore ? (
+            <button onClick={() => setCursor({ before: nextBefore, sourceMessageId })}>
+              更早记录
+            </button>
           ) : null}
         </nav>
       ) : null}

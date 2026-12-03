@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import {
   AppError,
   ErrorCode,
   teamExecutionText,
+  type TeamDelivery,
   type TeamExecutionEntry,
   type TeamExecutionInput,
   type TeamExecutionPage,
@@ -26,18 +28,26 @@ export class TeamExecutionHistory {
   constructor(private readonly records: AsyncDocumentRepository<TeamExecutionRecord>) {}
 
   subscribe(
-    actor: { roomId: string; memberId: string; kind: "human" | "agent" },
+    actor: { roomId: string; memberId: string; kind: "human" | "agent"; credentialId?: string },
     taskId: string,
     wake: () => void,
     revoke: () => void,
   ): () => void {
-    const { roomId, memberId, kind } = actor;
+    const { roomId, memberId, kind, credentialId } = actor;
     const stopTask = this.updates.subscribe(`${roomId}:task:${taskId}`, wake);
     const stopAccess = this.updates.subscribe(`${roomId}:${kind}:${memberId}`, revoke);
+    const stopCredential = credentialId
+      ? this.updates.subscribe(`${roomId}:credential:${credentialId}`, revoke)
+      : undefined;
     return () => {
       stopTask();
       stopAccess();
+      stopCredential?.();
     };
+  }
+
+  notifyCredentialRevoked(roomId: string, credentialId: string): void {
+    this.updates.publish(`${roomId}:credential:${credentialId}`, undefined);
   }
 
   notifyAppend(roomId: string, taskId: string): void {
@@ -63,6 +73,26 @@ export class TeamExecutionHistory {
       cursor: entries.at(-1)?.seq ?? start,
       truncated: first !== undefined && first.seq > start + 1,
     };
+  }
+
+  recordDelivery(
+    roomId: string,
+    task: { id: string; attempt: number; branch: string },
+    delivery: TeamDelivery,
+  ): Promise<number> {
+    const checkEntries = delivery.checks.map<TeamExecutionInput>(({ name, exitCode }) => ({
+      id: randomUUID(),
+      kind: "check",
+      text: `执行器上报检查：${name}（退出码 ${exitCode}）`,
+    }));
+    return this.append(roomId, task, [
+      {
+        id: randomUUID(),
+        kind: "stage",
+        text: `执行器交付：${task.branch} @ ${delivery.revision}`,
+      },
+      ...checkEntries,
+    ]);
   }
 
   /** The caller holds the room transaction and has validated the active worker lease. */

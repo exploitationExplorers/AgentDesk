@@ -12,6 +12,7 @@ const connectionSchema = z.object({
   roomId: z.string().min(1),
   memberId: connectionKey,
   roomName: z.string().min(1),
+  deviceId: z.uuid().optional(),
 });
 
 function storageKey(memberId: string): string {

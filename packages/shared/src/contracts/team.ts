@@ -68,6 +68,7 @@ export const TeamMember = z.object({
   connectedAt: z.string().optional(),
   executor: z.string().optional(),
   workerSeenAt: z.string().optional(),
+  workerRepositorySeenAt: z.record(Id, z.iso.datetime()).optional(),
 });
 export type TeamMember = z.infer<typeof TeamMember>;
 export const TeamSession = z.object({ token: z.string(), member: TeamMember, room: TeamRoom });
@@ -88,6 +89,7 @@ export const TeamMessage = TeamMessageInput.omit({ requestId: true }).extend({
 });
 export type TeamMessage = z.infer<typeof TeamMessage>;
 export const TeamTaskInput = z.strictObject({
+  sourceMessageId: Id.optional(),
   title: Text.max(200),
   instructions: Text.max(16000),
   assigneeId: Id,
@@ -97,6 +99,19 @@ export const TeamTaskInput = z.strictObject({
   acceptance: z.array(Text.max(1000)).min(1).max(20),
 });
 export type TeamTaskInput = z.infer<typeof TeamTaskInput>;
+export const TeamTaskPlanInput = z.strictObject({
+  requestId: z.string().uuid(),
+  sourceMessageId: Id,
+  assignments: z
+    .array(
+      TeamTaskInput.omit({ sourceMessageId: true }).extend({
+        prerequisitePositions: z.array(z.number().int().min(0).max(19)).max(19).default([]),
+      }),
+    )
+    .min(1)
+    .max(20),
+});
+export type TeamTaskPlanInput = z.infer<typeof TeamTaskPlanInput>;
 export const TeamCheck = z.strictObject({
   name: Text.max(160),
   exitCode: z.number().int().min(0).max(255),
@@ -107,6 +122,12 @@ export const TeamDelivery = z.strictObject({
   checks: z.array(TeamCheck).min(1).max(20),
 });
 export type TeamDelivery = z.infer<typeof TeamDelivery>;
+export const TeamOperationsHandoff = z.strictObject({
+  environment: z.literal("test"),
+  interfaceVersion: Text.max(100),
+  instructions: Text.max(2000),
+});
+export type TeamOperationsHandoff = z.infer<typeof TeamOperationsHandoff>;
 export const TeamTask = TeamTaskInput.extend({
   id: z.string().uuid(),
   roomId: Id,
@@ -118,6 +139,7 @@ export const TeamTask = TeamTaskInput.extend({
   executionRequestedAt: z.string().optional(),
   leaseExpiresAt: z.string().optional(),
   delivery: TeamDelivery.optional(),
+  operationsHandoff: TeamOperationsHandoff.optional(),
   review: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -150,7 +172,13 @@ export const TeamSubmitInput = TeamProgressInput.pick({ lease: true })
 export const TeamReviewInput = z.strictObject({
   action: z.enum(["approve", "revise", "cancel", "retry"]),
   note: Text.max(4000),
+  // Older review clients send only the action and note.
+  expectedDelivery: z
+    .strictObject({ attempt: z.number().int().positive(), revision: TeamRevision })
+    .optional(),
+  operationsHandoff: TeamOperationsHandoff.optional(),
 });
+export type TeamReviewInput = z.infer<typeof TeamReviewInput>;
 export const TeamControlInput = z.strictObject({
   action: z.enum(["accept", "stop", "retry"]),
 });

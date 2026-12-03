@@ -2,17 +2,24 @@ import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import {
   TeamClaim,
+  TeamImageRecordSearchName,
+  TeamImageRecordSearchResult,
+  TeamImageRestoreInput,
   TeamOperation,
   TeamOperationInput,
+  TeamOperationListQuery,
   TeamOperationPage,
   type TeamSession,
   type TeamDetail,
+  type TeamDelivery,
 } from "@agentdesk/shared";
+import { z } from "zod";
 import type { CliValues } from "../args.js";
 import { question } from "../terminal.js";
 import { readTeamConnection, saveTeamConnection, teamOrigin, teamRequest } from "./client.js";
 import { executeTeamTask, localTeamConfig, readTeamCheckout } from "./runner.js";
 import { executionReporter } from "./execution.js";
+import { registerTeamDelivery } from "./delivery.js";
 
 export async function teamCommand(
   home: string,
@@ -49,17 +56,54 @@ export async function teamCommand(
     return;
   }
   if (action === "operations") {
-    console.info(
-      JSON.stringify(TeamOperationPage.parse(await request<unknown>("/operations")), null, 2),
+    const { sourceMessageId } = TeamOperationListQuery.parse({
+      sourceMessageId: values["source-message-id"],
+    });
+    const query = sourceMessageId ? `?${new URLSearchParams({ sourceMessageId })}` : "";
+    const page = TeamOperationPage.parse(await request<unknown>(`/operations${query}`));
+    if (!sourceMessageId) {
+      console.info(JSON.stringify(page, null, 2));
+      return;
+    }
+    const items = page.items.filter((operation) => operation.sourceMessageId === sourceMessageId);
+    const restorableImageOperationIds = page.restorableImageOperationIds?.filter((id) =>
+      items.some((operation) => operation.id === id),
     );
+    console.info(JSON.stringify({ ...page, items, restorableImageOperationIds }, null, 2));
     return;
   }
-  if (action === "propose-goal") {
-    const input = TeamOperationInput.parse({
-      requestId: randomUUID(),
-      tool: "project.goal.update",
-      value: words.join(" "),
-    });
+  if (action === "find-image") {
+    const name = TeamImageRecordSearchName.parse(words[0]);
+    const result = TeamImageRecordSearchResult.parse(
+      await request<unknown>(`/operations/image-records?${new URLSearchParams({ name })}`),
+    );
+    console.info(JSON.stringify(result, null, 2));
+    return;
+  }
+  if (action === "propose-image-restore") {
+    const originalId = z.uuid().parse(words[0]);
+    const input = TeamImageRestoreInput.parse({ requestId: values["request-id"] ?? randomUUID() });
+    const preview = TeamOperation.parse(
+      await request<unknown>(`/operations/${originalId}/restore`, input),
+    );
+    console.info(JSON.stringify(preview, null, 2));
+    return;
+  }
+  if (action === "propose-goal" || action === "propose-image") {
+    const hasHandoff = action === "propose-image" && words.length === 3;
+    const [targetId, imageUrl] = hasHandoff ? words.slice(1) : words;
+    const input = TeamOperationInput.parse(
+      action === "propose-goal"
+        ? { requestId: randomUUID(), tool: "project.goal.update", value: words.join(" ") }
+        : {
+            requestId: values["request-id"] ?? randomUUID(),
+            tool: "record.image.update",
+            sourceTaskId: hasHandoff ? words[0] : undefined,
+            sourceMessageId: values["source-message-id"],
+            targetId,
+            value: imageUrl,
+          },
+    );
     const preview = TeamOperation.parse(await request<unknown>("/operations", input));
     console.info(JSON.stringify(preview, null, 2));
     return;
@@ -125,9 +169,10 @@ export async function teamCommand(
           ? "本机已开启任务执行记录共享，工具审批仍在本机终端处理。"
           : "本机未开启详细输出共享；runner.json 添加 shareExecution: true 并重新启动后生效。",
       });
+      let delivery: TeamDelivery | undefined;
       try {
         const context = await request<TeamDetail>("/room");
-        const delivery = await executeTeamTask({
+        delivery = await executeTeamTask({
           claim,
           repo: checkout.repo,
           config,
@@ -148,12 +193,7 @@ export async function teamCommand(
           },
           execution: config.shareExecution ? reporter.emit : undefined,
         });
-        clearInterval(timer);
-        signal.throwIfAborted();
         reporter.emit({ kind: "stage", text: "本机执行与检查完成，准备提交交付" });
-        await reporter.close();
-        await request(`/tasks/${claim.task.id}/submit`, { lease: claim.lease, delivery });
-        console.info("已提交交付，等待负责人验收。");
       } catch (error) {
         clearInterval(timer);
         console.error(error instanceof Error ? error.message : "本机执行未完成");
@@ -167,6 +207,11 @@ export async function teamCommand(
       } finally {
         clearInterval(timer);
         await reporter.close();
+      }
+      if (delivery) {
+        // Once Git has accepted the push, a missing team receipt is a separate outcome.
+        await registerTeamDelivery(connection, claim, delivery, shutdown.signal);
+        console.info("已登记交付，可在团队网页查看处理状态。");
       }
       if (values.once || shutdown.signal.aborted) return;
     }

@@ -1,137 +1,120 @@
-import { useMemo, useState } from "react";
-import { Bot, GitBranch, UserRound } from "lucide-react";
-import type { TeamDetail, TeamMember, TeamTask } from "@agentdesk/shared";
-import claude from "../session-hub/assets/claude-desktop.png";
-import codex from "../session-hub/assets/codex.png";
-import cursor from "../session-hub/assets/cursor.png";
-import { isTeamWorkerOnline, teamTaskStatus } from "./team-task-display";
+import { useMemo, useRef, useState, useLayoutEffect } from "react";
+import { PrimaryTeamRepositoryId, type TeamDetail } from "@agentdesk/shared";
+import { GitBranch } from "lucide-react";
+import { indexTeamAssignments } from "./team-assignment-index";
+import { assignmentStatusLabel, isTeamWorkerOnline } from "./team-task-display";
 import { TeamExecutionPanel } from "./TeamExecutionPanel";
-import "./team-collaboration-map.css";
+import { TeamMemberSeat } from "./TeamMemberSeat";
 
-const priority: Record<TeamTask["status"], number> = {
-  running: 0,
-  blocked: 1,
-  submitted: 2,
-  queued: 3,
-  approved: 4,
-  cancelled: 5,
-};
+type TeamCollaborationMapProps = { team: TeamDetail; sessionToken: string };
 
-function status(task: TeamTask) {
-  return task.status === "queued" && task.executionRequestedAt
-    ? "等待本机"
-    : teamTaskStatus[task.status];
-}
+export function TeamCollaborationMap({ team, sessionToken }: TeamCollaborationMapProps) {
+  const [selectedMemberId, setSelectedMemberId] = useState(team.me.id);
+  const [pendingTaskId, setPendingTaskId] = useState<string>();
+  const targetHeading = useRef<HTMLHeadingElement>(null);
+  const membersById = useMemo(
+    () => new Map(team.members.map((member) => [member.id, member])),
+    [team.members],
+  );
+  const selectedMember = membersById.get(selectedMemberId) ?? team.members[0];
+  const { tasksById, tasksByAssigneeId, dependentIdsByTaskId } = useMemo(
+    () => indexTeamAssignments(team.tasks),
+    [team.tasks],
+  );
+  const selectedAssignments = selectedMember
+    ? (tasksByAssigneeId.get(selectedMember.id) ?? [])
+    : [];
+  useLayoutEffect(() => {
+    if (!pendingTaskId) return;
+    targetHeading.current?.focus();
+    setPendingTaskId(undefined);
+  }, [pendingTaskId]);
 
-function MemberIcon({ member }: { member: TeamMember }) {
-  const label = member.executor?.toLowerCase() ?? "";
-  const source = Object.entries({ codex, claude, cursor }).find(([name]) =>
-    label.includes(name),
-  )?.[1];
-  if (source) return <img src={source} alt="" width={30} height={30} />;
-  return member.connectedAt ? <Bot size={26} /> : <UserRound size={26} />;
-}
-
-function presence(member: TeamMember) {
-  if (member.revoked) return "权限已撤销";
-  if (!member.connectedAt) return "尚未配对";
-  return isTeamWorkerOnline(member) ? "在线" : "离线";
-}
-
-export function TeamCollaborationMap({ detail, token }: { detail: TeamDetail; token: string }) {
-  const [selectedId, setSelectedId] = useState(detail.me.id);
-  const selected = detail.members.find((member) => member.id === selectedId) ?? detail.members[0];
-  const { byMember, byId } = useMemo(() => {
-    const byMember = new Map<string, TeamTask[]>();
-    const byId = new Map<string, TeamTask>();
-    for (const task of detail.tasks) {
-      const group = byMember.get(task.assigneeId) ?? [];
-      group.push(task);
-      byMember.set(task.assigneeId, group);
-      byId.set(task.id, task);
-    }
-    for (const group of byMember.values())
-      group.sort(
-        (a, b) => priority[a.status] - priority[b.status] || b.updatedAt.localeCompare(a.updatedAt),
-      );
-    return { byMember, byId };
-  }, [detail.tasks]);
-  const tasks = selected ? (byMember.get(selected.id) ?? []) : [];
   return (
-    <section className="team-map" aria-label="成员协作图">
-      <header>
+    <section
+      aria-label="成员协作图"
+      className="min-h-0 overflow-auto bg-bg p-3.5 text-fg wrap-anywhere md:p-5"
+    >
+      <header className="flex flex-wrap items-center gap-2.5">
         <GitBranch size={19} aria-hidden="true" />
-        <h2>项目协作图</h2>
-        <small>
-          {detail.members.length} 位成员 · {detail.tasks.length} 项任务
+        <h2 className="text-lg font-semibold">项目协作图</h2>
+        <small className="text-xs text-muted">
+          {team.members.length} 位成员 · {team.tasks.length} 项任务
         </small>
       </header>
-      <div className="team-map-seats">
-        {detail.members.map((member) => {
-          const current = byMember.get(member.id)?.[0];
-          return (
-            <button
-              type="button"
-              className="team-map-seat"
-              key={member.id}
-              aria-pressed={member.id === selected?.id}
-              onClick={() => setSelectedId(member.id)}
-            >
-              <span className="team-map-identity">
-                <span className="team-map-icon" aria-hidden="true">
-                  <MemberIcon member={member} />
-                </span>
-                <span>
-                  <strong>{member.name}</strong>
-                  <small>
-                    {member.role === "owner" ? "负责人" : "成员"} ·{" "}
-                    {member.executor || "未指定执行器"}
-                  </small>
-                </span>
-              </span>
-              <span className="team-map-assignment">
-                <small>
-                  {presence(member)}
-                  {current && ` · ${status(current)}`}
-                </small>
-                <b>{current?.title ?? "暂无分配任务"}</b>
-              </span>
-            </button>
-          );
-        })}
+      <div className="mt-4 mb-6 grid grid-cols-[repeat(auto-fill,minmax(min(205px,100%),1fr))] gap-3">
+        {team.members.map((member) => (
+          <TeamMemberSeat
+            key={member.id}
+            member={member}
+            primaryAssignment={tasksByAssigneeId.get(member.id)?.[0]}
+            isSelected={member.id === selectedMember?.id}
+            onSelect={() => setSelectedMemberId(member.id)}
+          />
+        ))}
       </div>
-      {selected && (
-        <section aria-label={`${selected.name}的任务`} className="team-map-detail">
-          <header>
-            <h3>{selected.name}的任务</h3>
-            <small>{tasks.length} 项</small>
+      {selectedMember && (
+        <section
+          aria-label={`${selectedMember.name}的任务`}
+          className="border-t border-border pt-4"
+        >
+          <header className="flex flex-wrap items-center gap-2.5">
+            <h3 className="text-base font-semibold">{selectedMember.name}的任务</h3>
+            <small className="text-xs text-muted">{selectedAssignments.length} 项</small>
           </header>
-          {tasks.length === 0 && <p className="team-muted">尚无分配给该成员的任务。</p>}
-          {tasks.map((task) => (
-            <article key={task.id}>
-              <small>{status(task)}</small>
-              <h4>{task.title}</h4>
-              <p>{task.progress || task.instructions}</p>
-              {task.dependsOn.map((id) => {
-                const upstream = byId.get(id);
-                const owner =
-                  upstream && detail.members.find((member) => member.id === upstream.assigneeId);
-                return (
-                  <button
-                    type="button"
-                    key={id}
-                    disabled={!owner}
-                    onClick={() => owner && setSelectedId(owner.id)}
-                  >
-                    <GitBranch size={13} /> 前置任务：{upstream?.title ?? "不可用"}
-                    {owner && ` · ${owner.name}`} {upstream && `（${status(upstream)}）`}
-                  </button>
-                );
-              })}
+          {!selectedAssignments.length && (
+            <p className="my-1 text-sm text-muted">尚无分配给该成员的任务。</p>
+          )}
+          {selectedAssignments.map((task) => (
+            <article key={task.id} className="border-b border-border py-3.5">
+              <small className="text-xs text-muted">{assignmentStatusLabel(task)}</small>
+              <h4
+                ref={pendingTaskId === task.id ? targetHeading : undefined}
+                tabIndex={-1}
+                className="text-sm font-semibold focus-visible:outline-brand"
+              >
+                {task.title}
+              </h4>
+              <p className="my-1 text-sm whitespace-pre-wrap">
+                {task.progress || task.instructions}
+              </p>
+              {(
+                [
+                  ["前置任务", task.dependsOn],
+                  ["后续任务", dependentIdsByTaskId.get(task.id) ?? []],
+                ] as const
+              ).flatMap(([relationLabel, relatedTaskIds]) =>
+                relatedTaskIds.map((relatedTaskId) => {
+                  const relatedTask = tasksById.get(relatedTaskId);
+                  const assignee = relatedTask && membersById.get(relatedTask.assigneeId);
+                  return (
+                    <button
+                      type="button"
+                      key={`${relationLabel}:${relatedTaskId}`}
+                      disabled={!assignee}
+                      onClick={() => {
+                        if (assignee) {
+                          setSelectedMemberId(assignee.id);
+                          setPendingTaskId(relatedTaskId);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 py-1.5 pr-1.5 text-left text-brand disabled:text-muted"
+                    >
+                      <GitBranch size={13} />
+                      {relationLabel}：{relatedTask?.title ?? "不可用"}
+                      {assignee && ` · ${assignee.name}`}{" "}
+                      {relatedTask && `（${assignmentStatusLabel(relatedTask)}）`}
+                    </button>
+                  );
+                }),
+              )}
               <TeamExecutionPanel
                 task={task}
-                token={token}
-                online={isTeamWorkerOnline(selected)}
+                token={sessionToken}
+                online={isTeamWorkerOnline(
+                  selectedMember,
+                  task.repositoryId ?? PrimaryTeamRepositoryId,
+                )}
                 initiallyOpen={false}
               />
             </article>

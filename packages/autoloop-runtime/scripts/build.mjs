@@ -10,6 +10,11 @@ const PINNED_NODE = "24.11.1";
 
 /** sidecar 与 CLI 构建共用；Hub 自带 Node，与 better-sqlite3 的 ABI 分离。 */
 export function copyAutoloopRuntime(targetDirectory, options = {}) {
+  const runtimeLock = JSON.parse(readFileSync(join(root, "runtime-lock.json"), "utf8"));
+  const lockedTarget = runtimeLock.targets[`${process.platform}-${process.arch}`];
+  if (!lockedTarget || runtimeLock.nodeVersion !== PINNED_NODE)
+    throw new Error(`Autoloop 尚未锁定 ${process.platform} / ${process.arch} 的发行运行时`);
+
   const executable = process.platform === "win32" ? "node.exe" : "node";
   const node =
     options.nodePath ?? process.env.AGENTDESK_AUTOLOOP_NODE ?? join(root, ".runtime", executable);
@@ -17,10 +22,6 @@ export function copyAutoloopRuntime(targetDirectory, options = {}) {
     throw new Error(
       `缺少 Autoloop Node ${PINNED_NODE}。请将官方目标平台运行时放入 ${node}，或设置 AGENTDESK_AUTOLOOP_NODE。`,
     );
-  const runtimeLock = JSON.parse(readFileSync(join(root, "runtime-lock.json"), "utf8"));
-  const lockedTarget = runtimeLock.targets[`${process.platform}-${process.arch}`];
-  if (!lockedTarget || runtimeLock.nodeVersion !== PINNED_NODE)
-    throw new Error(`Autoloop 尚未锁定 ${process.platform} / ${process.arch} 的发行运行时`);
   if (createHash("sha256").update(readFileSync(node)).digest("hex") !== lockedTarget.sha256)
     throw new Error("Autoloop Node 运行时与官方 SHA256 不匹配");
   const probe = JSON.parse(

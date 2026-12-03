@@ -70,8 +70,9 @@ export default tseslint.config(
       "apps/desktop/src/features/code/CodeApprovalCard.tsx",
       "apps/desktop/src/components/PaginatedGrid.tsx",
       "apps/desktop/src/features/projects/ProjectsPage.tsx",
+      "apps/desktop/src/features/projects/ProjectInsights.tsx",
       "apps/desktop/src/features/projects/ProjectKnowledge*.tsx",
-      "apps/desktop/src/features/projects/{commit,import,repository,starred}/**/*.{ts,tsx}",
+      "apps/desktop/src/features/projects/{commit,import,insights,repository,starred}/**/*.{ts,tsx}",
     ],
     rules: {
       "no-restricted-syntax": [

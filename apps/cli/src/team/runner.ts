@@ -1,4 +1,4 @@
-import { execFile, spawn, execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
@@ -10,8 +10,10 @@ import {
   type TeamClaim,
   type TeamDelivery,
 } from "@agentdesk/shared";
-import { StringDecoder } from "node:string_decoder";
 import { watchTaskTranscript, type ExecutionSink } from "./execution.js";
+import { runTeamProcess } from "./runner-process.js";
+
+export { runTeamProcess };
 
 export const LocalTeamRunner = z.strictObject({
   executor: z.enum(["codex", "claude", "custom"]),
@@ -77,123 +79,6 @@ function agentBinary(config: LocalTeamRunner): { command: string; args: string[]
   return /\.[cm]?js$/i.test(command)
     ? { command: process.execPath, args: [command, ...config.args] }
     : { command, args: config.args };
-}
-/** 交互 Agent 保留原终端；仅显式授权共享的普通子进程输出通过管道复制。 */
-export function runTeamProcess(
-  command: string,
-  args: string[],
-  cwd: string,
-  signal: AbortSignal,
-  output?: (text: string) => void,
-): Promise<number> {
-  signal.throwIfAborted();
-  return new Promise((resolveResult, reject) => {
-    const child = spawn(command, args, {
-      cwd,
-      stdio: output ? ["inherit", "pipe", "pipe"] : "inherit",
-      shell: false,
-      windowsHide: true,
-      // 交互 CLI 必须保留前台终端进程组，否则 Unix 下读取审批输入会被 SIGTTIN 暂停。
-      detached: false,
-    });
-    const tails: Array<() => void> = [];
-    if (output)
-      for (const [stream, destination] of [
-        [child.stdout, process.stdout],
-        [child.stderr, process.stderr],
-      ] as const) {
-        const decoder = new StringDecoder("utf8");
-        let buffer = "",
-          privateKey = false,
-          discarding = false;
-        const publish = (line: string) => {
-          if (/-----BEGIN .*PRIVATE KEY-----/.test(line)) privateKey = true;
-          if (privateKey) output("[已隐藏私钥内容]");
-          else output(line);
-          if (/-----END .*PRIVATE KEY-----/.test(line)) privateKey = false;
-        };
-        stream?.on("data", (chunk: Buffer) => {
-          destination.write(chunk);
-          buffer += decoder.write(chunk);
-          let newline: number;
-          while ((newline = buffer.indexOf("\n")) !== -1) {
-            const line = buffer.slice(0, newline);
-            buffer = buffer.slice(newline + 1);
-            if (!discarding && line.length <= 16000) publish(line);
-            else output("[过长的输出行已省略]");
-            discarding = false;
-          }
-          if (buffer.length > 16000) {
-            buffer = "";
-            discarding = true;
-          }
-        });
-        tails.push(() => {
-          buffer += decoder.end();
-          if (buffer && !discarding) publish(buffer);
-        });
-      }
-    let stopping: Promise<void> | undefined;
-    const stop = () => {
-      if (!child.pid || stopping) return;
-      const pid = child.pid;
-      stopping =
-        process.platform === "win32"
-          ? new Promise<void>((done) => {
-              execFile(
-                "taskkill.exe",
-                ["/PID", String(pid), "/T", "/F"],
-                { windowsHide: true },
-                () => done(),
-              );
-            })
-          : new Promise<void>((done, rejectStop) => {
-              execFile("ps", ["-eo", "pid=,ppid="], { encoding: "utf8" }, (error, stdout) => {
-                const pids = new Set([pid]);
-                if (!error) {
-                  const entries = stdout
-                    .trim()
-                    .split("\n")
-                    .map((line) => line.trim().split(/\s+/).map(Number));
-                  for (let changed = true; changed;) {
-                    changed = false;
-                    for (const [childPid, parentPid] of entries)
-                      if (childPid && parentPid && pids.has(parentPid) && !pids.has(childPid)) {
-                        pids.add(childPid);
-                        changed = true;
-                      }
-                  }
-                }
-                try {
-                  for (const target of [...pids].reverse()) {
-                    try {
-                      process.kill(target, "SIGKILL");
-                    } catch (killError) {
-                      if ((killError as NodeJS.ErrnoException).code !== "ESRCH") throw killError;
-                    }
-                  }
-                  done();
-                } catch (killError) {
-                  rejectStop(killError);
-                }
-              });
-            });
-    };
-    signal.addEventListener("abort", stop, { once: true });
-    child.once("error", () => {
-      signal.removeEventListener("abort", stop);
-      reject(new Error("本机命令启动失败"));
-    });
-    child.once("close", (code) => {
-      for (const finish of tails) finish();
-      signal.removeEventListener("abort", stop);
-      void (stopping ?? Promise.resolve()).then(
-        () => resolveResult(signal.aborted ? 1 : (code ?? 1)),
-        reject,
-      );
-    });
-    if (signal.aborted) stop();
-  });
 }
 function teamRepositoryFromOrigin(origin: string) {
   const https = TeamRepository.safeParse(origin);
@@ -354,6 +239,13 @@ export async function executeTeamTask(options: {
     }
   }
   signal.throwIfAborted();
+  const revision = await git(cwd, ["rev-parse", "HEAD"], signal);
+  if (await git(cwd, ["status", "--porcelain", "--untracked-files=all"], signal))
+    throw new Error("请在任务 worktree 中提交交付文件，当前仍有未提交内容");
+  if (revision === claim.task.baseRevision) throw new Error("任务没有产生新提交");
+  await git(cwd, ["merge-base", "--is-ancestor", claim.task.baseRevision, revision], signal);
+  const deliveryRange = `${claim.task.baseRevision}..${revision}`;
+
   progress("正在执行本机配置的回归检查");
   const checks: TeamDelivery["checks"] = [];
   for (const check of config.checks) {
@@ -370,17 +262,16 @@ export async function executeTeamTask(options: {
     emit?.({ kind: "check", text: `${check.name} · exit ${exitCode}` });
     checks.push({ name: check.name, exitCode });
     if (exitCode !== 0) throw new Error(`回归检查未通过：${check.name}`);
+    if ((await git(cwd, ["rev-parse", "HEAD"], signal)) !== revision)
+      throw new Error("检查期间提交已改变，请重新执行并检查交付");
   }
   signal.throwIfAborted();
   if (await git(cwd, ["status", "--porcelain", "--untracked-files=all"], signal))
     throw new Error("请在任务 worktree 中提交交付文件，当前仍有未提交内容");
-  const revision = await git(cwd, ["rev-parse", "HEAD"], signal);
-  if (revision === claim.task.baseRevision) throw new Error("任务没有产生新提交");
-  await git(cwd, ["merge-base", "--is-ancestor", claim.task.baseRevision, revision], signal);
-  const files = await git(cwd, ["diff", "--name-only", `${claim.task.baseRevision}..HEAD`], signal);
+  const files = await git(cwd, ["diff", "--name-only", deliveryRange], signal);
   const historicalFiles = await git(
     cwd,
-    ["log", "--name-only", "--format=", `${claim.task.baseRevision}..HEAD`],
+    ["log", "--name-only", "--format=", deliveryRange],
     signal,
   );
   if (
@@ -391,12 +282,8 @@ export async function executeTeamTask(options: {
       )
   )
     throw new Error("交付包含疑似凭据文件，已阻止推送，请本机检查提交历史");
-  // 检查所有待推送提交，不能只看最终 diff（秘密可能先提交后删除）。
-  const diff = await git(
-    cwd,
-    ["log", "-p", "--format=", `${claim.task.baseRevision}..HEAD`, "--"],
-    signal,
-  );
+  // A later commit can remove a secret from the final diff while leaving it in history.
+  const diff = await git(cwd, ["log", "-p", "--format=", deliveryRange, "--"], signal);
   if (
     /(?:sk-[a-zA-Z0-9_-]{20,}|-----BEGIN (?:RSA |OPENSSH )?PRIVATE KEY-----|(?:api[_-]?key|access[_-]?token)\s*[=:]\s*["']?[a-zA-Z0-9_/-]{24,})/.test(
       diff,
@@ -413,6 +300,7 @@ export async function executeTeamTask(options: {
     throw new Error("本机成员未批准交付");
   signal.throwIfAborted();
   progress("正在推送交付分支");
-  await git(cwd, ["push", "origin", `HEAD:refs/heads/${claim.task.branch}`], signal);
+  // HEAD can move while the member is reviewing the delivery.
+  await git(cwd, ["push", "origin", `${revision}:refs/heads/${claim.task.branch}`], signal);
   return { revision, summary, checks };
 }

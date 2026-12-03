@@ -1,7 +1,7 @@
 # AgentDesk 工程规范
 
 > 提炼自 Claude Code 的架构设计模式，用于指导 AgentDesk（`packages/agent-core` + `apps/sidecar` + `apps/desktop` + `apps/cli`）后续的代码重构与新功能开发。
-> 最后整理日期：2026-11-02。
+> 最后整理日期：2026-11-30。
 
 ## 0. 文档定位与证据边界（请先读）
 
@@ -80,7 +80,7 @@ AgentDesk/
 ### 3.3 命名约定（现状已遵循，继续保持）
 
 - 文件名：TS/TSX 源文件 `kebab-case.ts`；React 组件文件可用 `PascalCase.tsx`（与组件名一致）。
-- 类型/接口/Zod 推导类型：`PascalCase`；Zod schema 常量：与类型同名的 `camelCase`（如 `taskSchema` → `type Task`）。
+- 类型/接口/Zod 推导类型：`PascalCase`；契约 schema 与类型优先沿用所在模块的命名。新共享契约可沿用 `Task` schema 和 `type Task = z.infer<typeof Task>` 的写法。
 - 函数/变量：`camelCase`；禁止用的变量名加前缀 `_`（已在 ESLint 规则中强制）。
 
 ## 4. TypeScript / 代码风格规范
@@ -102,31 +102,31 @@ AgentDesk/
 
 ## 5. Git 提交规范
 
-项目已通过 `commitlint.config.js`（`@commitlint/config-conventional`）强制 Conventional Commits，`git log` 显示的历史也基本遵循"中文描述 + 英文 type/scope"的风格。本节把现状固化为明确规则：
+项目通过 `commitlint.config.js`（`@commitlint/config-conventional`）检查 Conventional Commits 格式。提交标题、正文与 PR 按根目录 `AGENTS.md` 使用英文。
 
 ### 5.1 格式
 
 ```
-<type>(<scope>): <简短中文描述>
+<type>(<scope>): <short English description>
 
-[可选正文：说明动机/背景，而不是复述 diff]
+[Optional body explaining the reason for the change]
 ```
 
 - `type` 取值：`feat` `fix` `refactor` `docs` `test` `chore`（与用户全局 `CLAUDE.md` 规范一致）。
 - `scope` 建议用受影响的包/应用名：`desktop` `sidecar` `cli` `agent-core` `shared` `code`（编码工作台）`projects` 等，对应 `apps/*`、`packages/*` 目录名或子功能名。
-- 描述用简体中文，动宾结构，不写"修改了 xx 文件"这类复述 diff 的话，而是说明做了什么/为什么。
+- 标题用英文动词开头，说清变更所解决的问题。
 - **反例**（历史上出现过一次，不要重复）：commit subject 直接是一段未解析的 JSON 字符串（如 `{"subject": "feat(projects): ..."}`）——说明生成 commit message 的脚本/AI 提交流程没有把结构化输出正确解包成纯文本，属于工具链缺陷，任何自动生成 commit message 的流程都要在写入前校验"最终字符串不包含 JSON 结构字符"。
 
 ### 5.2 示例
 
 ```
-feat(agent-core): 为工具调用增加并发安全标注
+feat(agent-core): batch independent reads between writes
 
-只读工具默认允许并发批处理，写操作形成顺序屏障，避免 Promise.all 无差别并行导致的文件竞争。
+Keep writes in sequence so parallel tool calls cannot race on the same files.
 ```
 
 ```
-fix(sidecar): 修复长会话压缩后工具调用与结果配对丢失的问题
+fix(sidecar): preserve tool call and result pairs after compaction
 ```
 
 ### 5.3 提交粒度
@@ -152,3 +152,25 @@ fix(sidecar): 修复长会话压缩后工具调用与结果配对丢失的问题
 2. **本文档描述的是规则，不是任务清单**。具体要做哪个 backlog 项、做到什么程度，由每次对话/任务单独确认范围，不要把"规范允许"当成"现在就该做"的授权。
 3. **规则更新**：如果某条规则被证明不适用或需要调整，直接编辑本文件并在 git 提交信息里说明原因，不要在别处另建一份互相矛盾的规范文档。
 4. 本文档与 `docs/claude-code-parity/` 的分工：**这里是"为什么这样做、怎么做"的规则层**；那边是"现在做到哪一步了"的证据层。两者都过期时以重新核实代码为准，不要互相当作对方已经验证过的依据。
+
+## 8. 通过 Orca 源码补充的工程规则
+
+[长期开发与落地方案](./agentdesk-delivery-roadmap.md)记录了基线提交、源码样本和试点验收。团队共用的短规则放在根 `AGENTS.md`。本节补充这些规则的执行口径。
+
+- 对外部输入先用 `unknown`。在 transport 或 adapter 边界完成解析和错误映射。运行中可枚举的状态和事件使用有判别字段的联合类型。消费者使用现有契约，避免在多个客户端复制 DTO。
+- 修改 TS/TSX 前，优先在同级的本地 Orca 仓库找相同职责的实现，对照命名、提前返回、函数分支、组件边界和类型收窄。新增必要的 TypeScript 注释用英文写清原因。没有对应实现时沿用 AgentDesk 现有惯例。
+- `.d.ts` 用于环境、模块、资源或发布声明。领域类型与 schema 放 `.ts`。新增业务代码避免显式 `any`，历史例外核实位置和调用方后逐步收紧。
+- 新文件的设计评审参考为 TS 300、TSX 400、MJS 600、指定测试文件 800 行，去除空行和注释。超出时先判断使用同一个状态与生命周期的代码是否应留在一起。暂用复杂度 12 做调查提示，待独立 PR 复核诊断再决定 CI 门槛。
+- 保持可读的提前返回和按职责命名。注释记录协议兼容、边界、性能或安全上的原因。前端优先用 `packages/ui` 现有组件和主题 token。节点、订阅、定时器和进程的释放由创建它们的层负责。
+- 桌面工作台新组件优先在 JSX 使用 Tailwind 和 `packages/ui` 的语义颜色。网格、断点、焦点、选中态与减少动效优先用已有 utility/variant。主题定义、第三方控件覆盖及无法清楚表达的复杂动画可保留 CSS；不为普通卡片另起样式表。
+- 在成员、执行器、任务同时出现的代码中，名称须能区分实体：例如 `selectedMemberId`、`tasksByAssigneeId`。普通局部变量不用机械加前缀；集合名应说明索引键，布尔值应能读作条件，时长常量带单位。
+- 已生效的检查使用根 `package.json` 的脚本、Husky 和 commitlint。先按包验证 typecheck、ESLint、Prettier 和场景测试。Oxlint/Oxfmt 与变更范围检查先做独立诊断与基线，稳定后再逐步设门。
+- 回归测试优先验证真实的权限、迁移、并发、幂等和兼容不变量。UI 提供可复现的入口、视口和交互，关键跨入口路径用端到端测试。PR 用英文记录验证、性能和回退。
+
+## 9. Orca 对齐期间的样式与国际化
+
+- CLI 新增或迁移的菜单、提示、审批文字和终端输出放到 `apps/cli/src/i18n/locales/{en,zh-CN}/` 下按功能拆分的 JSON 词表，英文定义键形状，变量由现有 `i18n.ts` 入口通过 i18next 插值。对应 Orca `src/shared/i18n/orca-i18n-instance.ts` 的资源与调用分离；终端不依赖 React 的语言上下文。按 `LC_ALL`、`LC_MESSAGES`、`LANG` 的优先级选择，识别英语，其余默认简体中文。保持命令名、JSON 字段、用户数据、上游诊断和发给模型的内容原样。每迁移一个模块，就将它加入 ESLint 文案检查范围，并从终端入口验证语言切换。
+- [组件与样式](./styleguide/components.md)、[颜色与主题](./styleguide/color.md)、[工作台交互](./styleguide/ux-rules.md)、[UI 变更验收](./styleguide/ux-review-rubric.md)及[聊天界面](./styleguide/native-chat.md)应用于现有 AgentDesk 原件和主题。采用 Orca 对职责、状态与交互约束的写法。
+- 桌面界面翻译按功能拆分英文与简体中文 JSON 目录。英文定义键形状，调用方使用严格翻译键。可访问名称和校验反馈一起迁移，原始项目数据和后端证据按实际值显示。服务端的既有错误文字需在迁移对应契约后，再由调用方按错误码翻译。
+- Oxlint 和 Oxfmt 版本跟随已核对的 Orca 基线。这次仍用 AgentDesk 现行引号、分号和尾逗号规则，保留 ESLint、Prettier 和提交钩子。`pnpm lint:ox` 扫描源代码，`pnpm lint:ox:audit` 报告复杂度，`pnpm format:ox:check <paths>` 对照范围内格式。
+- [Orca 对齐盘点](./orca-alignment-audit.md)记录源码扫描、分批优先级和已验证范围。

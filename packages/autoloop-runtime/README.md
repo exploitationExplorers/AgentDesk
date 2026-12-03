@@ -6,10 +6,10 @@
 
 - 上游：`KKKKhazix/agent-autoloop`，提交 `22312e16419fc9f542a58044cfbb76f4aec80623`，版本 `1.1.1`，MIT 许可证。
 - Hub：Node `24.11.1`，使用该版本内置的 `node:sqlite`。
-- 当前锁定的发行目标：`win32-x64`。其他目标需要单独登记官方运行时哈希、构建和验证。
+- 当前锁定的构建目标为 `win32-x64`、`linux-x64` 和 `darwin-arm64`。运行时锁定与 npm 发布范围分别管理。
 - sidecar 的 Node 和 `better-sqlite3` 单独打包、单独记录 ABI，不能加载 Hub 的原生模块来替代它。
 
-构建机需要 Node、pnpm 和 Rust 工具链。首次准备时，将官方运行时放到本包的 `.runtime/node.exe`，并将同版本官方 `LICENSE` 放到 `.runtime/LICENSE`。也可通过 `AGENTDESK_AUTOLOOP_NODE` 指向已准备的运行时；许可证必须在其同目录。下载地址及官方 SHA256 记录在 [runtime-lock.json](runtime-lock.json)，校验来源为 Node 官方 `SHASUMS256.txt`。
+构建机需要 Node 和 pnpm，Windows 构建 Supervisor 还需要 Rust。Linux x64 和 Apple Silicon 可运行 `pnpm --filter @agentdesk/autoloop-runtime install:runtime` 安装锁定的官方归档。Windows x64 将官方 `node.exe` 与同版本 `LICENSE` 放到本包的 `.runtime` 目录。也可以用 `AGENTDESK_AUTOLOOP_NODE` 指定可执行文件，许可证与可执行文件放在同一目录。下载地址及 SHA256 记录在 [runtime-lock.json](runtime-lock.json)，归档校验来源为 Node 官方 `SHASUMS256.txt`。
 
 构建脚本不会自动下载或接受构建机的任意 Node。它在执行候选二进制之前比对锁定的 SHA256，然后核对版本、平台和架构：
 
@@ -18,13 +18,13 @@ corepack pnpm --filter @agentdesk/autoloop-runtime build
 corepack pnpm --filter @agentdesk/autoloop-runtime test
 ```
 
-`apps/sidecar/scripts/build.ts` 和 `apps/cli/scripts/build.ts` 共用 `copyAutoloopRuntime()`。此函数验证上游文件哈希，编译生产模块，使用 `cargo build --release --locked` 构建 Supervisor，并复制运行时和许可证。构建失败时不应继续发布其输出目录。
+`apps/sidecar/scripts/build.ts` 和 `apps/cli/scripts/build.ts` 共用 `copyAutoloopRuntime()`。此函数验证上游文件哈希、编译生产模块、复制运行时和许可证，并在 Windows 上使用 `cargo build --release --locked` 构建 Supervisor。构建失败时不应继续发布其输出目录。
 
 ## 源码与发行资源
 
 `vendor/` 保留固定提交的必要上游源码和资源；`upstream-manifest.json` 对每个文件同时记录上游哈希与应用补丁后的哈希。补丁放在 `patches/`，上游许可证保存在 `LICENSE.upstream`。升级上游时应重新审查补丁并运行官方协议一致性测试。
 
-源码启动时优先使用 `.runtime/node.exe`；发布启动必须使用安装包内置运行时。生产资源保留上游目录结构，将 TypeScript 编译为 `.mjs`，避免 Node 在 npm `node_modules` 目录中拒绝剥除 TypeScript，同时保持 SQL/JSON 资源相对路径有效。原始源码随包保留，便于审计。
+源码启动时可使用 `.runtime/node.exe`（Windows）或 `.runtime/node`（Linux 和 macOS）；发布启动必须使用安装包内置运行时。生产资源保留上游目录结构，将 TypeScript 编译为 `.mjs`，避免 Node 在 npm `node_modules` 目录中拒绝剥除 TypeScript，同时保持 SQL/JSON 资源相对路径有效。原始源码随包保留，便于审计。
 
 生成的 `runtime-manifest.json` 记录 Node、SQLite、ABI、平台和架构，并包含发行目录内每个文件的 SHA256，包括 `node.exe`、Supervisor、编译模块、补丁文件和原始 vendor 文件。清单自身不参与递归哈希。Hub 启动时验证 Node 版本、架构、平台和可执行文件哈希。此清单不是代码签名，也不是对全部文件的启动时签名验证。
 

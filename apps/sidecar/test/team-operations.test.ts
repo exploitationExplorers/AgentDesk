@@ -156,3 +156,33 @@ it("rolls back the goal and audit message if storing the receipt fails", async (
     status: "completed",
   });
 });
+
+it("filters the room's operation history by message before applying the page cursor", async () => {
+  const { root, human, member } = await fixture();
+  const message = await service.message(human, { requestId: randomUUID(), content: "Pilot goal" });
+  const first = await service.operations.request(human, proposal("First draft", message.id));
+  const other = await service.operations.request(human, proposal("Unrelated draft"));
+  for (let index = 0; index < 20; index++) {
+    await service.operations.request(human, proposal(`Draft ${index + 2}`, message.id));
+  }
+  const app = createTeamApp(service, { adminKey: "test" });
+  const read = (query: Record<string, string>, token = member.token) =>
+    app.request(`/team-api/v1/operations?${new URLSearchParams(query)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  const filter = { sourceMessageId: message.id };
+  const page = TeamOperationPage.parse(await (await read(filter)).json());
+  expect(page.items).toHaveLength(20);
+  expect(page.items.every((item) => item.sourceMessageId === message.id)).toBe(true);
+  expect(page.nextBefore).toBe(page.items.at(-1)?.id);
+  if (!page.nextBefore) throw new Error("Expected a second page of message operations");
+  const next = await read({ ...filter, before: page.nextBefore });
+  expect(TeamOperationPage.parse(await next.json())).toEqual({ items: [first] });
+  expect((await read({ ...filter, before: other.id })).status).toBe(404);
+  expect((await read({ sourceMessageId: "invalid" })).status).toBe(400);
+  const otherRoom = await service.create({ ...project, name: "Unrelated project" });
+  expect(TeamOperationPage.parse(await (await read(filter, otherRoom.token)).json()).items).toEqual(
+    [],
+  );
+  expect((await service.operations.list(root)).items).toHaveLength(20);
+});

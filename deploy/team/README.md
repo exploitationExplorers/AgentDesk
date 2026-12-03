@@ -127,4 +127,6 @@ agentdesk-team work --repo /path/to/project --runner-config /path/to/runner.json
 
 连接器支持按名称查询时，可在配置中加入 `"searchByName": true`。连接器需实现只读的 `GET /records?name=<名称>`，返回 `{ items: [{ id, name }] }`，最多 10 条。名称查询按 NFKC 归一化和不区分大小写的子串匹配，不匹配时返回 `{ "items": [] }`。连接器应先按凭据筛选再限制条数。AgentDesk 会二次验证匹配名称、过滤白名单外记录，并按 ID 去重。查询时可明确选择同名候选，提交预览时会按所选 ID 重新读取。省略该配置时，仍可输入精确 ID 生成预览。
 
+支持恢复图片的连接器可加入 `"restoreImages": true`。连接器必须接受 `value: ""` 以恢复原本未设置的图片。空值与 HTTPS 地址共用版本检查和幂等规则，成功回执中的 `requestedValue` 和 `snapshot.value` 都应为 `""`。恢复绑定已完成的原操作，要求当前快照仍与原操作回执一致，并单独提交审批。
+
 写入命中预览版本时，回执的 `outcome` 是 `applied`，快照来自写入后的记录。并发版本不一致时返回 `conflict`，不改记录，回执保存当时的记录快照。远端应按 `operationId` 保留不可变回执，重复提交相同请求时返回已有结果。AgentDesk 在写入前持久化执行标记，写入后单独查询回执并校验目标、版本与值。超时或回执无法验证时，负责人可点「重新查询回执」。这一步只读，进程重启也不会重发写入。

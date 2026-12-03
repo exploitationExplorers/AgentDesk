@@ -38,7 +38,9 @@ export async function teamRequest<T>(
   token: string | undefined,
   path: string,
   data?: unknown,
+  signal?: AbortSignal,
 ): Promise<T> {
+  const timeout = AbortSignal.timeout(15_000);
   const response = await fetch(`${teamOrigin(server)}/team-api/v1${path}`, {
     method: data === undefined ? "GET" : "POST",
     redirect: "error",
@@ -47,7 +49,7 @@ export async function teamRequest<T>(
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: data === undefined ? undefined : JSON.stringify(data),
-    signal: AbortSignal.timeout(15000),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (!response.ok)
     throw new Error(`团队请求失败（${response.status}），请检查网页中的成员授权和任务状态。`);

@@ -253,4 +253,17 @@ test("资料读取失败可粘贴正文，分析历史恢复后展示依据并�
     path: resolve("../../.workflow/.scratchpad/session-workbench/project-insights.png"),
     fullPage: true,
   });
+
+  await page.evaluate(() => localStorage.setItem("agentdesk-ui-locale", "en"));
+  await page.reload();
+  await page.getByRole("button", { name: "Turn sources into improvements", exact: true }).click();
+  const analysis = page.getByRole("dialog", { name: "Turn sources into improvements" });
+  await analysis
+    .getByRole("complementary", { name: "Analysis history" })
+    .getByRole("button", { name: /会话管理改进/ })
+    .click();
+  await expect(analysis.getByText("Code evidence", { exact: true })).toBeVisible();
+  await expect(analysis.getByText("归档后可恢复原始消息", { exact: true })).toBeVisible();
+  await expect(analysis.getByRole("checkbox", { name: "为会话补充归档" })).toBeDisabled();
+  await expect(analysis.getByRole("link", { name: "View task execution →" })).toBeVisible();
 });

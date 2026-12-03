@@ -10,19 +10,36 @@ import {
   type TeamTask,
   type TeamRoomInput,
   type TeamTaskInput,
+  type TeamReviewInput,
 } from "@agentdesk/shared";
 import { Markdown } from "../../components/Markdown";
 import { http } from "../../lib/http";
-import { isTeamHost, readTeamSessions, storeTeamSessions, teamRequest } from "./team-api";
+import {
+  isTeamHost,
+  readTeamSessions,
+  storeTeamSessions,
+  TeamHttpError,
+  teamRequest,
+} from "./team-api";
 import "../collaboration/collaboration.css";
 import "./team.css";
 import { TeamExecutionPanel } from "./TeamExecutionPanel";
 import { TeamCollaborationMap } from "./TeamCollaborationMap";
 
 import { TeamTaskForm } from "./TeamTaskForm";
+import { TeamTaskPlanEditor } from "./TeamTaskPlanEditor";
 import { TeamRepositories } from "./TeamRepositories";
 import { TeamOperationsPanel } from "./TeamOperationsPanel";
-import { errorText, isTeamWorkerOnline, teamTaskStatus } from "./team-task-display";
+import { TeamMobileDevices } from "./TeamMobileDevices";
+import { TeamOperationsHandoffSummary } from "./TeamOperationsHandoffSummary";
+import { TeamTaskReview } from "./TeamTaskReview";
+import { TeamTaskDelivery } from "./TeamTaskDelivery";
+import {
+  errorText,
+  isTeamWorkerOnline,
+  teamTaskStatus,
+  teamTaskWorkerStatus,
+} from "./team-task-display";
 
 function Modal({
   title,
@@ -128,6 +145,7 @@ function ProjectForm({
   );
 }
 function TaskCard({
+  onLocateSource,
   task,
   detail,
   review,
@@ -136,21 +154,20 @@ function TaskCard({
   token,
 }: {
   task: TeamTask;
+  onLocateSource: (messageId: string) => void;
   detail: TeamDetail;
-  review: (action: string, note: string) => void;
+  review: (input: TeamReviewInput) => void;
   control: (action: "accept" | "stop" | "retry") => void;
   busy: boolean;
   token: string;
 }) {
-  const [note, setNote] = useState("");
   const owner = detail.me.role === "owner";
   const mine = task.assigneeId === detail.me.id;
   const assignee = detail.members.find((member) => member.id === task.assigneeId);
-  const online = isTeamWorkerOnline(assignee);
+  const repositoryId = task.repositoryId ?? PrimaryTeamRepositoryId;
+  const online = isTeamWorkerOnline(assignee, repositoryId);
   const waiting = task.status === "queued" && !!task.executionRequestedAt;
-  const repository = teamRepositories(detail.room).find(
-    (binding) => binding.id === (task.repositoryId ?? PrimaryTeamRepositoryId),
-  );
+  const repository = teamRepositories(detail.room).find((binding) => binding.id === repositoryId);
   return (
     <article className={`team-task team-task-${task.status}`} data-testid="team-task">
       <div className="team-task-heading">
@@ -163,16 +180,20 @@ function TaskCard({
         次执行
       </p>
       <p>{task.progress}</p>
+      {task.sourceMessageId && (
+        <button
+          type="button"
+          className="inline-flex items-center gap-1 text-sm text-brand"
+          onClick={() => task.sourceMessageId && onLocateSource(task.sourceMessageId)}
+        >
+          <CornerUpLeft size={14} />
+          查看需求原文
+        </button>
+      )}
       <TeamExecutionPanel task={task} token={token} online={online} />
       {mine && !["approved", "cancelled", "submitted"].includes(task.status) ? (
         <div className="team-execution">
-          <p className="team-muted">
-            {!assignee?.connectedAt
-              ? "尚未配对 Agent，请先点击右上角「连接我的 Agent」。"
-              : online
-                ? "本机执行器在线；执行与交付仍需在终端确认。"
-                : "Agent 已配对，本机执行器未在线。网页领取后，请在自己的电脑启动 work。"}
-          </p>
+          <p className="team-muted">{teamTaskWorkerStatus(assignee, repository)}</p>
           {task.dependsOn.some(
             (id) => !detail.tasks.some((item) => item.id === id && item.status === "approved"),
           ) ? (
@@ -260,61 +281,17 @@ function TaskCard({
           </p>
         ) : null}
       </details>
-      {task.delivery ? (
-        <div className="team-delivery">
-          <p>{task.delivery.summary}</p>
-          <code>{task.delivery.revision}</code>
-          <p className="team-muted">分支：{task.branch}</p>
-          <ul>
-            {task.delivery.checks.map((check, i) => (
-              <li key={i}>
-                {check.exitCode === 0 ? "✓" : "×"} {check.name} · exit {check.exitCode}
-              </li>
-            ))}
-          </ul>
-          <small>检查由该成员的连接端执行并上报，负责人仍需复核。</small>
-        </div>
+      <TeamTaskDelivery task={task} repository={repository} />
+      {owner ? (
+        <TeamTaskReview
+          key={`${task.attempt}:${task.status}:${task.delivery?.revision ?? ""}`}
+          task={task}
+          busy={busy}
+          onReview={review}
+        />
       ) : null}
-      {owner && !["approved", "cancelled"].includes(task.status) ? (
-        <div className="team-review">
-          <label className="cc-field">
-            验收或处理意见
-            <input
-              aria-label={`处理意见：${task.title}`}
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              placeholder="填写通过依据、修改要求或取消原因"
-              maxLength={4000}
-            />
-          </label>
-          <div>
-            {task.status === "submitted" ? (
-              <>
-                <button
-                  disabled={
-                    busy ||
-                    !note.trim() ||
-                    task.delivery?.checks.some((check) => check.exitCode !== 0)
-                  }
-                  onClick={() => review("approve", note)}
-                >
-                  验收通过
-                </button>
-                <button disabled={busy || !note.trim()} onClick={() => review("revise", note)}>
-                  退回修改
-                </button>
-              </>
-            ) : null}
-            {task.status === "blocked" ? (
-              <button disabled={busy || !note.trim()} onClick={() => review("retry", note)}>
-                明确重试
-              </button>
-            ) : null}
-            <button disabled={busy || !note.trim()} onClick={() => review("cancel", note)}>
-              取消任务
-            </button>
-          </div>
-        </div>
+      {task.operationsHandoff ? (
+        <TeamOperationsHandoffSummary handoff={task.operationsHandoff} />
       ) : null}
     </article>
   );
@@ -326,7 +303,7 @@ export function TeamPage() {
   const [sessions, setSessions] = useState(readTeamSessions);
   const [selected, setSelected] = useState(() => readTeamSessions()[0]?.room.id ?? "");
   const session = sessions.find((item) => item.room.id === selected);
-  const [modal, setModal] = useState<"create" | "join" | "task" | "share" | null>(
+  const [modal, setModal] = useState<"create" | "join" | "task" | "plan" | "share" | null>(
     search.invite ? "join" : null,
   );
   const [code, setCode] = useState(search.invite ?? ""),
@@ -334,6 +311,17 @@ export function TeamPage() {
   const [shared, setShared] = useState({ title: "", text: "", expiresAt: "" });
   const [tab, setTab] = useState<"chat" | "map" | "tasks" | "operations" | "members">("chat");
   const [operationSource, setOperationSource] = useState<string>();
+  const [taskSourceId, setTaskSourceId] = useState<string>();
+  const [messageToLocate, setMessageToLocate] = useState<string>();
+  useEffect(() => {
+    if (tab !== "chat" || !messageToLocate) return;
+    document.getElementById(`team-message-${messageToLocate}`)?.focus();
+    setMessageToLocate(undefined);
+  }, [tab, messageToLocate]);
+  const locateMessage = (messageId: string) => {
+    setMessageToLocate(messageId);
+    setTab("chat");
+  };
   const [draft, setDraft] = useState(""),
     [reply, setReply] = useState<string | undefined>();
   const [mentions, setMentions] = useState<string[]>([]);
@@ -378,6 +366,9 @@ export function TeamPage() {
   });
   const action = useMutation({
     mutationFn: ({ path, body }: { path: string; body: unknown }) => request(path, body),
+    onError: (error) => {
+      if (error instanceof TeamHttpError && error.status === 409) void detail.refetch();
+    },
     onSuccess: () => {
       void detail.refetch();
     },
@@ -527,9 +518,16 @@ export function TeamPage() {
                   </button>
                 </div>
               </header>
-              <nav className="team-tabs" aria-label="项目视图">
+              <nav className="team-tabs max-[760px]:flex-wrap" aria-label="项目视图">
                 {(["chat", "map", "tasks", "operations", "members"] as const).map((item) => (
-                  <button key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>
+                  <button
+                    key={item}
+                    aria-pressed={tab === item}
+                    onClick={() => {
+                      if (item === "operations") setOperationSource(undefined);
+                      setTab(item);
+                    }}
+                  >
                     {
                       {
                         chat: "群聊讨论",
@@ -550,7 +548,7 @@ export function TeamPage() {
                 </div>
               ) : null}
               {data && tab === "map" && (
-                <TeamCollaborationMap key={data.room.id} detail={data} token={session.token} />
+                <TeamCollaborationMap key={data.room.id} team={data} sessionToken={session.token} />
               )}
               {data && tab === "chat" ? (
                 <>
@@ -565,6 +563,7 @@ export function TeamPage() {
                         className={`cc-message ${message.authorKind === "system" ? "team-system" : ""}`}
                         key={message.id}
                         id={`team-message-${message.id}`}
+                        tabIndex={-1}
                       >
                         <span className="cc-owner-avatar">
                           {message.authorKind === "system"
@@ -617,6 +616,31 @@ export function TeamPage() {
                           </div>
                           {message.authorKind !== "system" ? (
                             <div className="team-message-actions">
+                              {owner && (
+                                <button
+                                  type="button"
+                                  className="cc-reply-button"
+                                  onClick={() => {
+                                    setTaskSourceId(message.id);
+                                    setModal("task");
+                                  }}
+                                >
+                                  <ClipboardList size={12} />
+                                  分配为任务
+                                </button>
+                              )}
+                              {owner && (
+                                <button
+                                  type="button"
+                                  className="cc-reply-button"
+                                  onClick={() => {
+                                    setTaskSourceId(message.id);
+                                    setModal("plan");
+                                  }}
+                                >
+                                  拟定任务计划
+                                </button>
+                              )}
                               <button
                                 className="cc-reply-button"
                                 onClick={() => setReply(message.id)}
@@ -718,7 +742,13 @@ export function TeamPage() {
                       负责人验收；各功能通过后再集成回归。
                     </p>
                     {owner ? (
-                      <button className="cc-primary" onClick={() => setModal("task")}>
+                      <button
+                        className="cc-primary"
+                        onClick={() => {
+                          setTaskSourceId(undefined);
+                          setModal("task");
+                        }}
+                      >
                         <Plus size={16} />
                         分配任务
                       </button>
@@ -729,6 +759,7 @@ export function TeamPage() {
                   ) : null}
                   {data.tasks.map((item) => (
                     <TaskCard
+                      onLocateSource={locateMessage}
                       key={item.id}
                       task={item}
                       token={session!.token}
@@ -740,10 +771,10 @@ export function TeamPage() {
                           body: { action: controlAction },
                         })
                       }
-                      review={(reviewAction, note) =>
+                      review={(input) =>
                         action.mutate({
                           path: `/tasks/${item.id}/review`,
-                          body: { action: reviewAction, note },
+                          body: input,
                         })
                       }
                     />
@@ -757,11 +788,20 @@ export function TeamPage() {
                   token={session.token}
                   source={data.messages.find((message) => message.id === operationSource)}
                   clearSource={() => setOperationSource(undefined)}
+                  onLocateSource={locateMessage}
                   onChanged={() => void detail.refetch()}
                 />
               ) : null}
               {data && tab === "members" ? (
                 <section className="team-members">
+                  {isTeamHost() && window.location.protocol === "https:" && (
+                    <TeamMobileDevices
+                      key={session.token}
+                      roomId={data.room.id}
+                      memberId={data.me.id}
+                      token={session.token}
+                    />
+                  )}
                   <p className="team-muted">
                     Agent
                     通过成员本机主动连接。离线时不会代为运行；撤权后连接程序在下次心跳时停止，最长一个租约周期。
@@ -914,9 +954,27 @@ export function TeamPage() {
           </form>
         </Modal>
       ) : null}
+      {modal === "plan" &&
+        data &&
+        session &&
+        data.messages.find((message) => message.id === taskSourceId) && (
+          <Modal title="确认任务计划" close={() => setModal(null)}>
+            <TeamTaskPlanEditor
+              team={data}
+              token={session.token}
+              source={data.messages.find((message) => message.id === taskSourceId)!}
+              onConfirmed={() => {
+                setModal(null);
+                setTab("tasks");
+                void detail.refetch();
+              }}
+            />
+          </Modal>
+        )}
       {modal === "task" && data ? (
         <Modal title="分配开发任务" close={() => setModal(null)}>
           <TeamTaskForm
+            sourceMessage={data.messages.find((message) => message.id === taskSourceId)}
             detail={data}
             save={(input) => task.mutate(input)}
             busy={task.isPending}

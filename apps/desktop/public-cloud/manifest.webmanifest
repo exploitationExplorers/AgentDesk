@@ -8,5 +8,7 @@
   "display": "standalone",
   "background_color": "#090f1b",
   "theme_color": "#090f1b",
-  "icons": [{ "src": "/cloud-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+  "icons": [
+    { "src": "/cloud-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
 }

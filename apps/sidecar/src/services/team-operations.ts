@@ -2,9 +2,12 @@ import {
   AppError,
   ErrorCode,
   TeamImageRecordSearchName,
+  TeamImageRestoreInput,
   TeamOperationAction,
   TeamOperationInput,
   type TeamOperation,
+  type TeamOperationHandoffEvidence,
+  type TeamOperationListQuery,
   type TeamOperationPage,
   type TeamOperationSnapshot,
 } from "@agentdesk/shared";
@@ -12,13 +15,23 @@ import type { BusinessDatabase } from "../db/business-database";
 import type { AsyncDocumentRepository } from "./storage/async-ports";
 import type { TeamActor } from "./team";
 import type { TeamImageConnector } from "./team-image-connector";
-import { imageMutation, verifyImageOperation } from "./team-image-operation";
+import {
+  imageMutation,
+  isImageRestorationSource,
+  readImageRestorationPreview,
+  verifyImageOperation,
+} from "./team-image-operation";
+import {
+  assertRestorationAvailable,
+  readOperationPage,
+  type OperationHistory,
+} from "./team-operation-history";
 
-type OperationHistory = { id: string; items: TeamOperation[] };
 type ApprovedOperation = Extract<TeamOperation, { status: "approved" }>;
 type UnsettledOperation = Extract<TeamOperation, { status: "executing" | "needs_review" }>;
 type Action = TeamOperationAction["action"];
 type Preview = TeamOperation["preview"];
+type Proposal = TeamOperationInput & { restoresOperationId?: string };
 const isUnsettled = (operation: TeamOperation): operation is UnsettledOperation =>
   operation.status === "executing" || operation.status === "needs_review";
 const isSettled = (operation: TeamOperation) =>
@@ -47,23 +60,20 @@ export class TeamOperations {
       sourceMessageId?: string,
     ) => Promise<void>,
     private readonly goal: ProjectGoalTool,
+    private readonly readHandoff: (
+      actor: TeamActor,
+      taskId: string,
+    ) => Promise<TeamOperationHandoffEvidence>,
     private readonly image?: TeamImageConnector,
+    private readonly notifyApproval?: (roomId: string, id: string, label: string) => Promise<void>,
   ) {}
 
-  async list(actor: TeamActor, before?: string): Promise<TeamOperationPage> {
+  async list(actor: TeamActor, query: TeamOperationListQuery = {}): Promise<TeamOperationPage> {
     return this.business
       .transaction(async () => {
         await this.authorize(actor, false);
         const items = (await this.history.get(actor.roomId))?.items ?? [];
-        const cursor = before ? items.findIndex((item) => item.id === before) : -1;
-        if (before && cursor === -1) throw new AppError(ErrorCode.NotFound, "运营记录不存在");
-        const end = cursor + 21;
-        const page = items.slice(cursor + 1, end);
-        return {
-          items: page,
-          nextBefore: items.length > end ? page.at(-1)?.id : undefined,
-          imageConnector: this.image?.describe(actor.roomId),
-        };
+        return readOperationPage(items, query, this.image?.describe(actor.roomId));
       })
       .immediate();
   }
@@ -77,6 +87,20 @@ export class TeamOperations {
     return result;
   }
 
+  async listPendingApprovals(actor: TeamActor): Promise<TeamOperation[]> {
+    await this.authorize(actor, true);
+    const operations = (await this.history.get(actor.roomId))?.items ?? [];
+    return operations
+      .filter((operation) => operation.status === "pending")
+      .slice(-30)
+      .reverse();
+  }
+
+  async readApproval(actor: TeamActor, operationId: string): Promise<TeamOperation> {
+    const { operation } = await this.authorizedOperation(actor, operationId);
+    return operation;
+  }
+
   async request(actor: TeamActor, raw: unknown): Promise<TeamOperation> {
     const input = TeamOperationInput.parse(raw);
     if (input.tool === "project.goal.update")
@@ -85,32 +109,70 @@ export class TeamOperations {
         before: await this.goal.read(actor),
         after: input.value,
       }));
-    const existing = await this.business
+    const proposal = await this.business
       .transaction(async () => {
         await this.authorize(actor, false, input.sourceMessageId);
-        return this.existingProposal(actor, input, await this.history.get(actor.roomId));
+        const existing = this.existingProposal(actor, input, await this.history.get(actor.roomId));
+        if (existing) return { existing };
+        return {
+          handoff: input.sourceTaskId
+            ? await this.readHandoff(actor, input.sourceTaskId)
+            : undefined,
+        };
       })
       .immediate();
-    if (existing) return existing;
+    if (proposal.existing) return proposal.existing;
     const target = await this.imageConnector().preview(actor.roomId, input.targetId);
+    if (proposal.handoff && proposal.handoff.environment !== target.connector.environment)
+      throw new AppError(ErrorCode.Conflict, "交接环境与图片连接器不一致");
     return this.saveProposal(actor, input, async () => ({
       ...target,
+      handoff: proposal.handoff,
       targetId: input.targetId,
       after: input.value,
     }));
   }
 
-  private saveProposal(
+  async restoreImage(actor: TeamActor, originalId: string, raw: unknown) {
+    const { requestId } = TeamImageRestoreInput.parse(raw);
+    const { history, operation: original } = await this.authorizedOperation(
+      actor,
+      originalId,
+      false,
+    );
+    if (!isImageRestorationSource(original))
+      throw new AppError(ErrorCode.Conflict, "仅可从已完成的图片更新发起恢复");
+    const input: Proposal = {
+      requestId,
+      tool: original.tool,
+      targetId: original.preview.targetId,
+      value: original.preview.before.value,
+      restoresOperationId: originalId,
+    };
+    const existing = this.existingProposal(actor, input, history);
+    if (existing) return existing;
+    assertRestorationAvailable(history.items, originalId);
+    const preview = await readImageRestorationPreview(
+      this.imageConnector(),
+      actor.roomId,
+      original,
+    );
+    return this.saveProposal(actor, input, async () => preview);
+  }
+
+  private async saveProposal(
     actor: TeamActor,
-    input: TeamOperationInput,
+    input: Proposal,
     readPreview: () => Promise<Preview>,
   ) {
-    return this.business
+    const result = await this.business
       .transaction(async () => {
         await this.authorize(actor, false, input.sourceMessageId);
         const history = (await this.history.get(actor.roomId)) ?? { id: actor.roomId, items: [] };
         const existing = this.existingProposal(actor, input, history);
-        if (existing) return existing;
+        if (existing) return { operation: existing, created: false };
+        if (input.restoresOperationId)
+          assertRestorationAvailable(history.items, input.restoresOperationId);
         if (history.items.length >= 200)
           throw new AppError(ErrorCode.Conflict, "项目运营记录已达到上限");
         const preview = await readPreview();
@@ -126,14 +188,19 @@ export class TeamOperations {
         };
         history.items.unshift(operation);
         await this.history.put(history);
-        return operation;
+        return { operation, created: true };
       })
       .immediate();
+    if (result.created && this.notifyApproval)
+      void this.notifyApproval(actor.roomId, result.operation.id, result.operation.tool).catch(
+        () => undefined,
+      );
+    return result.operation;
   }
 
   private existingProposal(
     actor: TeamActor,
-    input: TeamOperationInput,
+    input: Proposal,
     history: OperationHistory | undefined,
   ) {
     const existing = history?.items.find((operation) => operation.id === input.requestId);
@@ -143,8 +210,11 @@ export class TeamOperations {
         existing.requester.kind !== actor.kind ||
         existing.tool !== input.tool ||
         existing.preview.after !== input.value ||
+        existing.preview.restoresOperationId !== input.restoresOperationId ||
         existing.sourceMessageId !== input.sourceMessageId ||
-        (input.tool === "record.image.update" && existing.preview.targetId !== input.targetId))
+        (input.tool === "record.image.update" &&
+          (existing.preview.targetId !== input.targetId ||
+            existing.preview.handoff?.taskId !== input.sourceTaskId)))
     )
       throw new AppError(ErrorCode.IdempotencyConflict, "请求 ID 已用于另一项运营操作");
     return existing;
@@ -167,7 +237,7 @@ export class TeamOperations {
           operation.status === "approved"
         ) {
           const image = this.imageConnector();
-          image.check(imageMutation(actor.roomId, operation));
+          image.checkWrite(imageMutation(actor.roomId, operation));
           const started = {
             ...operation,
             status: "executing",
@@ -185,8 +255,8 @@ export class TeamOperations {
     return this.finishImage(actor, step.operation, step.remote === "write");
   }
 
-  private async authorizedOperation(actor: TeamActor, id: string) {
-    await this.authorize(actor, true);
+  private async authorizedOperation(actor: TeamActor, id: string, owner = true) {
+    await this.authorize(actor, owner);
     const history = await this.history.get(actor.roomId);
     const operation = history?.items.find((item) => item.id === id);
     if (!history || !operation) throw new AppError(ErrorCode.NotFound, "运营操作不存在");
@@ -199,6 +269,9 @@ export class TeamOperations {
     action: Action,
   ): Promise<TeamOperation> {
     const actorAt = attribution(actor);
+    // A lost response can be retried from either UI without replacing the original decision.
+    if (action === "approve" && operation.status === "approved") return operation;
+    if (action === "reject" && operation.status === "rejected") return operation;
     if (action === "approve" && operation.status === "pending")
       return { ...operation, status: "approved", approval: actorAt };
     if (action === "reject" && operation.status === "pending")

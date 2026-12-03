@@ -11,6 +11,12 @@
       "archiveSha256": "58a5ff5cc8f2200e458bea22e329d5c1994aa1b111d499ca46ec2411d58239ca",
       "archiveRoot": "node-v24.11.1-linux-x64",
       "sha256": "5796fd9700e83170bc7ddfdf7f18858c794a9f91cb39dd6f9e95060b292f2563"
+    },
+    "darwin-arm64": {
+      "url": "https://nodejs.org/dist/v24.11.1/node-v24.11.1-darwin-arm64.tar.gz",
+      "archiveSha256": "b05aa3a66efe680023f930bd5af3fdbbd542794da5644ca2ad711d68cbd4dc35",
+      "archiveRoot": "node-v24.11.1-darwin-arm64",
+      "sha256": "4255a388254ca4319e2f95f1da375d5deaddf25baf9c7c85070b67f9543b15d0"
     }
   }
 }

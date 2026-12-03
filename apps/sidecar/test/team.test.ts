@@ -3,6 +3,7 @@ import { openDatabase, type DbHandle } from "../src/db/client";
 import { TeamService } from "../src/services/team";
 import { createTeamApp } from "../src/team-app";
 import {
+  PrimaryTeamRepositoryId,
   TeamExecutionPage,
   type TeamSession,
   type TeamTask,
@@ -53,6 +54,61 @@ async function task(root: Awaited<ReturnType<typeof actor>>, member: string, ext
   });
 }
 const delivery = { revision, summary: "已实现接口", checks: [{ name: "API 单测", exitCode: 0 }] };
+
+it("整份任务计划经负责人确认后原子分配，重试复用回执并保留计划内依赖", async () => {
+  const { root, human, friend } = await fixture();
+  const source = await service.message(human, {
+    requestId: randomUUID(),
+    content: "更新接口和客户端",
+  });
+  const assignment = {
+    title: "更新接口",
+    instructions: "更新接口契约",
+    assigneeId: friend.member.id,
+    acceptance: ["契约测试通过"],
+  };
+  const plan = {
+    requestId: randomUUID(),
+    sourceMessageId: source.id,
+    assignments: [assignment, { ...assignment, title: "更新客户端", prerequisitePositions: [0] }],
+  };
+  await expect(service.confirmTaskPlan(human, plan)).rejects.toThrow("项目负责人");
+  await expect(
+    service.confirmTaskPlan(root, {
+      ...plan,
+      assignments: [assignment, { ...assignment, prerequisitePositions: [1] }],
+    }),
+  ).rejects.toThrow("前面列出的任务");
+  expect((await service.detail(root)).tasks).toHaveLength(0);
+  const first = await service.confirmTaskPlan(root, plan);
+  const repeated = await service.confirmTaskPlan(root, plan);
+  expect(repeated).toEqual(first);
+  expect(first[1]?.dependsOn).toEqual([first[0]?.id]);
+  await expect(
+    service.confirmTaskPlan(root, { ...plan, assignments: [assignment] }),
+  ).rejects.toThrow("首次提交不一致");
+  const room = await service.detail(root);
+  expect(room.tasks).toHaveLength(2);
+  expect(
+    room.messages.filter((message) => message.content.includes("已确认任务计划")),
+  ).toHaveLength(1);
+});
+
+it("需求消息只可关联本项目讨论，旧任务无需来源", async () => {
+  const { root, human, friend } = await fixture();
+  const source = await service.message(human, { content: "统一错误码", requestId: randomUUID() });
+  const otherProject = await service.create(project);
+  await expect(
+    task(await actor(otherProject), otherProject.member.id, { sourceMessageId: source.id }),
+  ).rejects.toThrow("需求来源");
+  const linkedTask = await task(root, friend.member.id, { sourceMessageId: source.id });
+  await task(root, friend.member.id);
+  const { tasks } = await service.detail(human);
+  expect(tasks.find((candidate) => candidate.id === linkedTask.id)?.sourceMessageId).toBe(
+    source.id,
+  );
+  expect(tasks.filter((candidate) => !candidate.sourceMessageId)).toHaveLength(1);
+});
 
 it("执行记录按房间与租约授权，去重、脱敏、分页、限量并保留重试历史", async () => {
   const { root, human, friend, bot } = await fixture();
@@ -488,12 +544,51 @@ it("失败检查不能验收，Agent 不能拍板；集成等所有依赖通过�
   const retry = (await service.claim(bot))!;
   await service.submit(bot, dev.id, { lease: retry.lease, delivery });
   await service.review(root, dev.id, { action: "approve", note: "已复核" });
+  const history = await new TeamService(db.db).executionPage(root, dev.id);
+  expect(history.entries.map(({ attempt, kind, text }) => ({ attempt, kind, text }))).toEqual([
+    { attempt: 1, kind: "stage", text: `执行器交付：${claim.task.branch} @ ${revision}` },
+    { attempt: 1, kind: "check", text: "执行器上报检查：单测（退出码 1）" },
+    { attempt: 2, kind: "stage", text: `执行器交付：${retry.task.branch} @ ${revision}` },
+    { attempt: 2, kind: "check", text: "执行器上报检查：API 单测（退出码 0）" },
+  ]);
   const aggregate = (await service.claim(bot))!;
   expect(aggregate.task.id).toBe(integration.id);
   expect(aggregate.dependencies[0]?.delivery?.revision).toBe(revision);
   await expect(
     service.review(root, dev.id, { action: "revise", note: "修改已验收版本" }),
   ).rejects.toThrow("已结束");
+});
+
+it("拒绝针对旧执行次数或不同提交的验收，即使更新后的交付已通过检查", async () => {
+  const { owner, root, friend, human, bot } = await fixture();
+  const assignedTask = await task(root, friend.member.id);
+  const submit = async () => {
+    await service.control(human, assignedTask.id, { action: "accept" });
+    const claim = await service.claim(bot);
+    if (!claim) throw new Error("Missing task lease");
+    return service.submit(bot, claim.task.id, { lease: claim.lease, delivery });
+  };
+  const first = await submit();
+  await service.review(root, first.id, { action: "revise", note: "重新核对交付" });
+  const second = await submit();
+  const app = createTeamApp(service, { adminKey: admin });
+  const path = `/team-api/v1/tasks/${assignedTask.id}/review`;
+  const approve = (expectedDelivery: { attempt: number; revision: string }) =>
+    app.request(path, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${owner.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "approve", note: "检查已通过", expectedDelivery }),
+    });
+
+  expect((await approve({ attempt: first.attempt, revision })).status).toBe(409);
+  expect((await approve({ attempt: second.attempt, revision: "c".repeat(40) })).status).toBe(409);
+  expect((await service.detail(root)).tasks.find((item) => item.id === assignedTask.id)).toEqual(
+    second,
+  );
+  expect((await approve({ attempt: second.attempt, revision })).status).toBe(200);
+  expect(
+    (await service.detail(root)).tasks.find((item) => item.id === assignedTask.id)?.status,
+  ).toBe("approved");
 });
 
 it("仓库绑定只允许负责人在本项目登记，存量项目保留主仓配置", async () => {
@@ -555,6 +650,63 @@ it("第二仓任务等待跨仓依赖验收，只由匹配仓库的 Runner 领�
   const claim = await service.claim(bot, checkout);
   expect(claim?.task.id).toBe(web.id);
   expect(claim?.dependencies).toMatchObject([{ id: upstream.id, status: "approved", delivery }]);
+});
+
+it("只刷新匹配仓库的执行器心跳，重新配对或撤权后清除仓库记录", async () => {
+  const { root, bot, human, friend } = await fixture();
+  const binding = await service.addRepository(root, {
+    name: "Web",
+    repository: "https://github.com/team/web.git",
+    baseRevision: base,
+  });
+  const assigned = await task(root, friend.member.id, { repositoryId: binding.id });
+  const readMember = async () => (await service.detail(human)).me;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const advance = () => vi.setSystemTime(Date.now() + 1000);
+  const now = () => new Date().toISOString();
+
+  expect(
+    await service.claim(bot, { repository: "https://github.com/team/unknown.git" }),
+  ).toBeNull();
+  expect((await readMember()).workerSeenAt).toBeUndefined();
+  expect(await service.claim(bot)).toBeNull();
+  const primaryHeartbeat = now();
+  advance();
+  const checkout = { repository: binding.repository.replace(/\.git$/, "/") };
+  expect(await service.claim(bot, checkout)).toBeNull();
+  expect((await readMember()).workerRepositorySeenAt).toEqual({
+    [PrimaryTeamRepositoryId]: primaryHeartbeat,
+    [binding.id]: now(),
+  });
+
+  advance();
+  await service.control(human, assigned.id, { action: "accept" });
+  const claim = await service.claim(bot, checkout);
+  if (!claim) throw new Error("Matching runner did not claim the task");
+  advance();
+  await service.progress(bot, assigned.id, { lease: claim.lease, progress: "正在开发" });
+  expect((await readMember()).workerRepositorySeenAt).toEqual({
+    [PrimaryTeamRepositoryId]: primaryHeartbeat,
+    [binding.id]: now(),
+  });
+  advance();
+  await service.appendExecution(bot, assigned.id, {
+    lease: claim.lease,
+    entries: [{ id: randomUUID(), kind: "stage", text: "开始测试" }],
+  });
+  expect((await readMember()).workerRepositorySeenAt).toEqual({
+    [PrimaryTeamRepositoryId]: primaryHeartbeat,
+    [binding.id]: now(),
+  });
+
+  const ticket = await service.pairCode(human);
+  const replacement = await service.pair({ code: ticket.code, name: "新执行器" });
+  await expect(service.claim(bot, checkout)).rejects.toThrow("撤销");
+  expect((await readMember()).workerRepositorySeenAt).toBeUndefined();
+  expect(await service.claim(await actor(replacement), checkout)).toBeNull();
+  expect((await readMember()).workerRepositorySeenAt).toEqual({ [binding.id]: now() });
+  await service.revoke(root, friend.member.id, true);
+  expect((await readMember()).workerRepositorySeenAt).toBeUndefined();
 });
 
 it("持久化中只保存凭证摘要；重建服务不重放正在执行的任务", async () => {

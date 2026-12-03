@@ -7,8 +7,9 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { executeTeamTask, LocalTeamRunner, runTeamProcess } from "../src/team/runner.js";
 import { parseCommand } from "../src/args.js";
-import { teamOrigin, teamRequest } from "../src/team/client.js";
-import type { TeamClaim } from "@agentdesk/shared";
+import { saveTeamConnection, teamOrigin, teamRequest } from "../src/team/client.js";
+import { teamCommand } from "../src/team/commands.js";
+import { TeamImageRestoreInput, TeamOperationInput, type TeamClaim } from "@agentdesk/shared";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8", windowsHide: true }).trim();
@@ -26,6 +27,162 @@ test("team 命令解析与服务器地址不允许凭据或非 TLS 公网", () =
   assert.throws(() => teamOrigin("https://user:password@example.com"));
   assert.equal(teamOrigin("http://127.0.0.1:17895"), "http://127.0.0.1:17895");
 });
+
+test("paired agent can propose from chat with or without a handoff and retry it", async (context) => {
+  const home = mkdtempSync(join(tmpdir(), "agentdesk-team-image-"));
+  context.after(() => rmSync(home, { recursive: true, force: true }));
+  const server = "https://example.com";
+  const token = "t".repeat(32);
+  saveTeamConnection(home, { server, token, roomId: "catalog-room", memberId: "operator" });
+  const requestId = randomUUID();
+  const taskId = randomUUID();
+  const sourceMessageId = randomUUID();
+  const targetId = "test-item";
+  const imageUrl = "https://images.example.com/example.webp";
+  const expected = {
+    requestId,
+    tool: "record.image.update",
+    sourceTaskId: taskId,
+    sourceMessageId,
+    targetId,
+    value: imageUrl,
+  };
+  const requests: TeamOperationInput[] = [];
+  const operation = {
+    id: requestId,
+    tool: expected.tool,
+    sourceMessageId,
+    requester: { memberId: "operator", kind: "agent", at: "2026-12-02T01:00:00Z" },
+    status: "pending",
+    preview: { targetId, before: { value: "", revision: "v1" }, after: imageUrl },
+  };
+  const outputs: unknown[] = [];
+  context.mock.method(console, "info", (json: string) => outputs.push(JSON.parse(json)));
+  context.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    assert.equal(new Headers(options.headers).get("Authorization"), `Bearer ${token}`);
+    if (options.method === "GET") {
+      assert.equal(url, `${server}/team-api/v1/operations?sourceMessageId=${sourceMessageId}`);
+      return Response.json({
+        items: [operation, { ...operation, id: randomUUID(), sourceMessageId: randomUUID() }],
+      });
+    }
+    assert.equal(url, `${server}/team-api/v1/operations`);
+    assert.equal(options.method, "POST");
+    assert.ok(typeof options.body === "string");
+    const body: unknown = JSON.parse(options.body);
+    const input = TeamOperationInput.parse(body);
+    requests.push(input);
+    return Response.json({ ...operation, id: input.requestId });
+  });
+  const { positionals, values } = parseCommand([
+    "team",
+    "propose-image",
+    taskId,
+    targetId,
+    imageUrl,
+    "--request-id",
+    requestId,
+    "--source-message-id",
+    sourceMessageId,
+  ]);
+  for (let attempt = 0; attempt < 2; attempt++)
+    await teamCommand(home, "propose-image", positionals.slice(1), values);
+  await assert.rejects(() =>
+    teamCommand(home, "propose-image", [taskId, targetId, "http://example.com/img"], values),
+  );
+  assert.throws(() => parseCommand(["team", "propose-image", targetId, imageUrl]));
+  assert.throws(() => parseCommand(["team", "operations", "--request-id", requestId]));
+  assert.throws(() =>
+    parseCommand(["team", "find-image", "sample", "--source-message-id", sourceMessageId]),
+  );
+  const chatRequestId = randomUUID();
+  const chat = parseCommand([
+    "team",
+    "propose-image",
+    targetId,
+    imageUrl,
+    "--source-message-id",
+    sourceMessageId,
+    "--request-id",
+    chatRequestId,
+  ]);
+  await teamCommand(home, "propose-image", chat.positionals.slice(1), chat.values);
+  const operations = parseCommand(["team", "operations", "--source-message-id", sourceMessageId]);
+  await teamCommand(home, "operations", [], operations.values);
+  const { sourceTaskId: _handoff, ...chatProposal } = expected;
+  assert.deepEqual(requests, [expected, expected, { ...chatProposal, requestId: chatRequestId }]);
+  assert.deepEqual(outputs, [
+    operation,
+    operation,
+    { ...operation, id: chatRequestId },
+    { items: [operation] },
+  ]);
+});
+
+test("paired agent can look up candidates and request recovery with a stable ID", async (context) => {
+  const home = mkdtempSync(join(tmpdir(), "agentdesk-team-restore-"));
+  context.after(() => rmSync(home, { recursive: true, force: true }));
+  const server = "https://example.com";
+  const token = "t".repeat(32);
+  saveTeamConnection(home, { server, token, roomId: "catalog-room", memberId: "operator" });
+  const originalId = randomUUID();
+  const requestId = randomUUID();
+  const candidates = {
+    items: [
+      { id: "sample-a", name: "Example & Item" },
+      { id: "sample-b", name: "Example & Item" },
+    ],
+  };
+  const preview = {
+    id: requestId,
+    tool: "record.image.update",
+    requester: { memberId: "operator", kind: "agent", at: "2026-12-02T01:00:00Z" },
+    status: "pending",
+    preview: {
+      targetId: "sample-b",
+      before: { value: "https://example.com/image.webp", revision: "v2" },
+      after: "",
+      restoresOperationId: originalId,
+    },
+  };
+  const outputs: unknown[] = [];
+  context.mock.method(console, "info", (json: string) => outputs.push(JSON.parse(json)));
+  const fetcher = context.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, options: RequestInit) => {
+      assert.equal(new Headers(options.headers).get("Authorization"), `Bearer ${token}`);
+      const parsed = new URL(url);
+      assert.equal(parsed.origin, server);
+      if (options.method === "GET") {
+        assert.equal(parsed.pathname, "/team-api/v1/operations/image-records");
+        assert.equal(parsed.searchParams.get("name"), "Example & Item");
+        return Response.json(candidates);
+      }
+      assert.equal(options.method, "POST");
+      assert.equal(parsed.pathname, `/team-api/v1/operations/${originalId}/restore`);
+      assert.ok(typeof options.body === "string");
+      assert.deepEqual(TeamImageRestoreInput.parse(JSON.parse(options.body)), { requestId });
+      return Response.json(preview, { status: 201 });
+    },
+  );
+  const run = async (...argv: string[]) => {
+    const {
+      positionals: [action, ...words],
+      values,
+    } = parseCommand(["team", ...argv]);
+    assert.ok(action);
+    await teamCommand(home, action, words, values);
+  };
+  await run("find-image", " Example & Item ");
+  await run("propose-image-restore", originalId, "--request-id", requestId);
+  await run("propose-image-restore", originalId, "--request-id", requestId);
+  await assert.rejects(() => run("propose-image-restore", "../operations"));
+  await assert.rejects(() => run("find-image", "  "));
+  assert.equal(fetcher.mock.callCount(), 3);
+  assert.deepEqual(outputs, [candidates, preview, preview]);
+});
+
 test("真实 Git worktree、个人 Agent 进程、检查、推送与多分支集成", async () => {
   const directory = mkdtempSync(join(tmpdir(), "agentdesk-team-"));
   const bare = join(directory, "remote.git"),
@@ -91,7 +248,15 @@ if(feature==='secret-history') {
   try {
     const a = claim("accounts"),
       b = claim("messages");
-    async function run(input: TeamClaim, feature: string, checkout = repo) {
+    async function run(
+      input: TeamClaim,
+      feature: string,
+      checkout = repo,
+      options: {
+        confirm?: (message: string) => Promise<boolean>;
+        checkScript?: string;
+      } = {},
+    ) {
       const config = LocalTeamRunner.parse({
         executor: "custom",
         command: process.execPath,
@@ -102,7 +267,8 @@ if(feature==='secret-history') {
             command: process.execPath,
             args: [
               "-e",
-              "if(require('node:child_process').execFileSync('git',['status','--porcelain']).length)process.exit(1)",
+              options.checkScript ??
+                "if(require('node:child_process').execFileSync('git',['status','--porcelain']).length)process.exit(1)",
             ],
           },
         ],
@@ -112,7 +278,7 @@ if(feature==='secret-history') {
         repo: checkout,
         config,
         signal: new AbortController().signal,
-        confirm: async () => true,
+        confirm: options.confirm ?? (async () => true),
         summarize: async () => "已完成并检查",
         progress: () => undefined,
       });
@@ -173,6 +339,53 @@ if(feature==='secret-history') {
       webDelivery.revision,
     );
     assert.equal(git(directory, "--git-dir", bare, "branch", "--list", web.task.branch), "");
+
+    const changedDuringCheck = claim("检查期间产生新提交");
+    await assert.rejects(
+      run(changedDuringCheck, "changed-during-check", repo, {
+        checkScript: `require('node:child_process').execFileSync('git', ['commit', '--allow-empty', '-m', 'unexpected commit'])`,
+      }),
+      /检查期间提交已改变/,
+    );
+    assert.equal(
+      git(directory, "--git-dir", bare, "branch", "--list", changedDuringCheck.task.branch),
+      "",
+    );
+
+    const changedDuringConfirmation = claim("确认期间产生新提交");
+    const deliveryWorktree = join(
+      directory,
+      ".repo-team-worktrees",
+      `${changedDuringConfirmation.task.id}-${changedDuringConfirmation.task.attempt}`,
+    );
+    const delivery = await run(changedDuringConfirmation, "reviewed", repo, {
+      confirm: async (message) => {
+        if (!message.startsWith("将向团队仓库推送分支")) return true;
+        const reviewedRevision = git(deliveryWorktree, "rev-parse", "HEAD");
+        assert.ok(message.includes(`提交 ${reviewedRevision}\n文件：\nreviewed.txt\n`));
+        writeFileSync(join(deliveryWorktree, "unreviewed.txt"), "unreviewed");
+        git(deliveryWorktree, "add", "unreviewed.txt");
+        git(deliveryWorktree, "commit", "-m", "add unreviewed change");
+        return true;
+      },
+    });
+    assert.equal(git(deliveryWorktree, "rev-parse", "HEAD^"), delivery.revision);
+    assert.equal(
+      git(directory, "--git-dir", bare, "rev-parse", changedDuringConfirmation.task.branch),
+      delivery.revision,
+    );
+
+    const declinedDelivery = claim("拒绝交付");
+    await assert.rejects(
+      run(declinedDelivery, "declined-delivery", repo, {
+        confirm: async (message) => !message.startsWith("将向团队仓库推送分支"),
+      }),
+      /本机成员未批准交付/,
+    );
+    assert.equal(
+      git(directory, "--git-dir", bare, "branch", "--list", declinedDelivery.task.branch),
+      "",
+    );
 
     const secretHistory = claim("历史中的秘密也不能推送");
     await assert.rejects(run(secretHistory, "secret-history"), /疑似密钥/);

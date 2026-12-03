@@ -24,7 +24,9 @@ export async function classifyShellCommand(
       models: resolved,
       schema: Verdict,
       maxTokens: 150,
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(8000)])
+        : AbortSignal.timeout(8000),
       systemPrompt:
         "判断这条 shell 命令是否是常见安全操作的变体（只读查看、版本查询、构建/测试等无副作用操作）。" +
         "不确定就返回 safe:false。只看命令本身，不要臆测用户意图。reason 用一句中文，不超过 40 字。",

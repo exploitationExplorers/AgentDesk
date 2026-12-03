@@ -5,7 +5,7 @@ import {
   ErrorCode,
   TeamImageRecordId,
   TeamImageRecordSearchResult,
-  TeamImageUrl,
+  TeamImageValue,
   TeamOperationSnapshot,
 } from "@agentdesk/shared";
 import { z } from "zod";
@@ -23,8 +23,9 @@ const Config = z.strictObject({
     .regex(/^[\x21-\x7e]+$/),
   recordIds: z.array(TeamImageRecordId).min(1).max(200),
   searchByName: z.literal(true).optional(),
+  restoreImages: z.literal(true).optional(),
 });
-const Snapshot = TeamOperationSnapshot.extend({ value: z.union([TeamImageUrl, z.literal("")]) });
+const Snapshot = TeamOperationSnapshot.extend({ value: TeamImageValue });
 const RecordResponse = z.object({
   id: TeamImageRecordId,
   name: z.string().min(1).max(200),
@@ -35,7 +36,7 @@ const ReceiptResponse = z.object({
   id: z.string().regex(/^[a-f0-9]{64}$/),
   recordId: TeamImageRecordId,
   expectedRevision: Snapshot.shape.revision,
-  requestedValue: TeamImageUrl,
+  requestedValue: TeamImageValue,
   snapshot: Snapshot,
 });
 export type TeamImageReceipt = z.infer<typeof ReceiptResponse>;
@@ -46,6 +47,7 @@ export type TeamImageMutation = {
   binding: string;
   expectedRevision: string;
   value: string;
+  restoration: boolean;
 };
 
 const normalizeName = (name: string) => name.normalize("NFKC").toLowerCase();
@@ -83,6 +85,7 @@ export class TeamImageConnector {
         name: this.config.name,
         environment: this.config.environment,
         searchByName: this.config.searchByName,
+        restoreImages: this.config.restoreImages,
       };
   }
 
@@ -127,8 +130,14 @@ export class TeamImageConnector {
       throw new AppError(ErrorCode.Conflict, "连接器配置已变更，无法使用原预览执行或核对");
   }
 
-  async write(mutation: TeamImageMutation) {
+  checkWrite(mutation: TeamImageMutation) {
     this.check(mutation);
+    if (mutation.restoration && !this.config.restoreImages)
+      throw new AppError(ErrorCode.Forbidden, "测试连接器未启用图片恢复");
+  }
+
+  async write(mutation: TeamImageMutation) {
+    this.checkWrite(mutation);
     const id = this.key(mutation.roomId, mutation.operationId);
     const response = await this.fetcher(
       new URL(`records/${mutation.targetId}/image`, this.endpoint),

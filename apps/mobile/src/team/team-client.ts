@@ -2,10 +2,15 @@ import {
   TeamCredentialInput,
   TeamDetail,
   TeamExecutionPage,
+  TeamMobileDeviceCode,
+  TeamMobileSession,
+  TeamOperation,
   TeamSession,
   TeamTask,
+  type TeamMobileApprovalInput,
 } from "@agentdesk/shared";
 import type { ZodType } from "zod";
+import type { TeamMobileNotificationRegistration } from "@agentdesk/shared";
 import { z } from "zod";
 import { emptyExecutionHistory, mergeExecutionPage } from "./team-execution-history";
 import { readExecutionStream } from "./team-execution-stream";
@@ -38,6 +43,7 @@ export interface TeamConnection {
   roomId: string;
   memberId: string;
   roomName: string;
+  deviceId?: string;
 }
 
 type TeamFetch = (
@@ -112,6 +118,33 @@ export function createTeamClient(fetchTeam: TeamFetch) {
       const origin = teamOrigin(address);
       const credential = TeamCredentialInput.safeParse({ name: name.trim(), code: code.trim() });
       if (!credential.success) throw new TeamClientError("invalidInvite");
+      if (TeamMobileDeviceCode.safeParse(credential.data.code).success) {
+        const { token, room, member, device } = await request(
+          origin,
+          "/mobile-pair",
+          TeamMobileSession,
+          {
+            body: credential.data,
+            signal,
+          },
+        );
+        if (
+          !token ||
+          member.revoked ||
+          member.roomId !== room.id ||
+          device.memberId !== member.id
+        ) {
+          throw new TeamClientError("unavailable");
+        }
+        return {
+          origin,
+          token,
+          roomId: room.id,
+          memberId: member.id,
+          roomName: room.name,
+          deviceId: device.id,
+        };
+      }
       const { token, room, member } = await request(origin, "/join", TeamSession, {
         body: credential.data,
         signal,
@@ -120,6 +153,73 @@ export function createTeamClient(fetchTeam: TeamFetch) {
         throw new TeamClientError("unavailable");
       }
       return { origin, token, roomId: room.id, memberId: member.id, roomName: room.name };
+    },
+    async revokeDevice(connection: TeamConnection, signal: AbortSignal) {
+      if (!connection.deviceId) return;
+      try {
+        await request(
+          connection.origin,
+          `/mobile-devices/${encodeURIComponent(connection.deviceId)}/revoke`,
+          z.object({ ok: z.literal(true) }),
+          {
+            token: connection.token,
+            body: {},
+            signal,
+          },
+        );
+      } catch (error) {
+        if (!(error instanceof TeamClientError) || error.issue !== "sessionExpired") throw error;
+      }
+    },
+    registerNotification(
+      connection: TeamConnection,
+      input: TeamMobileNotificationRegistration,
+      signal: AbortSignal,
+    ) {
+      return request(
+        connection.origin,
+        "/mobile-notifications",
+        z.object({ ok: z.literal(true) }),
+        {
+          token: connection.token,
+          body: input,
+          signal,
+        },
+      );
+    },
+    approvals(connection: TeamConnection, signal: AbortSignal) {
+      return request(connection.origin, "/mobile-approvals", TeamOperation.array().max(30), {
+        token: connection.token,
+        signal,
+      });
+    },
+    approval(connection: TeamConnection, operationId: string, signal: AbortSignal) {
+      return request(
+        connection.origin,
+        `/mobile-approvals/${encodeURIComponent(operationId)}`,
+        TeamOperation,
+        {
+          token: connection.token,
+          signal,
+        },
+      );
+    },
+    decideApproval(
+      connection: TeamConnection,
+      operationId: string,
+      body: TeamMobileApprovalInput,
+      signal: AbortSignal,
+    ) {
+      return request(
+        connection.origin,
+        `/mobile-approvals/${encodeURIComponent(operationId)}`,
+        TeamOperation,
+        {
+          token: connection.token,
+          body,
+          signal,
+        },
+      );
     },
     async room(connection: TeamConnection, signal?: AbortSignal) {
       const { origin, token, roomId, memberId } = connection;

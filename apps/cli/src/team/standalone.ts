@@ -9,8 +9,12 @@ const help = `AgentDesk 团队连接端
 agentdesk-team pair --server https://你的团队地址
 agentdesk-team read
 agentdesk-team say "项目讨论"
-agentdesk-team operations
+agentdesk-team operations [--source-message-id UUID]
 agentdesk-team propose-goal "新的项目目标"
+agentdesk-team find-image "记录名称"
+agentdesk-team propose-image 联调任务ID 记录ID https://图片地址 [--request-id UUID] [--source-message-id UUID]
+agentdesk-team propose-image 记录ID https://图片地址 --source-message-id UUID [--request-id UUID]
+agentdesk-team propose-image-restore 原操作ID [--request-id UUID]
 agentdesk-team work --repo 仓库根目录 --runner-config 本机配置.json
 
 每个项目可通过 --data-dir 指定独立连接目录。

@@ -25,5 +25,13 @@ After a stream closes, the app hides records until access is confirmed again,
 then resumes from the last successful cursor. Records stay in memory while
 the task is open. Only connection credentials are saved in native secure storage.
 
-The current workflow is read-only after joining. Device-level authorization,
-push notifications, and approvals are separate roadmap items.
+Device pairing creates a revocable device credential. Owner devices can review
+pending operations and approve or reject them. Approval links contain only the
+room and operation IDs; the app resolves them against saved connections and
+reloads the authoritative server state before showing a decision.
+
+Owner devices can register Expo push tokens. The team service sends best-effort
+approval notifications through Expo Push Service, and notification taps reopen
+the approval by its IDs. Configure an EAS project ID and build a native iOS or
+Android app to validate remote push delivery; Web and Expo Go do not provide the
+same production push path.

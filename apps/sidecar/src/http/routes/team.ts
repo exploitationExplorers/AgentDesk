@@ -3,12 +3,14 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { z } from "zod";
-import { AppError, ErrorCode } from "@agentdesk/shared";
+import { AppError, ErrorCode, TeamMobileApprovalInput } from "@agentdesk/shared";
 import type { TeamService, TeamActor } from "../../services/team";
 import { teamOperationRoutes } from "./team-operations";
 import { streamTeamExecution } from "../team-execution-sse";
 
 const executionCursor = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const mobileReadPath = /^\/team-api\/v1\/(?:room|tasks\/[^/]+\/events(?:\/stream)?)$/;
+const mobileApprovalPath = /^\/team-api\/v1\/mobile-approvals(?:\/[^/]+)?$/;
 
 const safeEqual = (left: string, right: string) => {
   const a = Buffer.from(left),
@@ -51,14 +53,31 @@ export function teamRoutes(
       attempts = 0;
     }
     const path = c.req.path.split("/").at(-1);
-    if (["join", "pair", "create"].includes(path ?? "")) {
+    if (c.req.method === "POST" && ["join", "pair", "create", "mobile-pair"].includes(path ?? "")) {
       if (++attempts > 120) return c.json({ error: { message: "尝试过于频繁，请稍后再试" } }, 429);
       return next();
     }
     const authorization = c.req.header("authorization") ?? "";
     if (!authorization.startsWith("Bearer "))
       throw new AppError(ErrorCode.Unauthorized, "请先加入项目");
-    c.set("actor", await service.authenticate(authorization.slice(7)));
+    const actor = await service.authenticate(authorization.slice(7));
+    if (actor.deviceId) {
+      const canRead = c.req.method === "GET" && mobileReadPath.test(c.req.path);
+      const canRevokeSelf =
+        c.req.method === "POST" &&
+        c.req.path === `/team-api/v1/mobile-devices/${actor.deviceId}/revoke`;
+      const canRegisterNotifications =
+        c.req.method === "POST" && c.req.path === "/team-api/v1/mobile-notifications";
+      if (
+        !canRead &&
+        !canRevokeSelf &&
+        !canRegisterNotifications &&
+        !mobileApprovalPath.test(c.req.path)
+      ) {
+        throw new AppError(ErrorCode.Forbidden, "Action is outside the mobile session's scope");
+      }
+    }
+    c.set("actor", actor);
     return next();
   });
   app.post("/create", async (c) => {
@@ -69,6 +88,33 @@ export function teamRoutes(
   });
   app.post("/join", async (c) => c.json(await service.join(await c.req.json()), 201));
   app.post("/pair", async (c) => c.json(await service.pair(await c.req.json()), 201));
+  app.post("/mobile-pair", async (c) =>
+    c.json(await service.mobileDevices.pair(await c.req.json()), 201),
+  );
+  app.post("/mobile-pairing-code", async (c) =>
+    c.json(await service.mobileDevices.issueCode(c.get("actor")), 201),
+  );
+  app.post("/mobile-notifications", async (c) =>
+    c.json(await service.mobileDevices.registerNotification(c.get("actor"), await c.req.json())),
+  );
+  app.get("/mobile-devices", async (c) => c.json(await service.mobileDevices.list(c.get("actor"))));
+  app.post("/mobile-devices/:id/revoke", async (c) =>
+    c.json(await service.mobileDevices.revoke(c.get("actor"), z.uuid().parse(c.req.param("id")))),
+  );
+  app.get("/mobile-approvals", async (c) =>
+    c.json(await service.operations.listPendingApprovals(c.get("actor"))),
+  );
+  app.get("/mobile-approvals/:id", async (c) =>
+    c.json(
+      await service.operations.readApproval(c.get("actor"), z.uuid().parse(c.req.param("id"))),
+    ),
+  );
+  app.post("/mobile-approvals/:id", async (c) => {
+    const input = TeamMobileApprovalInput.parse(await c.req.json());
+    return c.json(
+      await service.operations.act(c.get("actor"), z.uuid().parse(c.req.param("id")), input),
+    );
+  });
   app.get("/room", async (c) => c.json(await service.detail(c.get("actor"))));
   app.post("/invites", async (c) => c.json(await service.invite(c.get("actor")), 201));
   app.post("/invites/revoke", async (c) => c.json(await service.revokeInvites(c.get("actor"))));
@@ -88,6 +134,9 @@ export function teamRoutes(
   );
   app.post("/tasks", async (c) =>
     c.json(await service.createTask(c.get("actor"), await c.req.json()), 201),
+  );
+  app.post("/task-plans", async (c) =>
+    c.json(await service.confirmTaskPlan(c.get("actor"), await c.req.json()), 201),
   );
   app.post("/claim", async (c) => {
     const body = await c.req.text();
