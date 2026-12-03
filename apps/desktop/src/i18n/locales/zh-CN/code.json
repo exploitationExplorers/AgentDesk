@@ -1,0 +1,20 @@
+{
+  "newTask": {
+    "title": "交给 AgentDesk 一项编码任务",
+    "description": "选择项目，描述目标，查看它逐步完成。",
+    "close": "关闭新任务",
+    "project": "项目",
+    "projectLabel": "目标项目",
+    "projectPlaceholder": "选择已登记的本地项目",
+    "projectPath": "本地仓库路径",
+    "projectPathPlaceholder": "例如 /Users/me/projects/my-app",
+    "addProject": "添加项目",
+    "addProjectSummary": "添加本地项目",
+    "emptyProjects": "此来源还没有项目。添加一个本地 Git 仓库即可开始。",
+    "goal": "任务目标",
+    "goalPlaceholder": "例如：修复登录后刷新页面丢失状态的问题，并运行相关测试。",
+    "approvalHint": "修改和命令执行按现有规则请求审批。",
+    "submit": "开始编码",
+    "projectRequired": "请选择已登记的目标项目。"
+  }
+}

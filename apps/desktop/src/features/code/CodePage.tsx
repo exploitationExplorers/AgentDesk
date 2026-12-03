@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import type { Run, Task } from "@agentdesk/shared";
+import { useTranslation } from "react-i18next";
 import { Button, Segmented, Tabs, TabsContent, TabsList, TabsTrigger, cn } from "@agentdesk/ui";
 import { AppMark } from "../../components/AppMark";
 import { TOOL_LABELS } from "../../lib/agents";
@@ -81,6 +82,7 @@ function NewTask({
   onCreated: (task: Task) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("code");
   const [goal, setGoal] = useState("");
   const [projectId, setProjectId] = useState("");
   const [projectPath, setProjectPath] = useState("");
@@ -91,7 +93,7 @@ function NewTask({
   const create = useMutation({
     mutationFn: () => {
       const project = projects.data?.find((p) => p.id === projectId);
-      if (!project) throw new Error("请选择已登记的目标项目。");
+      if (!project) throw new Error(t("newTask.projectRequired"));
       return codeApi(source).create(goal.trim(), goal.trim(), project.path);
     },
     onSuccess: onCreated,
@@ -114,27 +116,27 @@ function NewTask({
     >
       <div className="mb-5 flex items-center justify-between">
         <div>
-          <h2 className="text-base font-semibold">交给 AgentDesk 一项编码任务</h2>
-          <p className="mt-1 text-xs text-muted">选择项目，描述目标，查看它逐步完成。</p>
+          <h2 className="text-base font-semibold">{t("newTask.title")}</h2>
+          <p className="mt-1 text-xs text-muted">{t("newTask.description")}</p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="关闭新任务"
+          aria-label={t("newTask.close")}
           className="rounded-lg p-2 hover:bg-surface-2"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
       <label className="block text-xs font-medium">
-        项目
+        {t("newTask.project")}
         <select
-          aria-label="目标项目"
+          aria-label={t("newTask.projectLabel")}
           value={projectId}
           onChange={(e) => setProjectId(e.target.value)}
           className="mt-2 block w-full rounded-lg border bg-bg px-3 py-2 text-sm"
         >
-          <option value="">选择已登记的本地项目</option>
+          <option value="">{t("newTask.projectPlaceholder")}</option>
           {projects.data?.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name} · {p.path}
@@ -148,19 +150,19 @@ function NewTask({
         </p>
       )}
       {projects.data?.length === 0 && (
-        <p className="mt-2 text-xs text-muted">此来源还没有项目。添加一个本地 Git 仓库即可开始。</p>
+        <p className="mt-2 text-xs text-muted">{t("newTask.emptyProjects")}</p>
       )}
       <details
         className="mt-3 text-xs text-muted"
         open={projects.data?.length === 0 ? true : undefined}
       >
-        <summary className="cursor-pointer">添加本地项目</summary>
+        <summary className="cursor-pointer">{t("newTask.addProjectSummary")}</summary>
         <div className="mt-2 flex gap-2">
           <input
-            aria-label="本地仓库路径"
+            aria-label={t("newTask.projectPath")}
             value={projectPath}
             onChange={(e) => setProjectPath(e.target.value)}
-            placeholder="例如 D:/projects/my-app"
+            placeholder={t("newTask.projectPathPlaceholder")}
             className="min-w-0 flex-1 rounded-lg border bg-bg px-3 py-2 font-mono"
           />
           <Button
@@ -170,7 +172,7 @@ function NewTask({
             loading={addProject.isPending}
             onClick={() => addProject.mutate()}
           >
-            添加项目
+            {t("newTask.addProject")}
           </Button>
         </div>
         {addProject.error && (
@@ -180,12 +182,12 @@ function NewTask({
         )}
       </details>
       <label className="mt-4 block text-xs font-medium">
-        任务目标
+        {t("newTask.goal")}
         <textarea
-          aria-label="任务目标"
+          aria-label={t("newTask.goal")}
           value={goal}
           onChange={(e) => setGoal(e.target.value)}
-          placeholder="例如：修复登录后刷新页面丢失状态的问题，并运行相关测试。"
+          placeholder={t("newTask.goalPlaceholder")}
           rows={4}
           className="mt-2 w-full resize-y rounded-lg border bg-bg p-3 text-sm leading-relaxed"
         />
@@ -196,14 +198,14 @@ function NewTask({
         </p>
       )}
       <div className="mt-4 flex items-center justify-between gap-4">
-        <span className="text-xs text-subtle">修改和命令执行按现有规则请求审批。</span>
+        <span className="text-xs text-subtle">{t("newTask.approvalHint")}</span>
         <Button
           type="submit"
           variant="primary"
           loading={create.isPending}
           disabled={!projectId || !goal.trim()}
         >
-          开始编码 <ArrowRight className="ml-1 h-4 w-4" />
+          {t("newTask.submit")} <ArrowRight className="ml-1 h-4 w-4" />
         </Button>
       </div>
     </form>

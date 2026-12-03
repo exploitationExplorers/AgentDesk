@@ -1,0 +1,20 @@
+{
+  "newTask": {
+    "title": "Give AgentDesk a coding task",
+    "description": "Choose a project, describe the goal, and watch the work progress step by step.",
+    "close": "Close new task",
+    "project": "Project",
+    "projectLabel": "Target project",
+    "projectPlaceholder": "Choose a registered local project",
+    "projectPath": "Local repository path",
+    "projectPathPlaceholder": "Example: /Users/me/projects/my-app",
+    "addProject": "Add project",
+    "addProjectSummary": "Add a local project",
+    "emptyProjects": "No projects are registered for this source yet. Add a local Git repository to begin.",
+    "goal": "Task goal",
+    "goalPlaceholder": "Example: Fix the state lost after refreshing the login page and run the related tests.",
+    "approvalHint": "File changes and command execution follow the existing approval rules.",
+    "submit": "Start coding",
+    "projectRequired": "Choose a registered target project."
+  }
+}

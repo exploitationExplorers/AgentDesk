@@ -1,10 +1,12 @@
 import { createInstance } from "i18next";
 import { initReactI18next } from "react-i18next";
 import englishApprovals from "./locales/en/approvals.json";
+import englishCode from "./locales/en/code.json";
 import englishProjects from "./locales/en/projects.json";
 import englishSettings from "./locales/en/settings.json";
 import englishWorkbench from "./locales/en/workbench.json";
 import chineseApprovals from "./locales/zh-CN/approvals.json";
+import chineseCode from "./locales/zh-CN/code.json";
 import chineseProjects from "./locales/zh-CN/projects.json";
 import chineseSettings from "./locales/zh-CN/settings.json";
 import chineseWorkbench from "./locales/zh-CN/workbench.json";
@@ -20,12 +22,14 @@ type CatalogShape<T> = { [K in keyof T]: T[K] extends string ? string : CatalogS
 export const desktopResources = {
   en: {
     approvals: englishApprovals,
+    code: englishCode,
     projects: englishProjects,
     settings: englishSettings,
     workbench: englishWorkbench,
   },
   "zh-CN": {
     approvals: chineseApprovals satisfies CatalogShape<typeof englishApprovals>,
+    code: chineseCode satisfies CatalogShape<typeof englishCode>,
     projects: chineseProjects satisfies CatalogShape<typeof englishProjects>,
     settings: chineseSettings satisfies CatalogShape<typeof englishSettings>,
     workbench: chineseWorkbench satisfies CatalogShape<typeof englishWorkbench>,
