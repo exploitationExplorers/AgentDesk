@@ -1,4 +1,5 @@
 import type { AgentModelBinding, AgentName, ModelSelection, Provider } from "@agentdesk/shared";
+import { modelMessages } from "../i18n/model-messages.js";
 import type { CommandPanelData } from "./CommandPanel.js";
 import { defaultModelOption, modelOptions, type ModelOption } from "./slash-commands.js";
 
@@ -18,6 +19,7 @@ async function refreshProviderModels(
   { get, signal }: ModelCommandContext,
 ): Promise<{ providers: Provider[]; warnings: string[] }> {
   const warnings: string[] = [];
+  const messages = modelMessages();
   const refreshedProviders = await Promise.all(
     providers.map(async (provider) => {
       if (!provider.enabled || !provider.hasKey) return provider;
@@ -29,7 +31,10 @@ async function refreshProviderModels(
       } catch (error) {
         signal.throwIfAborted();
         warnings.push(
-          `${provider.name}：${error instanceof Error ? error.message : String(error)}`,
+          messages.providerError(
+            provider.name,
+            error instanceof Error ? error.message : String(error),
+          ),
         );
         return provider;
       }
@@ -57,7 +62,7 @@ function resolveCustomModel(
   const provider =
     explicitProvider ?? availableProviders.find((candidate) => candidate.id === currentProviderId);
   if (!provider || !model || /\s/.test(model) || model.length > 256) {
-    throw new Error("模型格式无效，请使用 /model providerId/模型。");
+    throw new Error(modelMessages().invalidModel);
   }
   return { providerId: provider.id, providerName: provider.name, model };
 }
@@ -73,9 +78,7 @@ function resolveModel(
       model === query || `${providerId}/${model}` === query || `${providerName}/${model}` === query,
   );
   if (matches.length > 1) {
-    throw new Error(
-      "多个 Provider 提供同名模型，请用 /model providerId/模型 指定，或从 /model 菜单选择。",
-    );
+    throw new Error(modelMessages().ambiguousModel);
   }
   return matches[0] ?? resolveCustomModel(query, providers, currentProviderId);
 }
@@ -93,13 +96,14 @@ function modelPanel(
   fallback: ModelOption | undefined,
   { selection, modelLabel, chooseModel }: ModelCommandContext,
 ): CommandPanelData {
+  const messages = modelMessages();
   return {
-    title: `选择模型 · 当前 ${selection?.model ?? fallback?.model ?? modelLabel}`,
+    title: messages.menuTitle(selection?.model ?? fallback?.model ?? modelLabel),
     items: [
       {
         id: "default",
-        label: "默认模型",
-        detail: fallback ? `${fallback.model} · ${fallback.providerName}` : "未配置",
+        label: messages.defaultModel,
+        detail: fallback ? `${fallback.model} · ${fallback.providerName}` : messages.unconfigured,
         current: !selection,
       },
       ...models.map(({ model, providerId, providerName }, index) => ({
@@ -111,7 +115,7 @@ function modelPanel(
     ],
     onSelect(id) {
       if (id === "default") {
-        chooseModel(undefined, fallback?.model ?? "未配置");
+        chooseModel(undefined, fallback?.model ?? messages.unconfigured);
         return;
       }
       const model = models[Number(id)];
@@ -124,6 +128,7 @@ export async function executeModelCommand(
   args: string,
   context: ModelCommandContext,
 ): Promise<void> {
+  const messages = modelMessages();
   const { agent, selection, signal, get, info, chooseModel, showPanel } = context;
   const [providers, bindings] = await Promise.all([
     get<Provider[]>("/providers"),
@@ -132,12 +137,14 @@ export async function executeModelCommand(
   signal.throwIfAborted();
   const fallback = defaultModelOption(providers, bindings, agent);
   if (args === "default") {
-    chooseModel(undefined, fallback?.model ?? "未配置");
+    chooseModel(undefined, fallback?.model ?? messages.unconfigured);
     return;
   }
   if (args === "info" || args === "status") {
     info(
-      `当前模型：${selection ? `${selection.model}（${selection.providerId}）` : `${fallback?.model ?? "未配置"}（默认）`}`,
+      selection
+        ? messages.currentSelection(selection.model, selection.providerId)
+        : messages.currentDefault(fallback?.model ?? messages.unconfigured),
     );
     return;
   }
@@ -145,9 +152,7 @@ export async function executeModelCommand(
   signal.throwIfAborted();
   const models = modelOptions(catalog?.providers ?? providers, bindings);
   if (!models.length) {
-    throw new Error(
-      "没有可用模型。请先运行 agentdesk init，或在工作台配置并启用 Provider 和 API Key。",
-    );
+    throw new Error(messages.noModels);
   }
   if (args && args !== "refresh") {
     const model = resolveModel(
@@ -160,7 +165,7 @@ export async function executeModelCommand(
     return;
   }
   if (catalog?.warnings.length) {
-    info(`部分 Provider 刷新失败，已保留已配置的模型：\n${catalog.warnings.join("\n")}`);
+    info(messages.refreshWarnings(catalog.warnings.join("\n")));
   }
   showPanel(modelPanel(models, fallback, context));
 }

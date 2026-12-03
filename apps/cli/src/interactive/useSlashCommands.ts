@@ -21,6 +21,7 @@ import type { AccessibilityTheme } from "./theme.js";
 import { resolveThemeChoice, themeChoiceMessage, themePanelItems } from "./theme-controller.js";
 import { defaultModelOption, parseSlashCommand, SLASH_COMMANDS } from "./slash-commands.js";
 import { executeModelCommand } from "./model-command.js";
+import { modelMessages } from "../i18n/model-messages.js";
 
 const AGENT_OPTIONS: { name: AgentName; description: string }[] = [
   { name: "orchestrator", description: "总控助手，自动委派任务" },
@@ -53,7 +54,9 @@ export function useSlashCommands(options: Options) {
   const { state, home, apiRequest, conversationId, cwd, version, onResult } = options;
   const [agent, setAgent] = useState<AgentName>(options.initialAgent ?? "orchestrator");
   const [selection, setSelection] = useState<ModelSelection>();
-  const [modelLabel, setModelLabel] = useState(options.initialModel ?? "默认模型");
+  const [modelLabel, setModelLabel] = useState(
+    options.initialModel ?? modelMessages().defaultModel,
+  );
   const [theme, setTheme] = useState(options.initialTheme);
   const [panel, setPanel] = useState<CommandPanelData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -84,7 +87,10 @@ export function useSlashCommands(options: Options) {
     } catch (error) {
       if (mounted.current && !controller.signal.aborted) {
         setPanel(null);
-        onResult(command, `执行失败：${error instanceof Error ? error.message : String(error)}`);
+        onResult(
+          command,
+          modelMessages().failed(error instanceof Error ? error.message : String(error)),
+        );
       }
     } finally {
       if (mounted.current && operation.current === controller) {
@@ -102,7 +108,8 @@ export function useSlashCommands(options: Options) {
     setSelection(value);
     setModelLabel(label);
     setPanel(null);
-    onResult(command, value ? `当前会话已切换到 ${label}。` : `已恢复默认模型：${label}。`);
+    const messages = modelMessages();
+    onResult(command, value ? messages.switched(label) : messages.restored(label));
   }
 
   async function execute(input: string) {
@@ -231,7 +238,10 @@ export function useSlashCommands(options: Options) {
             if (!found) throw new Error(`未知 Agent：${id}`);
             setAgent(found.name);
             if (!selection)
-              setModelLabel(defaultModelOption(providers, bindings, found.name)?.model ?? "未配置");
+              setModelLabel(
+                defaultModelOption(providers, bindings, found.name)?.model ??
+                  modelMessages().unconfigured,
+              );
             setPanel(null);
             info(`当前 Agent：${found.name} · ${found.description}`);
           };

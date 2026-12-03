@@ -3,7 +3,7 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import test, { type TestContext } from "node:test";
+import test, { afterEach, beforeEach, type TestContext } from "node:test";
 import { createElement } from "react";
 import { render } from "ink-testing-library";
 import type { AgentModelBinding, Provider } from "@agentdesk/shared";
@@ -31,6 +31,15 @@ const providers: Provider[] = [
     createdAt: "2026-01-01",
   },
 ];
+
+const originalLocale = process.env.LC_ALL;
+beforeEach(() => {
+  process.env.LC_ALL = "zh_CN.UTF-8";
+});
+afterEach(() => {
+  if (originalLocale === undefined) delete process.env.LC_ALL;
+  else process.env.LC_ALL = originalLocale;
+});
 const theme = {
   interactive: true,
   color: false,
@@ -233,6 +242,20 @@ test("取消正在加载的菜单后，延迟请求不会重新打开菜单", as
   assert.ok(!instance.lastFrame()?.includes("选择模型"));
   await submit(instance, "/version");
   await waitFor(instance, (frame) => frame.includes("AgentDesk v1.2.3"));
+});
+
+test("/model uses the terminal locale while preserving provider names and model IDs", async (t) => {
+  process.env.LC_ALL = "en_US.UTF-8";
+  const { instance, chats } = await setup(t);
+  await submit(instance, "/model");
+  await waitFor(instance, (frame) => frame.includes("Select model · Current: model-a"));
+  assert.match(instance.lastFrame() ?? "", /测试中转/);
+  await key(instance, "model-b");
+  await key(instance, "\r");
+  await waitFor(instance, (frame) => frame.includes("Switched this session to model-b"));
+  await submit(instance, "test prompt");
+  await waitFor(instance, () => chats.length === 1);
+  assert.deepEqual(chats[0]?.modelSelection, { providerId: "relay", model: "model-b" });
 });
 
 test("模型接口失败显示错误，原模型仍然可用", async (t) => {

@@ -2,6 +2,7 @@ import type { Task, RunEventRecord } from "@agentdesk/shared";
 import type { CliValues } from "./args.js";
 import { AGENTS } from "./commands.js";
 import { apiRequest, consumeSse, type ApiState, type ApiResponse } from "./client.js";
+import { taskCommandMessages } from "./i18n/task-command-messages.js";
 import { runningState } from "./lifecycle.js";
 import { question } from "./terminal.js";
 import { createUi, nextCommand } from "./ui.js";
@@ -11,6 +12,7 @@ import { formatTimelineLine, printTaskEventText, truncateId } from "./task-outpu
 export const TASK_SUCCESS_STATUSES = new Set(["completed", "awaiting_review"]);
 
 // The API requires a message; the executor supplies the previous run's context.
+// eslint-disable-next-line no-restricted-syntax -- Keep the existing resume payload across locales.
 export const DEFAULT_RESUME_MESSAGE = "继续执行";
 
 export async function createOrContinueTask(
@@ -45,7 +47,8 @@ async function consumeTaskEvents(
   response: ApiResponse<unknown>,
   { json, interactivePrompt }: { json?: boolean; interactivePrompt?: boolean },
 ) {
-  if (!response.body) throw new Error("服务未返回事件流。");
+  const messages = taskCommandMessages();
+  if (!response.body) throw new Error(messages.missingStream);
   await consumeSse<RunEventRecord>(response.body, async (record) => {
     const { event } = record;
     if (json) process.stdout.write(`${JSON.stringify({ seq: record.seq, event })}\n`);
@@ -53,9 +56,9 @@ async function consumeTaskEvents(
     if (event.type === "approval_required") {
       let approved = false;
       if (interactivePrompt) {
-        const answer = await question(`\n[审批] ${event.title}\n${event.detail}\n是否允许？[y/N] `);
+        const answer = await question(`\n${messages.approvalPrompt(event.title, event.detail)}`);
         approved = /^(y|yes|是)$/i.test(answer);
-      } else process.stderr.write(`\n非交互模式已拒绝审批 ${event.approvalId}，未自动授权。\n`);
+      } else process.stderr.write(`\n${messages.approvalDenied(event.approvalId)}\n`);
       await apiRequest(state, `/approvals/${encodeURIComponent(event.approvalId)}`, {
         method: "POST",
         body: JSON.stringify({ approved }),
@@ -71,9 +74,10 @@ export async function followTaskOneShot(
   values: CliValues,
   { afterSeq = 0 } = {},
 ) {
+  const messages = taskCommandMessages();
   // Emit the task ID separately because run events identify individual runs.
   if (values.json) process.stdout.write(`${JSON.stringify({ taskId })}\n`);
-  else process.stderr.write(`任务：${taskId}\n`);
+  else process.stderr.write(`${messages.task(taskId)}\n`);
   const controller = new AbortController();
   const interrupt = () => controller.abort();
   process.once("SIGINT", interrupt);
@@ -83,7 +87,6 @@ export async function followTaskOneShot(
       `/tasks/${encodeURIComponent(taskId)}/stream?after=${afterSeq}`,
       { signal: controller.signal },
     );
-    if (!response.body) throw new Error("服务未返回事件流。");
     const interactivePrompt = !values.json && process.stdin.isTTY && process.stderr.isTTY;
     await consumeTaskEvents(state, response, { json: values.json, interactivePrompt });
   } finally {
@@ -93,11 +96,9 @@ export async function followTaskOneShot(
   if (values.json)
     process.stdout.write(`${JSON.stringify({ taskId: task.id, status: task.status })}\n`);
   else {
-    process.stdout.write(`\n任务 ${task.id} 当前状态：${task.status}\n`);
+    process.stdout.write(`\n${messages.status(task.id, task.status)}\n`);
     if (task.pendingApprovalId)
-      process.stdout.write(
-        `待处理审批：${task.pendingApprovalId}（使用 agentdesk approvals/approve/reject 处理）\n`,
-      );
+      process.stdout.write(`${messages.pendingApproval(task.pendingApprovalId)}\n`);
   }
   if (!TASK_SUCCESS_STATUSES.has(task.status)) process.exitCode = 1;
 }
@@ -105,9 +106,9 @@ export async function followTaskOneShot(
 export async function runTask(home: string, workerPath: string, goal: string, values: CliValues) {
   const state = await runningState(home, workerPath);
   if (values.agent && !AGENTS.includes(values.agent))
-    throw new Error(`--agent 可选值：${AGENTS.join(", ")}`);
+    throw new Error(taskCommandMessages().agentOptions(AGENTS.join(", ")));
   const trimmed = (goal ?? "").trim();
-  if (!trimmed) throw new Error('run 需要任务目标，例如 agentdesk run "修复登录页报错"');
+  if (!trimmed) throw new Error(taskCommandMessages().missingGoal);
   const taskId = await createOrContinueTask(state, trimmed, values);
   await followTaskOneShot(state, taskId, values, { afterSeq: 0 });
 }
@@ -121,19 +122,20 @@ export async function listTasks(home: string, workerPath: string, values: CliVal
     return;
   }
   const ui = createUi({ stream: process.stdout });
-  ui.header("任务列表");
+  const messages = taskCommandMessages();
+  ui.header(messages.list);
   if (!tasks.length) {
-    ui.note("暂无任务。");
-    ui.outro(`创建任务：${nextCommand('run "..."', home)}`);
+    ui.note(messages.empty);
+    ui.outro(messages.create(nextCommand('run "..."', home)));
     return;
   }
   for (const task of tasks) {
     ui.card(`${truncateId(task.id)}  [${task.status}]  ${task.title}`, [
-      ["创建", task.createdAt],
-      ["更新", task.updatedAt],
+      [messages.createdAt, task.createdAt],
+      [messages.updatedAt, task.updatedAt],
     ]);
   }
-  ui.outro(`共 ${tasks.length} 个任务`);
+  ui.outro(messages.total(tasks.length));
 }
 
 export async function inspectTask(
@@ -159,27 +161,20 @@ export async function inspectTask(
     console.info(JSON.stringify({ task, events: records, latestPlan: latestPlan ?? null }));
   } else {
     const ui = createUi({ stream: process.stdout });
-    ui.header(`任务：${task.title}`);
-    ui.card("概况", [
+    const messages = taskCommandMessages();
+    ui.header(messages.task(task.title));
+    ui.card(messages.overview, [
       ["ID", task.id],
-      ["状态", task.status],
-      ["目标", task.goal],
-      ["创建", task.createdAt],
-      ["更新", task.updatedAt],
+      [messages.statusLabel, task.status],
+      [messages.goal, task.goal],
+      [messages.createdAt, task.createdAt],
+      [messages.updatedAt, task.updatedAt],
     ]);
-    if (task.pendingApprovalId)
-      ui.note(
-        `待处理审批 ${task.pendingApprovalId}：使用 agentdesk approvals/approve/reject 处理。`,
-      );
-    if (latestPlan)
-      ui.note(
-        `最新方案：版本 ${latestPlan.version}（产物 ID ${latestPlan.artifactId}；可在工作台编码现场查看）。`,
-      );
+    if (task.pendingApprovalId) ui.note(messages.pendingApproval(task.pendingApprovalId));
+    if (latestPlan) ui.note(messages.latestPlan(latestPlan.version, latestPlan.artifactId));
     const lines = records.map(formatTimelineLine).filter(Boolean);
     const tail = lines.slice(-50);
-    ui.note(
-      `最近事件（共 ${lines.length} 条${lines.length > tail.length ? `，仅显示最后 ${tail.length} 条` : ""}）：`,
-    );
+    ui.note(messages.recentEvents(lines.length, tail.length));
     for (const line of tail) ui.note(`  ${line}`);
     if (!values.follow) ui.outro(nextCommand(`inspect ${task.id} --follow`, home));
   }
@@ -203,13 +198,10 @@ export async function cancelTaskCommand(
     return;
   }
   const terminal = new Set(["completed", "failed", "cancelled", "closed"]);
-  if (task.status === "cancelled") console.info(`任务 ${task.id} 已取消。`);
-  else if (terminal.has(task.status))
-    console.info(`任务 ${task.id} 已处于终态（${task.status}），无需取消。`);
-  else
-    console.info(
-      `任务 ${task.id} 当前状态：${task.status}（取消请求已提交，执行中的运行会尽快中止）。`,
-    );
+  const messages = taskCommandMessages();
+  if (task.status === "cancelled") console.info(messages.cancelled(task.id));
+  else if (terminal.has(task.status)) console.info(messages.alreadyEnded(task.id, task.status));
+  else console.info(messages.cancellationRequested(task.id, task.status));
 }
 
 export async function resumeTask(
