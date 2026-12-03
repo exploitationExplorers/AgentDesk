@@ -1,4 +1,17 @@
 {
+  "projectForm": {
+    "name": "Project name",
+    "owner": "Your name",
+    "goal": "Project goal",
+    "repository": "Shared repository URL",
+    "baseRevision": "Base commit SHA",
+    "basePlaceholder": "Full 40-character commit SHA",
+    "adminKey": "Team server admin key",
+    "adminHint": "Used to create the project, not a model API key.",
+    "note": "Each member uses their own Agent and model account. Code is delivered through isolated branches for your review.",
+    "error": "The project could not be created.",
+    "submit": "Create project room"
+  },
   "taskCard": {
     "status": {
       "waiting": "Claimed · waiting for local runner",

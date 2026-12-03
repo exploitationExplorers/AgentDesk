@@ -1,4 +1,17 @@
 {
+  "projectForm": {
+    "name": "项目名称",
+    "owner": "你的名字",
+    "goal": "项目目标",
+    "repository": "共享仓库地址",
+    "baseRevision": "起始提交 SHA",
+    "basePlaceholder": "完整的 40 位提交 SHA",
+    "adminKey": "团队服务管理密钥",
+    "adminHint": "用于创建项目，不是模型 API Key。",
+    "note": "每位成员使用自己的 Agent 和模型账号。代码通过独立分支交付，最终由你验收。",
+    "error": "无法创建项目。",
+    "submit": "创建项目群"
+  },
   "taskCard": {
     "status": {
       "waiting": "已领取 · 等待本机",

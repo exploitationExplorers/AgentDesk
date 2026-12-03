@@ -2,12 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Plus, Users, ClipboardList, ArrowUp, CornerUpLeft, X, ChevronRight } from "lucide-react";
-import {
-  type TeamSession,
-  type TeamDetail,
-  type TeamRoomInput,
-  type TeamTaskInput,
-} from "@agentdesk/shared";
+import type { TeamDetail, TeamRoomInput, TeamSession, TeamTaskInput } from "@agentdesk/shared";
 import { Markdown } from "../../components/Markdown";
 import { http } from "../../lib/http";
 import {
@@ -27,6 +22,7 @@ import { TeamRepositories } from "./TeamRepositories";
 import { TeamOperationsPanel } from "./TeamOperationsPanel";
 import { TeamMobileDevices } from "./TeamMobileDevices";
 import { TeamTaskCard } from "./TeamTaskCard";
+import { TeamProjectForm } from "./TeamProjectForm";
 import { errorText, isTeamWorkerOnline } from "./team-task-display";
 
 function Modal({
@@ -61,75 +57,6 @@ function Modal({
       <h2 id={id}>{title}</h2>
       {children}
     </dialog>
-  );
-}
-function ProjectForm({
-  save,
-  busy,
-  error,
-}: {
-  save: (input: TeamRoomInput, adminKey: string) => void;
-  busy: boolean;
-  error: unknown;
-}) {
-  return (
-    <form
-      className="cc-modal-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        save(
-          {
-            name: String(data.get("name")),
-            ownerName: String(data.get("owner")),
-            goal: String(data.get("goal")),
-            repository: String(data.get("repository")),
-            baseRevision: String(data.get("base")),
-          },
-          String(data.get("admin") ?? ""),
-        );
-      }}
-    >
-      <label className="cc-field">
-        项目名称
-        <input name="name" required maxLength={100} />
-      </label>
-      <label className="cc-field">
-        你的名字
-        <input name="owner" required maxLength={80} />
-      </label>
-      <label className="cc-field">
-        项目目标
-        <textarea name="goal" required maxLength={12000} rows={3} />
-      </label>
-      <label className="cc-field">
-        共享仓库地址
-        <input
-          name="repository"
-          type="url"
-          required
-          placeholder="https://github.com/team/project.git"
-        />
-      </label>
-      <label className="cc-field">
-        起始提交 SHA
-        <input name="base" required pattern="[a-f0-9]{40}" placeholder="完整的 40 位提交 SHA" />
-      </label>
-      {isTeamHost() ? (
-        <label className="cc-field">
-          团队服务管理密钥
-          <input name="admin" type="password" required autoComplete="off" />
-          <small>用于创建项目，不是模型 API Key。</small>
-        </label>
-      ) : null}
-      <p className="cc-modal-note">
-        每位成员使用自己的 Agent 和模型账号。代码通过独立分支交付，最终由你验收。
-      </p>
-      {error ? <p role="alert">{errorText(error)}</p> : null}
-      <button className="cc-primary" disabled={busy}>
-        创建项目群
-      </button>
-    </form>
   );
 }
 export function TeamPage() {
@@ -746,7 +673,7 @@ export function TeamPage() {
       </div>
       {modal === "create" ? (
         <Modal title="创建团队项目" close={() => setModal(null)}>
-          <ProjectForm
+          <TeamProjectForm
             busy={create.isPending}
             error={create.error}
             save={(input, adminKey) => create.mutate({ input, adminKey })}
