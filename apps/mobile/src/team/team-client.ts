@@ -7,6 +7,7 @@ import {
 } from "@agentdesk/shared";
 import type { ZodType } from "zod";
 import { z } from "zod";
+import { emptyExecutionHistory, mergeExecutionPage } from "./team-execution-history";
 
 const TeamProjectSnapshot = TeamDetail.pick({ room: true, me: true }).extend({
   tasks: z.array(
@@ -127,28 +128,26 @@ export function createTeamClient(fetchTeam: TeamFetch) {
       }
       return detail;
     },
-    async execution(connection: TeamConnection, taskId: string, signal?: AbortSignal) {
-      const entries: TeamExecutionPage["entries"] = [];
-      let cursor = 0;
-      let truncated = false;
+    async execution(
+      connection: TeamConnection,
+      taskId: string,
+      options: { history?: TeamExecutionPage; signal?: AbortSignal } = {},
+    ): Promise<TeamExecutionPage> {
+      let history = options.history ?? emptyExecutionHistory;
       // The service retains 240 events and serves at most 100 per page. Bound concurrent catch-up.
       for (let pageIndex = 0; pageIndex < 3; pageIndex++) {
         const page = await request(
           connection.origin,
-          `/tasks/${encodeURIComponent(taskId)}/events?after=${cursor}`,
+          `/tasks/${encodeURIComponent(taskId)}/events?after=${history.cursor}`,
           TeamExecutionPage,
-          { token: connection.token, signal },
+          { token: connection.token, signal: options.signal },
         );
-        truncated ||= page.truncated;
-        for (const entry of page.entries) {
-          if (entry.seq <= cursor) throw new TeamClientError("unavailable");
-          entries.push(entry);
-          cursor = entry.seq;
-        }
-        if (page.cursor !== cursor) throw new TeamClientError("unavailable");
+        const next = mergeExecutionPage(history, page);
+        if (!next) throw new TeamClientError("unavailable");
+        history = next;
         if (page.entries.length < 100) break;
       }
-      return { entries, truncated };
+      return history;
     },
   };
 }

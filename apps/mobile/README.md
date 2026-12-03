@@ -17,9 +17,11 @@ credential only.
 
 While a project is open, the app checks for updates every 15 seconds and
 refreshes when it returns to the foreground. It also supports manual refresh.
-Task and history data remain in memory. Only project connection credentials
-are saved in native secure storage.
+After a network error, the selected task resumes from the last successful
+cursor when the next refresh succeeds. Records stay in memory while the task
+is open and are hidden during a connection failure. Only project connection
+credentials are saved in native secure storage.
 
 The current workflow is read-only after joining. Device-level authorization,
-push notifications, approvals, and live cursor recovery are separate roadmap
+push notifications, approvals, and live event streaming are separate roadmap
 items.

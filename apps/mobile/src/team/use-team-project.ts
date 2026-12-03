@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { fetch } from "expo/fetch";
+import type { TeamExecutionPage } from "@agentdesk/shared";
 import {
   createTeamClient,
   TeamClientError,
@@ -17,7 +18,7 @@ type ProjectSnapshot =
   | {
       state: "ready";
       detail: TeamProjectSnapshot;
-      history: Awaited<ReturnType<typeof teamClient.execution>> | null;
+      history: TeamExecutionPage | null;
       taskId: string | null;
     };
 
@@ -31,9 +32,16 @@ export function useTeamProject(
 ) {
   const [snapshot, setSnapshot] = useState<ProjectSnapshot>({ state: "loading" });
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const savedHistory = useRef<{
+    connection: TeamConnection;
+    taskId: string;
+    history: TeamExecutionPage;
+  } | null>(null);
 
   useEffect(() => {
     let request: AbortController | undefined;
+    if (savedHistory.current?.connection !== connection || savedHistory.current.taskId !== taskId)
+      savedHistory.current = null;
 
     async function refresh(clearSnapshot: boolean) {
       request?.abort();
@@ -43,16 +51,26 @@ export function useTeamProject(
       const timeout = setTimeout(() => current.abort(), requestTimeoutMs);
       try {
         const detail = await teamClient.room(connection, current.signal);
+        if (request !== current) return;
         const history =
-          detail.tasks.some((task) => task.id === taskId) && taskId
-            ? await teamClient.execution(connection, taskId, current.signal)
+          taskId && detail.tasks.some((task) => task.id === taskId)
+            ? await teamClient.execution(connection, taskId, {
+                history: savedHistory.current?.history,
+                signal: current.signal,
+              })
             : null;
-        if (request === current) setSnapshot({ state: "ready", detail, history, taskId });
+        if (request !== current) return;
+        if (current.signal.aborted) throw new TeamClientError("unavailable");
+        savedHistory.current = taskId && history ? { connection, taskId, history } : null;
+        setSnapshot({ state: "ready", detail, history, taskId });
       } catch (error) {
         if (request !== current) return;
         const issue = error instanceof TeamClientError ? error.issue : "unavailable";
         setSnapshot({ state: "error", issue });
-        if (issue === "sessionExpired") onExpired(connection.memberId);
+        if (issue === "sessionExpired") {
+          savedHistory.current = null;
+          onExpired(connection.memberId);
+        }
       } finally {
         clearTimeout(timeout);
         if (request === current) request = undefined;
