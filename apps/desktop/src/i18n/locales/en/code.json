@@ -74,5 +74,20 @@
     "noStepOutput": "This step has no output.",
     "callArguments": "Call arguments",
     "emptyOutput": "Command output will appear here as it arrives."
+  },
+  "execution": {
+    "timelineLabel": "Execution timeline",
+    "timeline": "Execution",
+    "flow": "Flow chart",
+    "results": "Results panel",
+    "loadingFlow": "Loading flow chart…",
+    "referenceReadOnly": "Reference analysis is read-only. Select recommendations in the project center to create development tasks.",
+    "followupLabel": "Follow-up instructions",
+    "runningPlaceholder": "Task running. Follow its progress here.",
+    "followupPlaceholder": "Add instructions or continue the task…",
+    "continueTask": "Continue task",
+    "recordsSaved": "Execution records are saved automatically.",
+    "defaultFollowup": "Continue the original task and verify the existing changes.",
+    "approvalsError": "Unable to sync approvals: {{message}}"
   }
 }

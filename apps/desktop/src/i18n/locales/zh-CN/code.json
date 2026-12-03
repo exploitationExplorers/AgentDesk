@@ -74,5 +74,20 @@
     "noStepOutput": "此步骤没有输出。",
     "callArguments": "调用参数",
     "emptyOutput": "执行命令后，输出会实时显示在这里。"
+  },
+  "execution": {
+    "timelineLabel": "执行时间线",
+    "timeline": "执行过程",
+    "flow": "流程图",
+    "results": "结果面板",
+    "loadingFlow": "正在加载流程图…",
+    "referenceReadOnly": "资料分析为只读记录，请到项目中心勾选建议创建开发任务。",
+    "followupLabel": "后续要求",
+    "runningPlaceholder": "执行中，可在此查看实时进展",
+    "followupPlaceholder": "补充要求，或继续完成任务…",
+    "continueTask": "继续任务",
+    "recordsSaved": "执行记录自动保存，可随时回来查看。",
+    "defaultFollowup": "继续完成原任务，并验证已有改动。",
+    "approvalsError": "无法同步审批：{{message}}"
   }
 }
