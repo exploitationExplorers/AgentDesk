@@ -50,5 +50,29 @@
     "approvalHint": "File changes and command execution follow the existing approval rules.",
     "submit": "Start coding",
     "projectRequired": "Choose a registered target project."
+  },
+  "inspector": {
+    "restoreInspector": "Expand code inspector",
+    "expandResults": "Expand results panel",
+    "results": "Results",
+    "label": "Code inspector",
+    "fileChanges": "File changes",
+    "toolOutput": "Tool output",
+    "artifacts": "Artifacts",
+    "collapseRightPanel": "Collapse right results panel",
+    "collapseResults": "Collapse results panel",
+    "collapse": "Collapse",
+    "created": "Created",
+    "written": "Written",
+    "diffSummary": "Shows each recorded write. Counts include all edits.",
+    "emptyDiffTitle": "Code changes will appear here",
+    "emptyDiffDescription": "Review additions and deletions line by line after the agent writes a file.",
+    "read": "Read",
+    "edit": "Edit",
+    "verify": "Verify",
+    "waitingForOutput": "Waiting for tool output…",
+    "noStepOutput": "This step has no output.",
+    "callArguments": "Call arguments",
+    "emptyOutput": "Command output will appear here as it arrives."
   }
 }

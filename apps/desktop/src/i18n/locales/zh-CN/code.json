@@ -50,5 +50,29 @@
     "approvalHint": "修改和命令执行按现有规则请求审批。",
     "submit": "开始编码",
     "projectRequired": "请选择已登记的目标项目。"
+  },
+  "inspector": {
+    "restoreInspector": "展开代码检查器",
+    "expandResults": "展开结果面板",
+    "results": "结果",
+    "label": "代码检查器",
+    "fileChanges": "文件变更",
+    "toolOutput": "工具输出",
+    "artifacts": "成果",
+    "collapseRightPanel": "收起右侧结果面板",
+    "collapseResults": "收起结果面板",
+    "collapse": "收起",
+    "created": "已创建",
+    "written": "已写入",
+    "diffSummary": "展示每次实际写入的差异 · 统计为累计编辑量",
+    "emptyDiffTitle": "代码改动会出现在这里",
+    "emptyDiffDescription": "Agent 读取、定位并写入文件后，你可以逐行查看新增和删除。",
+    "read": "读取",
+    "edit": "编辑",
+    "verify": "验证",
+    "waitingForOutput": "等待工具输出…",
+    "noStepOutput": "此步骤没有输出。",
+    "callArguments": "调用参数",
+    "emptyOutput": "执行命令后，输出会实时显示在这里。"
   }
 }

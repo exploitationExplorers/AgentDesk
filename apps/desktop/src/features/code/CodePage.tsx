@@ -14,20 +14,17 @@ import {
 } from "lucide-react";
 import type { Run, Task } from "@agentdesk/shared";
 import { useTranslation } from "react-i18next";
-import { Button, Segmented, Tabs, TabsContent, TabsList, TabsTrigger, cn } from "@agentdesk/ui";
+import { Button, Segmented, Tabs, TabsContent, TabsList, TabsTrigger } from "@agentdesk/ui";
 import { AppMark } from "../../components/AppMark";
-import { TOOL_LABELS } from "../../lib/agents";
 import { isCliWorkbench } from "../../lib/tauri";
 import { toast } from "../../lib/toast";
 import { codeRoute } from "../../router";
 import { codeApi, type CodeSource } from "./api";
-import { outputText, stepHint } from "./activity";
 import { CodeApprovalCard } from "./CodeApprovalCard";
-import { DiffView } from "./DiffView";
-import { ArtifactWorkspace } from "./ArtifactWorkspace";
 import { useTaskEvents } from "./useTaskEvents";
 import { CollaborationView } from "./CollaborationView";
 import { CodeTaskRail } from "./CodeTaskRail";
+import { CodeResultInspector, type CodeInspectorTab } from "./CodeResultInspector";
 import { CodeTaskHeader } from "./CodeTaskHeader";
 import { isActiveCodeTask } from "./code-task-status";
 import { ExecutionProcessView } from "./ExecutionProcessView";
@@ -49,13 +46,6 @@ const CLEARABLE: ReadonlySet<Task["status"]> = new Set([
   "cancelled",
   "awaiting_review",
 ]);
-const fileName = (path: string) => path.replace(/\\/g, "/").split("/").at(-1) ?? path;
-const time = (date: string) =>
-  new Date(date).toLocaleTimeString("zh-CN", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
 
 function NewTask({
   source,
@@ -226,7 +216,7 @@ function TaskDetail({
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [timelineView, setTimelineView] = useState<"timeline" | "flow">("timeline");
   const [workspaceView, setWorkspaceView] = useState<"execution" | "collaboration">("execution");
-  const [tab, setTab] = useState<"diff" | "output" | "artifacts">("diff");
+  const [tab, setTab] = useState<CodeInspectorTab>("diff");
   const [inspectorCollapsed, setInspectorCollapsed] = useState(() => {
     try {
       return localStorage.getItem("agentdesk.code.inspector-collapsed") === "true";
@@ -290,11 +280,6 @@ function TaskDetail({
       refresh();
     },
   });
-  const total = activity.changes.reduce(
-    (n, c) => ({ add: n.add + c.change.additions, del: n.del + c.change.deletions }),
-    { add: 0, del: 0 },
-  );
-  const files = new Set(activity.changes.map((c) => c.change.path)).size;
   const runList: Run[] = runs.data ?? [];
   const pendingApprovalIds = useMemo(
     () => new Set(pending.map((approval) => approval.id)),
@@ -398,10 +383,18 @@ function TaskDetail({
                   ref={inspectorToggle}
                   type="button"
                   className="ad-code-panel-toggle"
-                  aria-label={inspectorCollapsed ? "展开结果面板" : "收起结果面板"}
+                  aria-label={
+                    inspectorCollapsed
+                      ? t("inspector.expandResults")
+                      : t("inspector.collapseResults")
+                  }
                   aria-expanded={!inspectorCollapsed}
                   aria-controls="code-inspector"
-                  title={inspectorCollapsed ? "展开结果面板" : "收起结果面板"}
+                  title={
+                    inspectorCollapsed
+                      ? t("inspector.expandResults")
+                      : t("inspector.collapseResults")
+                  }
                   onClick={() => toggleInspector(!inspectorCollapsed)}
                 >
                   {inspectorCollapsed ? (
@@ -491,174 +484,18 @@ function TaskDetail({
                 </form>
               )}
           </section>
-          {inspectorCollapsed ? (
-            <div className="ad-code-inspector-rail">
-              <button
-                type="button"
-                className="ad-code-inspector-restore"
-                aria-label="展开代码检查器"
-                aria-expanded={false}
-                aria-controls="code-inspector"
-                title="展开结果面板"
-                onClick={() => toggleInspector(false)}
-              >
-                <PanelRightOpen size={16} />
-                <span>结果</span>
-                {files > 0 ? <b>{files}</b> : null}
-              </button>
-            </div>
-          ) : null}
-          <section
-            id="code-inspector"
-            hidden={inspectorCollapsed}
-            className="ad-code-inspector"
-            aria-label="代码检查器"
-          >
-            <div className="ad-code-inspector-toolbar">
-              <button
-                type="button"
-                onClick={() => setTab("diff")}
-                className={cn(
-                  "flex items-center gap-2 border-b-2 py-3.5 text-xs",
-                  tab === "diff" ? "border-emerald-400 text-fg" : "border-transparent text-muted",
-                )}
-              >
-                <GitCompareArrows className="h-3.5 w-3.5" />
-                文件变更 <span className="rounded bg-surface-2 px-1.5 text-[10px]">{files}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab("output")}
-                className={cn(
-                  "flex items-center gap-2 border-b-2 py-3.5 text-xs",
-                  tab === "output" ? "border-emerald-400 text-fg" : "border-transparent text-muted",
-                )}
-              >
-                <Terminal className="h-3.5 w-3.5" />
-                工具输出
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab("artifacts")}
-                className={cn(
-                  "flex items-center gap-2 border-b-2 py-3.5 text-xs",
-                  tab === "artifacts"
-                    ? "border-emerald-400 text-fg"
-                    : "border-transparent text-muted",
-                )}
-              >
-                <FileCode2 className="h-3.5 w-3.5" />
-                成果
-              </button>
-              <div className="ml-auto font-mono text-[11px]">
-                <span className="text-success">+{total.add}</span>
-                <span className="ml-2 text-danger">−{total.del}</span>
-              </div>
-              <button
-                type="button"
-                className="ad-code-panel-toggle ad-code-panel-close"
-                aria-label="收起右侧结果面板"
-                aria-expanded={true}
-                aria-controls="code-inspector"
-                title="收起结果面板"
-                onClick={() => toggleInspector(true)}
-              >
-                <PanelRightClose size={15} />
-                <span>收起</span>
-              </button>
-            </div>
-            {tab === "artifacts" ? (
-              <ArtifactWorkspace taskId={task.id} source={source} />
-            ) : tab === "diff" ? (
-              change ? (
-                <>
-                  <div className="max-h-40 shrink-0 overflow-y-auto border-b p-2">
-                    {activity.changes.map((item) => (
-                      <button
-                        type="button"
-                        key={item.key}
-                        onClick={() => setSelectedChange(item.key)}
-                        title={item.change.path}
-                        className={cn(
-                          "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs",
-                          change.key === item.key
-                            ? "bg-surface-2"
-                            : "text-muted hover:bg-surface-2/50",
-                        )}
-                      >
-                        <FileCode2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                        <span className="truncate font-mono">{fileName(item.change.path)}</span>
-                        <span className="ml-auto shrink-0 font-mono text-[10px] text-subtle">
-                          {time(item.createdAt)}
-                        </span>
-                        <span className="text-success">+{item.change.additions}</span>
-                        <span className="text-danger">−{item.change.deletions}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-2 border-b px-4 py-3">
-                    <span
-                      className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted"
-                      title={change.change.path}
-                    >
-                      {change.change.path}
-                    </span>
-                    <span className="shrink-0 rounded bg-success/10 px-2 py-0.5 text-[10px] text-success">
-                      {change.change.operation === "create" ? "已创建" : "已写入"}
-                    </span>
-                  </div>
-                  <DiffView change={change.change} />
-                  <p className="border-t px-4 py-2 text-[10px] text-subtle">
-                    展示每次实际写入的差异 · 统计为累计编辑量
-                  </p>
-                </>
-              ) : (
-                <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-                  <div className="mb-4 rounded-2xl border border-dashed p-5 text-subtle">
-                    <GitCompareArrows className="h-7 w-7" />
-                  </div>
-                  <p className="text-sm font-medium">代码改动会出现在这里</p>
-                  <p className="mt-2 max-w-60 text-xs leading-6 text-subtle">
-                    Agent 读取、定位并写入文件后，你可以逐行查看新增和删除。
-                  </p>
-                  <div className="mt-6 flex gap-3 font-mono text-[11px] text-subtle">
-                    <span>读取</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                    <span>编辑</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                    <span>验证</span>
-                  </div>
-                </div>
-              )
-            ) : step ? (
-              <>
-                <div className="border-b px-4 py-3">
-                  <p className="text-xs font-medium">{TOOL_LABELS[step.name] ?? step.name}</p>
-                  <p className="mt-1 break-all font-mono text-[11px] text-subtle">
-                    {stepHint(step)}
-                  </p>
-                </div>
-                <pre
-                  className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words p-4 font-mono text-xs leading-6"
-                  data-testid="tool-output"
-                >
-                  {step.output ||
-                    outputText(step.result) ||
-                    (step.status === "running" ? "等待工具输出…" : "此步骤没有输出。")}
-                </pre>
-                <details className="border-t p-3 text-xs text-muted">
-                  <summary className="cursor-pointer">调用参数</summary>
-                  <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap text-[11px]">
-                    {outputText(step.args)}
-                  </pre>
-                </details>
-              </>
-            ) : (
-              <div className="grid flex-1 place-items-center p-8 text-xs text-subtle">
-                执行命令后，输出会实时显示在这里。
-              </div>
-            )}
-          </section>
+          <CodeResultInspector
+            taskId={task.id}
+            source={source}
+            changes={activity.changes}
+            change={change}
+            step={step}
+            tab={tab}
+            inspectorCollapsed={inspectorCollapsed}
+            onTabChange={setTab}
+            onCollapsedChange={toggleInspector}
+            onSelectChange={setSelectedChange}
+          />
         </div>
       )}
     </div>
