@@ -21,5 +21,9 @@
   "examplePrompt": "试试：修复这个项目的一个 Bug",
   "chatPrompt": "输入消息，/ 指令，或 @ 选择技能",
   "filterPrompt": "输入关键词筛选…",
-  "waitingForTurn": "等待当前这一轮结束…"
+  "waitingForTurn": "等待当前这一轮结束…",
+  "diffLines": " 行",
+  "diffUnchanged": " 行 · 内容未变化",
+  "diffNoFinalNewline": "文件末尾无换行",
+  "diffTruncated": "差异较长，以上显示部分内容；增删统计包含全部改动。"
 }

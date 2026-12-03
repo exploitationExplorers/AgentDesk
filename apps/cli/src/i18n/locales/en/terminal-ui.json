@@ -21,5 +21,9 @@
   "examplePrompt": "Try: fix a bug in this project",
   "chatPrompt": "Type a message, / for commands, or @ for skills",
   "filterPrompt": "Type to filter…",
-  "waitingForTurn": "Waiting for the current turn to finish…"
+  "waitingForTurn": "Waiting for the current turn to finish…",
+  "diffLines": " lines",
+  "diffUnchanged": " lines · No changes",
+  "diffNoFinalNewline": "No newline at end of file",
+  "diffTruncated": "Only part of the diff is shown. The counts include all changes."
 }

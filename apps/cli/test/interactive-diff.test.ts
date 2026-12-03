@@ -6,7 +6,7 @@ import StepRow from "../src/interactive/StepRow.js";
 import ApprovalCard from "../src/interactive/ApprovalCard.js";
 import { resolveAccessibility } from "../src/interactive/theme.js";
 import type { ToolStep } from "../src/interactive/types.js";
-import { diffRows } from "../src/interactive/FileDiff.js";
+import FileDiff, { diffRows } from "../src/interactive/FileDiff.js";
 import {
   createInitialSession,
   sessionReducer,
@@ -96,7 +96,7 @@ test("新文件、多 hunk 与无末尾换行的行号准确且控制码不会�
     [
       { kind: "add", number: 1, text: "first" },
       { kind: "add", number: 2, text: "second" },
-      { kind: "note", text: "文件末尾无换行" },
+      { kind: "note", reason: "no-final-newline" },
     ],
   );
   assert.deepEqual(
@@ -110,6 +110,30 @@ test("新文件、多 hunk 与无末尾换行的行号准确且控制码不会�
       [101, "new"],
     ],
   );
+});
+
+test("English diff notices preserve the source text", (t) => {
+  const originalLocale = process.env.LC_ALL;
+  process.env.LC_ALL = "en_US.UTF-8";
+  t.after(() => {
+    if (originalLocale === undefined) delete process.env.LC_ALL;
+    else process.env.LC_ALL = originalLocale;
+  });
+  const change: FileChange = {
+    path: "src/map.ts",
+    operation: "edit",
+    additions: 1,
+    deletions: 0,
+    diff: "@@ -0,0 +1 @@\n+保持原文 {{value}}\n\\ No newline at end of file",
+    truncated: true,
+    beforeHash: "before",
+    afterHash: "after",
+  };
+  const frame = render(createElement(FileDiff, { change, theme })).lastFrame() ?? "";
+  assert.match(frame, /\+1 −0 lines/);
+  assert.match(frame, /保持原文 \{\{value\}\}/);
+  assert.match(frame, /No newline at end of file/);
+  assert.match(frame, /Only part of the diff is shown/);
 });
 
 test("已处理审批收为一行，不重复大段命令详情", () => {
