@@ -1,0 +1,154 @@
+import {
+  TeamCredentialInput,
+  TeamDetail,
+  TeamExecutionPage,
+  TeamSession,
+  TeamTask,
+} from "@agentdesk/shared";
+import type { ZodType } from "zod";
+import { z } from "zod";
+
+const TeamProjectSnapshot = TeamDetail.pick({ room: true, me: true }).extend({
+  tasks: z.array(
+    TeamTask.pick({
+      id: true,
+      roomId: true,
+      title: true,
+      status: true,
+      instructions: true,
+      progress: true,
+    }).strip(),
+  ),
+});
+export type TeamProjectSnapshot = z.infer<typeof TeamProjectSnapshot>;
+
+export type TeamIssue = "invalidAddress" | "invalidInvite" | "sessionExpired" | "unavailable";
+
+export class TeamClientError extends Error {
+  constructor(readonly issue: TeamIssue) {
+    super(issue);
+  }
+}
+
+export interface TeamConnection {
+  origin: string;
+  token: string;
+  roomId: string;
+  memberId: string;
+  roomName: string;
+}
+
+type TeamFetch = (
+  url: string,
+  options: {
+    method: "GET" | "POST";
+    redirect: "error";
+    credentials: "omit";
+    headers: Record<string, string>;
+    body?: string;
+    signal?: AbortSignal;
+  },
+) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+
+export function teamOrigin(address: string): string {
+  let url: URL;
+  try {
+    url = new URL(address.trim());
+  } catch {
+    throw new TeamClientError("invalidAddress");
+  }
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.pathname !== "/" ||
+    url.search ||
+    url.hash ||
+    url.origin.length > 300
+  ) {
+    throw new TeamClientError("invalidAddress");
+  }
+  return url.origin;
+}
+
+export function createTeamClient(fetchTeam: TeamFetch) {
+  async function request<T>(
+    origin: string,
+    path: string,
+    schema: ZodType<T>,
+    options: { token?: string; body?: unknown; signal?: AbortSignal },
+  ): Promise<T> {
+    const response = await fetchTeam(`${teamOrigin(origin)}/team-api/v1${path}`, {
+      method: options.body === undefined ? "GET" : "POST",
+      redirect: "error",
+      credentials: "omit",
+      headers: {
+        Accept: "application/json",
+        ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+      },
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: options.signal,
+    });
+    if (response.status === 401 || response.status === 403) {
+      throw new TeamClientError(options.token ? "sessionExpired" : "invalidInvite");
+    }
+    if (!response.ok) throw new TeamClientError("unavailable");
+    const result = schema.safeParse(await response.json());
+    if (!result.success) throw new TeamClientError("unavailable");
+    return result.data;
+  }
+
+  return {
+    async join(address: string, name: string, code: string, signal?: AbortSignal) {
+      const origin = teamOrigin(address);
+      const credential = TeamCredentialInput.safeParse({ name: name.trim(), code: code.trim() });
+      if (!credential.success) throw new TeamClientError("invalidInvite");
+      const { token, room, member } = await request(origin, "/join", TeamSession, {
+        body: credential.data,
+        signal,
+      });
+      if (member.roomId !== room.id || member.revoked || member.role !== "member" || !token) {
+        throw new TeamClientError("unavailable");
+      }
+      return { origin, token, roomId: room.id, memberId: member.id, roomName: room.name };
+    },
+    async room(connection: TeamConnection, signal?: AbortSignal) {
+      const { origin, token, roomId, memberId } = connection;
+      const detail = await request(origin, "/room", TeamProjectSnapshot, { token, signal });
+      if (
+        detail.me.revoked ||
+        detail.me.id !== memberId ||
+        detail.me.roomId !== roomId ||
+        detail.room.id !== roomId ||
+        detail.tasks.some((task) => task.roomId !== roomId)
+      ) {
+        throw new TeamClientError("sessionExpired");
+      }
+      return detail;
+    },
+    async execution(connection: TeamConnection, taskId: string, signal?: AbortSignal) {
+      const entries: TeamExecutionPage["entries"] = [];
+      let cursor = 0;
+      let truncated = false;
+      // The service retains 240 events and serves at most 100 per page. Bound concurrent catch-up.
+      for (let pageIndex = 0; pageIndex < 3; pageIndex++) {
+        const page = await request(
+          connection.origin,
+          `/tasks/${encodeURIComponent(taskId)}/events?after=${cursor}`,
+          TeamExecutionPage,
+          { token: connection.token, signal },
+        );
+        truncated ||= page.truncated;
+        for (const entry of page.entries) {
+          if (entry.seq <= cursor) throw new TeamClientError("unavailable");
+          entries.push(entry);
+          cursor = entry.seq;
+        }
+        if (page.cursor !== cursor) throw new TeamClientError("unavailable");
+        if (page.entries.length < 100) break;
+      }
+      return { entries, truncated };
+    },
+  };
+}

@@ -1,0 +1,45 @@
+{
+  "projects": "团队项目",
+  "join": "加入项目",
+  "address": "团队服务地址（HTTPS）",
+  "name": "显示名称",
+  "code": "成员邀请码",
+  "connecting": "正在加入…",
+  "loading": "正在加载…",
+  "refresh": "刷新",
+  "back": "项目列表",
+  "tasks": "任务",
+  "execution": "执行记录",
+  "closeExecution": "关闭记录",
+  "noProjects": "暂无项目",
+  "noTasks": "暂无任务",
+  "noEvents": "暂无执行记录",
+  "truncated": "更早的记录已超出保留范围。",
+  "forget": "从此设备移除",
+  "connectionLimit": "请先移除一个已保存的项目，再加入新项目。",
+  "storageFailed": "无法访问本机保存的连接。",
+  "saveFailed": "已加入项目，但此设备未能保存连接。请重新获取邀请码后重试。",
+  "errors": {
+    "invalidAddress": "请输入不带路径的团队服务 HTTPS 地址。",
+    "invalidInvite": "请核对显示名称，并使用有效的成员邀请码。",
+    "sessionExpired": "访问权限已失效，请申请新的成员邀请。",
+    "unavailable": "无法读取团队服务。请检查网络连接后重试。"
+  },
+  "status": {
+    "queued": "排队中",
+    "running": "执行中",
+    "blocked": "已阻塞",
+    "submitted": "已提交",
+    "approved": "已通过",
+    "cancelled": "已取消"
+  },
+  "kind": {
+    "stage": "阶段",
+    "message": "消息",
+    "command": "命令",
+    "output": "输出",
+    "files": "文件",
+    "check": "检查",
+    "notice": "通知"
+  }
+}

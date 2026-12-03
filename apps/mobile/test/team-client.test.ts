@@ -1,0 +1,131 @@
+import { describe, expect, it, vi } from "vitest";
+import { createTeamClient, teamOrigin, type TeamConnection } from "../src/team/team-client";
+
+const connection: TeamConnection = {
+  origin: "https://team.example.com",
+  token: "test-token",
+  memberId: "member-1",
+  roomId: "room-1",
+  roomName: "Example project",
+};
+const room = {
+  id: connection.roomId,
+  name: connection.roomName,
+  ownerId: "owner-1",
+  goal: "Verify project isolation",
+  repository: "https://example.com/example.git",
+  baseRevision: "a".repeat(40),
+  createdAt: "2026-12-03T00:00:00Z",
+};
+const member = {
+  id: connection.memberId,
+  roomId: connection.roomId,
+  name: "Reviewer",
+  role: "member",
+  revoked: false,
+};
+
+describe("mobile team client", () => {
+  it.each([
+    "http://example.com",
+    "https://user@example.com",
+    "https://example.com/login",
+    "invalid",
+  ])("rejects unsafe or ambiguous team origins: %s", (address) =>
+    expect(() => teamOrigin(address)).toThrow("invalidAddress"),
+  );
+
+  it("joins with a member invitation and prevents redirects on credential requests", async () => {
+    const fetchTeam = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: async () => ({ token: connection.token, room, member }),
+    });
+    await expect(
+      createTeamClient(fetchTeam).join(`${connection.origin}/`, "Reviewer", "invite"),
+    ).resolves.toEqual(connection);
+    expect(fetchTeam).toHaveBeenCalledWith(
+      `${connection.origin}/team-api/v1/join`,
+      expect.objectContaining({
+        method: "POST",
+        redirect: "error",
+        credentials: "omit",
+        body: JSON.stringify({ code: "invite", name: "Reviewer" }),
+      }),
+    );
+  });
+
+  it("rejects an authenticated response from a different project or member", async () => {
+    const fetchTeam = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        room,
+        me: { ...member, id: "member-2" },
+        members: [],
+        messages: [],
+        tasks: [],
+      }),
+    });
+    await expect(createTeamClient(fetchTeam).room(connection)).rejects.toMatchObject({
+      issue: "sessionExpired",
+    });
+  });
+
+  it("ignores newer task fields and does not retain unrelated project messages", async () => {
+    const task = {
+      id: "00000000-0000-4000-8000-000000000001",
+      roomId: room.id,
+      title: "Review the project",
+      status: "running",
+      instructions: "Check the result",
+      progress: "Reading the logs",
+    };
+    const fetchTeam = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        room,
+        me: member,
+        messages: [{ text: "Not used in the mobile project view" }],
+        tasks: [{ ...task, futureField: true }],
+      }),
+    });
+    await expect(createTeamClient(fetchTeam).room(connection)).resolves.toEqual({
+      room,
+      me: member,
+      tasks: [task],
+    });
+  });
+
+  it.each([401, 403])(
+    "treats HTTP %s on a later history page as revoked access",
+    async (status) => {
+      const entries = Array.from({ length: 100 }, (_, index) => ({
+        id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+        seq: index + 8,
+        attempt: 1,
+        kind: "stage",
+        text: "Working",
+        createdAt: room.createdAt,
+      }));
+      const fetchTeam = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({ entries, cursor: 107, truncated: true }),
+        })
+        .mockResolvedValueOnce({ ok: false, status });
+      await expect(
+        createTeamClient(fetchTeam).execution(connection, "task-1"),
+      ).rejects.toMatchObject({ issue: "sessionExpired" });
+      expect(fetchTeam).toHaveBeenLastCalledWith(
+        `${connection.origin}/team-api/v1/tasks/task-1/events?after=107`,
+        expect.objectContaining({
+          headers: expect.objectContaining({ Authorization: `Bearer ${connection.token}` }),
+        }),
+      );
+    },
+  );
+});
