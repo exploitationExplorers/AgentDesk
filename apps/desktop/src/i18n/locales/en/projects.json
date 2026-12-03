@@ -222,5 +222,63 @@
     "reset": "Reset filters",
     "addFolder": "Add folder",
     "recentSessions": "Recent Claude Code sessions"
+  },
+  "insights": {
+    "status": {
+      "analyzing": "Analyzing",
+      "ready": "Complete",
+      "failed": "Analysis failed"
+    },
+    "suggestion": {
+      "existing": "Already available",
+      "partial": "Can be improved",
+      "new": "Proposed addition"
+    },
+    "priority": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    },
+    "effort": {
+      "small": "Small",
+      "medium": "Medium",
+      "large": "Large"
+    },
+    "title": "Turn sources into improvements",
+    "description": "Compare an article or document with project code to identify actionable improvements.",
+    "project": "Target project",
+    "history": "Analysis history",
+    "analysisName": "Analysis name",
+    "namePlaceholder": "Example: Product improvements from an article",
+    "sourceUrl": "Source link",
+    "linkHint": "Use a public article link or paste the text directly.",
+    "sourceText": "Source text",
+    "textHint": "Enter 30 to 60,000 characters. Pasted text takes precedence, and the link is kept as the source.",
+    "textPlaceholder": "Paste article or reference text…",
+    "newAnalysis": "New analysis",
+    "historyHint": "Analysis is saved here and can be reopened later.",
+    "historyEmpty": "No analysis records yet",
+    "scope": "Analysis records the project files it examined. Review the suggestions before creating tasks.",
+    "start": "Start analysis",
+    "source": "Source",
+    "pastedSource": "Pasted source text",
+    "originalSource": "View original source",
+    "working": "Comparing the source with project code…",
+    "background": "You can close this dialog and find the result in the analysis history.",
+    "retry": "Edit source and retry",
+    "reviewedFilesHint": "Suggestions are based on the file excerpts below. Other areas still need review.",
+    "noSuggestions": "No actionable suggestions in this analysis.",
+    "taskHint": "Each suggestion creates a separate task you can track in the coding workbench.",
+    "defaultName": "Source analysis",
+    "startError": "{{message}} If the link cannot be opened, paste the source text and retry.",
+    "reviewedFiles": "File excerpts reviewed: {{count}}",
+    "tasksCreated": "Tasks created: {{count}}. Follow their progress from the corresponding suggestions.",
+    "createTasks": "Create and run selected tasks ({{count}})",
+    "priorityLabel": "Priority: {{value}}",
+    "effortLabel": "Effort: {{value}}",
+    "evidence": "Code evidence",
+    "noEvidence": "Verify this suggestion before acting. No code evidence was found.",
+    "acceptance": "Acceptance criteria",
+    "viewTask": "View task execution →"
   }
 }
