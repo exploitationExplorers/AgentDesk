@@ -1,4 +1,34 @@
 {
+  "page": {
+    "title": "编码",
+    "description": "从读文件到验证，每一步都在这里。",
+    "cliSync": "与 CLI 同步",
+    "sourceLabel": "编码会话来源",
+    "workbenchSource": "工作台",
+    "cliSource": "CLI 会话",
+    "newTask": "新任务",
+    "loadingTerminal": "正在加载终端…"
+  },
+  "terminal": {
+    "title": "CLI 终端",
+    "connecting": "正在连接终端…",
+    "connected": "已连接",
+    "disconnected": "终端连接失败",
+    "exited": "终端已退出（{{exitCode}}）",
+    "retry": "重试",
+    "restart": "重新启动"
+  },
+  "empty": {
+    "title": "看见想法，变成代码。",
+    "taskNotFound": "暂未找到对应任务，等待会话产生执行记录。",
+    "description": "给 Agent 一个明确的目标。文件读取、代码差异与验证结果，会在同一个现场逐步呈现。",
+    "readProject": "读取项目",
+    "reviewChanges": "查看差异",
+    "runVerification": "运行验证",
+    "reconnect": "重新连接",
+    "startTask": "开始第一项任务",
+    "startFromBotChat": "也可以从 Bot 对话中发起"
+  },
   "status": {
     "pending": "待开始",
     "queued": "排队中",

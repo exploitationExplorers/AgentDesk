@@ -28,7 +28,7 @@ const CliTerminal = lazy(() =>
   import("./CliTerminal").then((module) => ({ default: module.CliTerminal })),
 );
 
-/** 可归档：终态 + 待验收（清空侧栏历史）；进行中的执行不清理。 */
+// Bulk archiving keeps active runs in the task rail.
 const CLEARABLE: ReadonlySet<Task["status"]> = new Set([
   "completed",
   "failed",
@@ -178,7 +178,7 @@ function NewTask({
 export function CodePage() {
   const { t } = useTranslation("code");
   const search = codeRoute.useSearch();
-  // CLI 内置工作台已经连接当前实例，不能再发现另一个默认数据目录。
+  // The CLI workbench already uses the current instance's data directory.
   const cliWorkbench = isCliWorkbench();
   const source = cliWorkbench ? "workbench" : (search.source ?? "workbench");
   const navigate = useNavigate();
@@ -255,21 +255,21 @@ export function CodePage() {
       <header className="flex shrink-0 flex-wrap items-center gap-4 border-b px-6 py-5 lg:pr-28">
         <AppMark alt="AgentDesk" className="h-10 w-10 shrink-0" />
         <div>
-          <h1 className="text-lg font-semibold tracking-tight">编码</h1>
-          <p className="mt-0.5 text-xs text-muted">从读文件到验证，每一步都在这里。</p>
+          <h1 className="text-lg font-semibold tracking-tight">{t("page.title")}</h1>
+          <p className="mt-0.5 text-xs text-muted">{t("page.description")}</p>
         </div>
         <div className="ml-auto flex items-center gap-3">
           {cliWorkbench ? (
             <span className="flex items-center gap-1.5 text-xs text-muted">
-              <Terminal className="h-3.5 w-3.5" /> 与 CLI 同步
+              <Terminal className="h-3.5 w-3.5" /> {t("page.cliSync")}
             </span>
           ) : (
             <Segmented
-              label="编码会话来源"
+              label={t("page.sourceLabel")}
               value={source}
               options={[
-                { value: "workbench", label: "工作台" },
-                { value: "cli", label: "CLI 会话" },
+                { value: "workbench", label: t("page.workbenchSource") },
+                { value: "cli", label: t("page.cliSource") },
               ]}
               onChange={(value) => {
                 setCreating(false);
@@ -280,14 +280,16 @@ export function CodePage() {
           {source !== "cli" && (
             <Button size="sm" variant="primary" onClick={() => setCreating(true)}>
               <Plus className="mr-1.5 h-3.5 w-3.5" />
-              新任务
+              {t("page.newTask")}
             </Button>
           )}
         </div>
       </header>
       <div className="flex min-h-0 flex-1">
         {source === "cli" ? (
-          <Suspense fallback={<p className="p-6 text-sm text-muted">正在加载终端…</p>}>
+          <Suspense
+            fallback={<p className="p-6 text-sm text-muted">{t("page.loadingTerminal")}</p>}
+          >
             <CliTerminal />
           </Suspense>
         ) : (
@@ -348,39 +350,39 @@ export function CodePage() {
                 <p className="mb-3 font-mono text-[10px] tracking-[0.24em] text-emerald-500">
                   AGENTDESK / CODE
                 </p>
-                <h2 className="text-2xl font-semibold tracking-tight">看见想法，变成代码。</h2>
+                <h2 className="text-2xl font-semibold tracking-tight">{t("empty.title")}</h2>
                 <p className="mt-3 max-w-md text-center text-sm leading-7 text-muted">
                   {tasks.error
                     ? tasks.error.message
                     : search.task || search.c
-                      ? "暂未找到对应任务，等待会话产生执行记录。"
-                      : "给 Agent 一个明确的目标。文件读取、代码差异与验证结果，会在同一个现场逐步呈现。"}
+                      ? t("empty.taskNotFound")
+                      : t("empty.description")}
                 </p>
                 <div className="my-8 flex items-center gap-5 text-xs text-muted">
                   <span className="flex items-center gap-2">
                     <FileCode2 className="h-4 w-4" />
-                    读取项目
+                    {t("empty.readProject")}
                   </span>
                   <ArrowRight className="h-3 w-3 text-subtle" />
                   <span className="flex items-center gap-2">
                     <GitCompareArrows className="h-4 w-4" />
-                    查看差异
+                    {t("empty.reviewChanges")}
                   </span>
                   <ArrowRight className="h-3 w-3 text-subtle" />
                   <span className="flex items-center gap-2">
                     <Terminal className="h-4 w-4" />
-                    运行验证
+                    {t("empty.runVerification")}
                   </span>
                 </div>
                 <Button
                   variant="primary"
                   onClick={() => (tasks.error ? void tasks.refetch() : setCreating(true))}
                 >
-                  {tasks.error ? "重新连接" : "开始第一项任务"}
+                  {tasks.error ? t("empty.reconnect") : t("empty.startTask")}
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
                 <Link to="/" className="mt-5 text-xs text-subtle hover:text-fg">
-                  也可以从 Bot 对话中发起 <ArrowDown className="ml-1 inline h-3 w-3" />
+                  {t("empty.startFromBotChat")} <ArrowDown className="ml-1 inline h-3 w-3" />
                 </Link>
               </div>
             )}

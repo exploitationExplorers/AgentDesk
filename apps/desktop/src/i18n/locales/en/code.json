@@ -1,4 +1,34 @@
 {
+  "page": {
+    "title": "Coding",
+    "description": "Follow every step from reading files to verification.",
+    "cliSync": "Synced with CLI",
+    "sourceLabel": "Coding session source",
+    "workbenchSource": "Workbench",
+    "cliSource": "CLI sessions",
+    "newTask": "New task",
+    "loadingTerminal": "Loading terminal…"
+  },
+  "terminal": {
+    "title": "CLI terminal",
+    "connecting": "Connecting to terminal…",
+    "connected": "Connected",
+    "disconnected": "Could not connect to the terminal",
+    "exited": "Terminal exited ({{exitCode}})",
+    "retry": "Retry",
+    "restart": "Restart"
+  },
+  "empty": {
+    "title": "Turn an idea into code.",
+    "taskNotFound": "No matching task yet. It will appear when the conversation starts a run.",
+    "description": "Give your agent a clear goal. Follow the files it reads, the changes it makes, and the verification results in one place.",
+    "readProject": "Read project files",
+    "reviewChanges": "Review changes",
+    "runVerification": "Run checks",
+    "reconnect": "Reconnect",
+    "startTask": "Start your first task",
+    "startFromBotChat": "You can also start from a bot conversation"
+  },
   "status": {
     "pending": "Not started",
     "queued": "Queued",
