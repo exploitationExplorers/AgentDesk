@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { statfsSync } from "node:fs";
 import { lstat, readdir, realpath, rm } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
@@ -8,7 +7,6 @@ import {
   AppError,
   DiskTier,
   ErrorCode,
-  type DiskCandidate,
   type DiskCategory,
   type DiskCleanCommitRequest,
   type DiskCleanPlan,
@@ -46,6 +44,7 @@ import { discoverVolumes, volumeForPath, type VolumeRoot } from "./disk-volumes"
 import { inspectVolume } from "./disk-inventory";
 import { diskIdentity, existsDiskEntry, measureDiskItem } from "./disk-measurement";
 import { inspectDiskRepository } from "./disk-repository";
+import { buildDiskCleanupPlan, toDiskCandidate, type DiskScanItem } from "./disk-cleanup-plan";
 import {
   emptyTrash,
   moveToTrash,
@@ -56,23 +55,10 @@ import {
 
 const SCAN_TTL_MS = 30 * 60_000;
 
-interface InternalItem {
-  id: string;
-  title: string;
-  path: string;
+interface InternalItem extends DiskScanItem {
   realPath: string;
-  bytes: number;
-  tier: DiskTierValue;
   ruleTier: DiskTierValue;
-  category: DiskCategory;
-  reason: string;
-  mode: DiskMode;
-  regenerable: boolean;
-  protected: boolean;
   locked: boolean;
-  hasGit: boolean;
-  daysSinceUsed: number | null;
-  truncated: boolean;
   identity?: string;
   contentsIdentity?: string;
 }
@@ -463,40 +449,13 @@ export class DiskService {
 
   planClean(input: DiskCleanRequest): DiskCleanPlan {
     const scan = this.requireScan(input.scanId);
-    const optionalAction = this.settings.get().diskOptionalAction;
-    const items: DiskCleanPlan["items"] = [];
-    const skipped: DiskCleanPlan["skipped"] = [];
-    for (const id of [...new Set(input.ids)].sort()) {
-      const item = scan.items.find((candidate) => candidate.id === id);
-      if (!item || !toCandidate(item).selectable || item.hasGit) {
-        skipped.push({
-          id,
-          path: item?.path ?? "",
-          reason: item ? "这一项只展示，不会清理" : "不在本次扫描结果里",
-        });
-        continue;
-      }
-      items.push({
-        id,
-        path: item.path,
-        title: item.title,
-        bytes: item.bytes,
-        mode: item.mode,
-        action:
-          item.mode !== "recycle" && item.tier === "optional" && optionalAction === "trash"
-            ? "trash"
-            : "delete",
-      });
-    }
-    if (
-      items.some((item) => item.mode === "recycle") &&
-      items.some((item) => item.action === "trash")
-    )
-      throw new AppError(ErrorCode.BadRequest, "请分开确认移入回收站和清空回收站");
-    const token = createHash("sha256")
-      .update(JSON.stringify([scan.id, scan.status.volumePath, items, skipped]))
-      .digest("hex");
-    return { token, volumePath: scan.status.volumePath, items, skipped };
+    return buildDiskCleanupPlan({
+      scanId: scan.id,
+      volumePath: scan.status.volumePath,
+      candidates: scan.items,
+      selectedIds: input.ids,
+      optionalAction: this.settings.get().diskOptionalAction,
+    });
   }
 
   confirmClean(input: DiskCleanCommitRequest): DiskCleanPlan {
@@ -886,7 +845,7 @@ export class DiskService {
   }
 
   private toPublic(scan: StoredScan): DiskScan {
-    const items = scan.items.map(toCandidate);
+    const items = scan.items.map(toDiskCandidate);
     const primaryBytes = sum(scan.items.filter((item) => item.tier === "primary"));
     const optionalBytes = sum(scan.items.filter((item) => item.tier === "optional"));
     return {
@@ -917,24 +876,6 @@ type Consider = (
     hasGit?: boolean;
   },
 ) => Promise<void>;
-
-function toCandidate(item: InternalItem): DiskCandidate {
-  return {
-    id: item.id,
-    title: item.title,
-    path: item.path,
-    bytes: item.bytes,
-    tier: item.tier,
-    category: item.category,
-    reason: item.reason,
-    mode: item.mode,
-    regenerable: item.regenerable,
-    protected: item.protected,
-    selectable: item.tier !== "keep" && !item.protected,
-    daysSinceUsed: item.daysSinceUsed,
-    truncated: item.truncated,
-  };
-}
 
 function sum(items: InternalItem[]): number {
   return items.reduce((total, item) => total + item.bytes, 0);
