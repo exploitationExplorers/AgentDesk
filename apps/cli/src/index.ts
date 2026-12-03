@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { HELP, parseCommand } from "./args.js";
-import { cancelTaskCommand, doctor, listTasks, logs } from "./commands.js";
+import { doctor, logs } from "./commands.js";
+import { cancelTaskCommand, listTasks } from "./task-commands.js";
 import { showEngineStatus, startEngine, stopEngine } from "./engine-commands.js";
 import { approvalCommand, listApprovals } from "./approval-commands.js";
 import {

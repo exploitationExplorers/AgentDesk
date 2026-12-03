@@ -3,12 +3,12 @@ import { createElement } from "react";
 import type { RunEventRecord, Task } from "@agentdesk/shared";
 import type { CliValues } from "../args.js";
 import { apiRequest, type ApiState } from "../client.js";
+import { AGENTS } from "../commands.js";
 import {
-  AGENTS,
   createOrContinueTask,
   DEFAULT_RESUME_MESSAGE,
   TASK_SUCCESS_STATUSES,
-} from "../commands.js";
+} from "../task-commands.js";
 import { runningState } from "../lifecycle.js";
 import { readPreferences } from "../preferences.js";
 import TaskView, { type TaskViewProps } from "./TaskView.js";

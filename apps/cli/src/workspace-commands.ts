@@ -1,7 +1,8 @@
 import type { Provider } from "@agentdesk/shared";
 import type { CliValues } from "./args.js";
 import { apiRequest } from "./client.js";
-import { chat, initialize, inspectTask, resumeTask, runTask } from "./commands.js";
+import { chat, initialize } from "./commands.js";
+import { inspectTask, resumeTask, runTask } from "./task-commands.js";
 import { runningState } from "./lifecycle.js";
 import { chooseWorkspace } from "./workbench.js";
 
