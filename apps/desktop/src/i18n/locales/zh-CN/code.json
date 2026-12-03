@@ -12,7 +12,21 @@
     "closed": "已归档"
   },
   "task": {
-    "awaitingApproval": "等待你的确认"
+    "awaitingApproval": "等待你的确认",
+    "listLabel": "编码任务列表",
+    "listTitle": "任务与会话",
+    "archiveTerminal": "清空终态任务",
+    "refresh": "刷新任务",
+    "connecting": "正在连接…",
+    "empty": "还没有任务",
+    "connectionUnavailable": "连接不可用",
+    "syncStatus": "自动同步 · 本机运行",
+    "archiveEmpty": "没有可归档的任务（待验收、已完成、失败或已停止）。",
+    "archiveConfirm": "将归档 {{count}} 项可归档任务，进行中的任务会保留。确定继续？",
+    "archiveSuccess": "已归档 {{count}} 项",
+    "archiveSkipped": "{{count}} 项仍在进行中，已保留",
+    "archiveFailed": "{{count}} 项归档失败",
+    "archiveError": "清理任务失败"
   },
   "newTask": {
     "title": "交给 AgentDesk 一项编码任务",

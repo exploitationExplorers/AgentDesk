@@ -4,18 +4,14 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowDown,
   ArrowRight,
-  Circle,
   FileCode2,
   GitCompareArrows,
   Network,
   PanelRightClose,
   PanelRightOpen,
   Plus,
-  Radio,
-  RefreshCw,
   Square,
   Terminal,
-  Trash2,
   X,
 } from "lucide-react";
 import type { Run, Task } from "@agentdesk/shared";
@@ -33,6 +29,8 @@ import { DiffView } from "./DiffView";
 import { ArtifactWorkspace } from "./ArtifactWorkspace";
 import { useTaskEvents } from "./useTaskEvents";
 import { CollaborationView } from "./CollaborationView";
+import { CodeTaskRail } from "./CodeTaskRail";
+import { codeTaskStatusKeys, isActiveCodeTask } from "./code-task-status";
 import { ExecutionProcessView } from "./ExecutionProcessView";
 import { ElasticPanelHandle } from "./ElasticPanelHandle";
 import "./elastic-panel.css";
@@ -45,19 +43,6 @@ const CliTerminal = lazy(() =>
   import("./CliTerminal").then((module) => ({ default: module.CliTerminal })),
 );
 
-const STATUS_KEYS = {
-  pending: "status.pending",
-  queued: "status.queued",
-  planning: "status.planning",
-  awaiting_plan_approval: "status.awaiting_plan_approval",
-  running: "status.running",
-  awaiting_review: "status.awaiting_review",
-  completed: "status.completed",
-  failed: "status.failed",
-  cancelled: "status.cancelled",
-  closed: "status.closed",
-} as const satisfies Record<Task["status"], `status.${string}`>;
-const activeTask = (task: Task) => ["queued", "planning", "running"].includes(task.status);
 /** 可归档：终态 + 待验收（清空侧栏历史）；进行中的执行不清理。 */
 const CLEARABLE: ReadonlySet<Task["status"]> = new Set([
   "completed",
@@ -283,7 +268,9 @@ function TaskDetail({
       ) ?? [],
     [approvals.data, activity.approvalIds, task.id],
   );
-  const busy = currentRun ? ["running", "queued"].includes(currentRun.status) : activeTask(task);
+  const busy = currentRun
+    ? ["running", "queued"].includes(currentRun.status)
+    : isActiveCodeTask(task);
   const action = useMutation({
     mutationFn: (kind: "cancel" | "review" | "followup") => {
       if (kind === "cancel") return codeApi(source).cancel(task.id);
@@ -366,7 +353,7 @@ function TaskDetail({
                 busy ? "animate-pulse bg-emerald-400" : "bg-subtle",
               )}
             />
-            {pending.length ? t("task.awaitingApproval") : t(STATUS_KEYS[task.status])}
+            {pending.length ? t("task.awaitingApproval") : t(codeTaskStatusKeys[task.status])}
           </span>
           {busy && (
             <Button
@@ -779,13 +766,21 @@ export function CodePage() {
       const clearedSelected = Boolean(search.task && clearable.some((t) => t.id === search.task));
       await client.invalidateQueries({ queryKey: ["code", source] });
       if (clearedSelected) void navigate({ to: "/code", search: { source } });
-      const parts = [`已归档 ${closed} 项`];
-      if (skipped) parts.push(`${skipped} 项仍在进行中，未清理`);
-      if (failed) parts.push(`${failed} 项归档失败`);
-      toast(parts.join("；"), { tone: failed ? "warning" : "success" });
+      const parts = [t("task.archiveSuccess", { count: closed })];
+      if (skipped) parts.push(t("task.archiveSkipped", { count: skipped }));
+      if (failed) parts.push(t("task.archiveFailed", { count: failed }));
+      toast(parts.join(" · "), { tone: failed ? "warning" : "success" });
     },
-    onError: (error: Error) => toast(error.message || "清空失败", { tone: "danger" }),
+    onError: (error: Error) => toast(error.message || t("task.archiveError"), { tone: "danger" }),
   });
+  const requestClearTasks = () => {
+    if (!clearable.length) {
+      toast(t("task.archiveEmpty"), { tone: "info" });
+      return;
+    }
+    if (!window.confirm(t("task.archiveConfirm", { count: clearable.length }))) return;
+    clearTasks.mutate();
+  };
   const selected =
     sorted.find((t) =>
       search.task ? t.id === search.task : search.c ? t.conversationId === search.c : false,
@@ -837,102 +832,20 @@ export function CodePage() {
         ) : (
           <>
             {!railCollapsed ? (
-              <aside
-                className={cn("ad-code-rail lb-glass", railDragging && "is-dragging")}
-                style={{ width: railWidth }}
-                aria-label="编码任务列表"
-              >
-                <div className="flex items-center justify-between px-4 py-4">
-                  <span className="text-[11px] font-medium text-muted">
-                    任务与会话 <span className="ml-1 text-subtle">{sorted.length}</span>
-                  </span>
-                  <div className="flex items-center gap-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!clearable.length) {
-                          toast("没有可归档的任务（待验收 / 已完成 / 失败 / 已停止）", {
-                            tone: "info",
-                          });
-                          return;
-                        }
-                        if (
-                          !window.confirm(
-                            `将归档 ${clearable.length} 项任务（含待验收 / 已完成 / 失败 / 已停止）。进行中的任务会保留。确定清空？`,
-                          )
-                        )
-                          return;
-                        clearTasks.mutate();
-                      }}
-                      disabled={clearTasks.isPending || !sorted.length}
-                      aria-label="清空终态任务"
-                      title="清空终态任务"
-                      className="rounded p-1 text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-40"
-                    >
-                      <Trash2 className={cn("h-3 w-3", clearTasks.isPending && "animate-pulse")} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void tasks.refetch()}
-                      aria-label="刷新任务"
-                      className="rounded p-1 text-subtle hover:bg-surface-2"
-                    >
-                      <RefreshCw className={cn("h-3 w-3", tasks.isFetching && "animate-spin")} />
-                    </button>
-                  </div>
-                </div>
-                <div className="min-h-0 flex-1 overflow-y-auto px-2">
-                  {sorted.map((task) => (
-                    <button
-                      type="button"
-                      key={task.id}
-                      onClick={() => choose(task.id)}
-                      className={cn(
-                        "mb-1 w-full rounded-xl border px-3 py-3 text-left",
-                        selected?.id === task.id && !creating
-                          ? "border-border-strong bg-surface-2"
-                          : "border-transparent hover:bg-surface-2/50",
-                      )}
-                    >
-                      <div className="flex items-start gap-2">
-                        <Circle
-                          className={cn(
-                            "mt-1 h-2 w-2 shrink-0 fill-current",
-                            activeTask(task)
-                              ? "text-emerald-400"
-                              : task.status === "failed"
-                                ? "text-danger"
-                                : "text-subtle",
-                          )}
-                        />
-                        <span className="line-clamp-2 text-xs font-medium leading-5">
-                          {task.title}
-                        </span>
-                      </div>
-                      <div className="mt-2 flex justify-between pl-4 text-[10px] text-subtle">
-                        <span>{t(STATUS_KEYS[task.status])}</span>
-                        <span>
-                          {new Date(task.updatedAt).toLocaleDateString("zh-CN", {
-                            month: "2-digit",
-                            day: "2-digit",
-                          })}
-                        </span>
-                      </div>
-                    </button>
-                  ))}
-                  {!sorted.length && (
-                    <p className="px-3 py-8 text-center text-xs text-subtle">
-                      {tasks.isLoading ? "正在连接…" : "还没有任务"}
-                    </p>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 border-t px-4 py-3 text-[10px] text-subtle">
-                  <Radio
-                    className={cn("h-3 w-3", tasks.error ? "text-danger" : "text-emerald-500")}
-                  />
-                  {tasks.error ? "连接不可用" : "自动同步 · 本机运行"}
-                </div>
-              </aside>
+              <CodeTaskRail
+                tasks={sorted}
+                selectedTaskId={selected?.id}
+                creating={creating}
+                width={railWidth}
+                dragging={railDragging}
+                loading={tasks.isLoading}
+                fetching={tasks.isFetching}
+                hasError={Boolean(tasks.error)}
+                clearing={clearTasks.isPending}
+                onClear={requestClearTasks}
+                onRefresh={() => void tasks.refetch()}
+                onSelect={choose}
+              />
             ) : null}
             <ElasticPanelHandle
               width={railWidth}

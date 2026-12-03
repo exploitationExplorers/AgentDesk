@@ -12,7 +12,21 @@
     "closed": "Archived"
   },
   "task": {
-    "awaitingApproval": "Waiting for your approval"
+    "awaitingApproval": "Waiting for your approval",
+    "listLabel": "Coding tasks",
+    "listTitle": "Tasks and sessions",
+    "archiveTerminal": "Archive finished tasks",
+    "refresh": "Refresh tasks",
+    "connecting": "Connecting…",
+    "empty": "No tasks yet",
+    "connectionUnavailable": "Connection unavailable",
+    "syncStatus": "Auto sync · Running locally",
+    "archiveEmpty": "There are no tasks ready to archive (review, completed, failed, or stopped).",
+    "archiveConfirm": "Archive {{count}} task(s) that are ready. Active tasks will be kept. Continue?",
+    "archiveSuccess": "Archived {{count}} task(s)",
+    "archiveSkipped": "{{count}} active task(s) kept",
+    "archiveFailed": "{{count}} task(s) could not be archived",
+    "archiveError": "Unable to archive tasks"
   },
   "newTask": {
     "title": "Give AgentDesk a coding task",
