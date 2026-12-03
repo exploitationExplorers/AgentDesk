@@ -26,7 +26,12 @@
     "archiveSuccess": "Archived {{count}} task(s)",
     "archiveSkipped": "{{count}} active task(s) kept",
     "archiveFailed": "{{count}} task(s) could not be archived",
-    "archiveError": "Unable to archive tasks"
+    "archiveError": "Unable to archive tasks",
+    "returnToExecution": "Back to execution",
+    "collaborationView": "Collaboration view",
+    "stop": "Stop",
+    "reviewComplete": "Mark complete",
+    "syncRetry": "· Retrying synchronization; displayed records are kept."
   },
   "newTask": {
     "title": "Give AgentDesk a coding task",

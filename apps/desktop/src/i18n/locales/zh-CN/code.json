@@ -26,7 +26,12 @@
     "archiveSuccess": "已归档 {{count}} 项",
     "archiveSkipped": "{{count}} 项仍在进行中，已保留",
     "archiveFailed": "{{count}} 项归档失败",
-    "archiveError": "清理任务失败"
+    "archiveError": "清理任务失败",
+    "returnToExecution": "返回执行现场",
+    "collaborationView": "协作视图",
+    "stop": "停止",
+    "reviewComplete": "确认完成",
+    "syncRetry": "· 正在重试同步，已显示的记录会保留。"
   },
   "newTask": {
     "title": "交给 AgentDesk 一项编码任务",

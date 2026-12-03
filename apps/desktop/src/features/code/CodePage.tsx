@@ -6,11 +6,9 @@ import {
   ArrowRight,
   FileCode2,
   GitCompareArrows,
-  Network,
   PanelRightClose,
   PanelRightOpen,
   Plus,
-  Square,
   Terminal,
   X,
 } from "lucide-react";
@@ -30,7 +28,8 @@ import { ArtifactWorkspace } from "./ArtifactWorkspace";
 import { useTaskEvents } from "./useTaskEvents";
 import { CollaborationView } from "./CollaborationView";
 import { CodeTaskRail } from "./CodeTaskRail";
-import { codeTaskStatusKeys, isActiveCodeTask } from "./code-task-status";
+import { CodeTaskHeader } from "./CodeTaskHeader";
+import { isActiveCodeTask } from "./code-task-status";
 import { ExecutionProcessView } from "./ExecutionProcessView";
 import { ElasticPanelHandle } from "./ElasticPanelHandle";
 import "./elastic-panel.css";
@@ -318,70 +317,22 @@ function TaskDetail({
   };
   return (
     <div className="ad-code-detail flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-6 py-4">
-        <div className="min-w-0">
-          <h2 className="max-w-[50vw] truncate text-sm font-semibold" title={task.title}>
-            {task.title}
-          </h2>
-          <p className="mt-1 font-mono text-[11px] text-subtle">
-            {task.agent ?? "orchestrator"} <span className="mx-2">/</span> {task.id.slice(0, 8)}
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <Button
-            size="sm"
-            variant={workspaceView === "collaboration" ? "secondary" : "ghost"}
-            aria-pressed={workspaceView === "collaboration"}
-            onClick={() =>
-              setWorkspaceView((value) =>
-                value === "collaboration" ? "execution" : "collaboration",
-              )
-            }
-          >
-            <Network className="mr-1.5 h-3.5 w-3.5" />
-            {workspaceView === "collaboration" ? "返回执行现场" : "协作视图"}
-          </Button>
-          <span
-            className={cn(
-              "flex items-center gap-1.5 text-xs",
-              busy ? "text-emerald-500" : "text-muted",
-            )}
-          >
-            <span
-              className={cn(
-                "h-1.5 w-1.5 rounded-full",
-                busy ? "animate-pulse bg-emerald-400" : "bg-subtle",
-              )}
-            />
-            {pending.length ? t("task.awaitingApproval") : t(codeTaskStatusKeys[task.status])}
-          </span>
-          {busy && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={action.isPending}
-              onClick={() => action.mutate("cancel")}
-            >
-              <Square className="mr-1.5 h-3 w-3" />
-              停止
-            </Button>
-          )}
-          {task.status === "awaiting_review" && (
-            <Button
-              size="sm"
-              variant="primary"
-              loading={action.isPending}
-              onClick={() => action.mutate("review")}
-            >
-              确认完成
-            </Button>
-          )}
-        </div>
-      </div>
+      <CodeTaskHeader
+        task={task}
+        busy={busy}
+        pendingApproval={pending.length > 0}
+        actionPending={action.isPending}
+        workspaceView={workspaceView}
+        onToggleWorkspace={() =>
+          setWorkspaceView((value) => (value === "collaboration" ? "execution" : "collaboration"))
+        }
+        onCancel={() => action.mutate("cancel")}
+        onReview={() => action.mutate("review")}
+      />
       {(error || action.error || runs.error) && (
         <div role="alert" className="border-b bg-danger/5 px-6 py-2 text-xs text-danger">
           {error ?? action.error?.message ?? runs.error?.message}{" "}
-          {error && !historyExpired && "· 正在重试同步，已显示的记录会保留。"}
+          {error && !historyExpired && t("task.syncRetry")}
         </div>
       )}
       {workspaceView === "collaboration" ? (
