@@ -1,5 +1,6 @@
 import { Box, Text } from "ink";
 import type { TaskStatus } from "@agentdesk/shared";
+import { cliTranslation } from "../i18n/i18n.js";
 
 export default function TaskStatusBar({
   taskId,
@@ -10,11 +11,17 @@ export default function TaskStatusBar({
   status?: TaskStatus;
   busy: boolean;
 }) {
+  const { translate } = cliTranslation("terminal-ui");
   return (
     <Box marginTop={1}>
       <Text dimColor>
-        任务 {taskId ?? "（未知）"} · 状态 {status ?? "（未知）"} · {busy ? "执行中" : "已结束"}
-        {" · "}Ctrl+O 展开/折叠全部工具 · Ctrl+C 断开（不会取消任务，取消请用 agentdesk cancel）
+        {translate("taskStatus", {
+          id: taskId ?? translate("unknown"),
+          status: status ?? translate("unknown"),
+          activity: translate(busy ? "running" : "finished"),
+        })}
+        {" · "}
+        {translate("taskKeys")}
       </Text>
     </Box>
   );

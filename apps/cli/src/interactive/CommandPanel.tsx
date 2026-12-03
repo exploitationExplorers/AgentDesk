@@ -1,4 +1,5 @@
 import { Box, Text } from "ink";
+import { cliTranslation } from "../i18n/i18n.js";
 import { pick } from "./colors.js";
 import type { AccessibilityTheme } from "./theme.js";
 
@@ -27,6 +28,7 @@ export default function CommandPanel({
   limit?: number;
   theme: AccessibilityTheme;
 }) {
+  const { translate } = cliTranslation("terminal-ui");
   const count = panel.items?.length ?? panel.lines?.length ?? 0;
   const start = Math.max(0, Math.min(index - Math.floor(limit / 2), count - limit));
   const accent = pick("accent", theme);
@@ -53,9 +55,9 @@ export default function CommandPanel({
               {line}
             </Text>
           ))}
-      {count === 0 ? <Text dimColor>没有匹配的条目。</Text> : null}
+      {count === 0 ? <Text dimColor>{translate("noMatchingItems")}</Text> : null}
       <Text dimColor>
-        {panel.items ? "输入筛选 · ↑↓ 选择 · Enter 确认 · Esc 返回" : "↑↓ 滚动 · Enter / Esc 返回"}
+        {translate(panel.items ? "menuKeys" : "panelKeys")}
         {count > limit ? ` · ${start + 1}–${Math.min(start + limit, count)} / ${count}` : ""}
       </Text>
     </Box>

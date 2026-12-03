@@ -111,7 +111,8 @@ async function setup(
     }),
   );
   t.after(() => instance.unmount());
-  await waitFor(instance, (frame) => frame.includes("空闲"));
+  const readyLabel = process.env.LC_ALL === "en_US.UTF-8" ? "Idle" : "空闲";
+  await waitFor(instance, (frame) => frame.includes(readyLabel));
   return { instance, requests, chats };
 }
 

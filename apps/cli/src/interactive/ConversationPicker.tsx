@@ -1,34 +1,17 @@
+import { useMemo } from "react";
 import { Box, Text } from "ink";
 import type { Conversation } from "@agentdesk/shared";
+import { cliTranslation } from "../i18n/i18n.js";
 import Select from "./Select.js";
 import type { AccessibilityTheme } from "./theme.js";
 
 const MAX_TITLE_LENGTH = 40;
 
-function truncateTitle(title: string) {
-  const text = title && title.trim() ? title.trim() : "（无标题）";
+function truncateTitle(text: string) {
   return text.length > MAX_TITLE_LENGTH ? `${text.slice(0, MAX_TITLE_LENGTH)}…` : text;
 }
 
-function formatRelativeTime(iso: string) {
-  const date = new Date(iso);
-  const diffMs = Date.now() - date.getTime();
-  if (!Number.isFinite(diffMs)) return "";
-  const minute = 60_000;
-  const hour = 60 * minute;
-  const day = 24 * hour;
-  if (diffMs < minute) return "刚刚";
-  if (diffMs < hour) return `${Math.floor(diffMs / minute)} 分钟前`;
-  if (diffMs < day) return `${Math.floor(diffMs / hour)} 小时前`;
-  if (diffMs < 7 * day) return `${Math.floor(diffMs / day)} 天前`;
-  return date.toISOString().slice(0, 10);
-}
-
-/**
- * 纯展示组件：交互会话启动时的会话选择器。
- * 键盘导航统一由 App.jsx 的单一 useInput 处理（避免多个 useInput 争抢 raw mode），
- * 这里只接收当前高亮下标渲染。
- */
+// App owns keyboard navigation so the picker does not register another input handler.
 export default function ConversationPicker({
   conversations,
   selectedIndex,
@@ -38,21 +21,47 @@ export default function ConversationPicker({
   selectedIndex: number;
   theme: AccessibilityTheme;
 }) {
+  const { translate, locale } = cliTranslation("terminal-ui");
+  const relativeTime = useMemo(() => new Intl.RelativeTimeFormat(locale), [locale]);
+  const calendarDate = useMemo(
+    () => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }),
+    [locale],
+  );
+  const now = Date.now();
+  const justNow = translate("justNow");
   const options = [
-    { id: "new", label: "新建对话" },
+    { id: "new", label: translate("newConversation") },
     ...conversations.map((conversation) => ({
       id: conversation.id,
-      label: truncateTitle(conversation.title),
-      meta: formatRelativeTime(conversation.updatedAt),
+      label: truncateTitle(conversation.title?.trim() || translate("untitledSession")),
+      meta: formatSessionAge(conversation.updatedAt, now, relativeTime, calendarDate, justNow),
     })),
   ];
   return (
     <Box flexDirection="column" marginTop={1}>
-      <Text bold>选择会话</Text>
-      <Text dimColor>↑↓ 或 j/k 选择 · Enter 确认 · Esc 取消并退出</Text>
+      <Text bold>{translate("sessionPickerTitle")}</Text>
+      <Text dimColor>{translate("sessionPickerKeys")}</Text>
       <Box flexDirection="column" marginTop={1}>
         <Select options={options} focusedIndex={selectedIndex} theme={theme} />
       </Box>
     </Box>
   );
+}
+
+function formatSessionAge(
+  updatedAt: string,
+  now: number,
+  relativeTime: Intl.RelativeTimeFormat,
+  calendarDate: Intl.DateTimeFormat,
+  justNow: string,
+): string {
+  const timestamp = Date.parse(updatedAt);
+  if (!Number.isFinite(timestamp)) return "";
+  const minutes = Math.trunc((timestamp - now) / 60_000);
+  if (minutes === 0) return justNow;
+  if (Math.abs(minutes) < 60) return relativeTime.format(minutes, "minute");
+  const hours = Math.trunc(minutes / 60);
+  if (Math.abs(hours) < 24) return relativeTime.format(hours, "hour");
+  if (Math.abs(hours) < 168) return relativeTime.format(Math.trunc(hours / 24), "day");
+  return calendarDate.format(timestamp);
 }

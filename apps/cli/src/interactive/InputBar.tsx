@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
+import { cliTranslation } from "../i18n/i18n.js";
 
 export interface InputBarProps {
   value: string;
@@ -17,14 +18,16 @@ export default function InputBar({
   onSubmit,
   disabled,
   focused = true,
-  placeholder = "试试：修复这个项目的一个 Bug",
+  placeholder,
   color = true,
 }: InputBarProps) {
+  const { translate } = cliTranslation("terminal-ui");
+  const [placeholderStart, ...placeholderTail] = placeholder ?? translate("examplePrompt");
   const [cursor, setCursor] = useState(() => [...value].length);
   const emittedValue = useRef(value);
   const characters = [...value];
   const position = Math.min(cursor, characters.length);
-  // 补全和历史导航从外部替换输入时，把光标移动到末尾。
+  // Completion and history replace the input externally, so move the cursor to the end.
   useEffect(() => {
     if (emittedValue.current !== value) setCursor([...value].length);
     emittedValue.current = value;
@@ -100,7 +103,7 @@ export default function InputBar({
       <Text color={color ? "cyan" : undefined}>{"› "}</Text>
       {disabled ? (
         <Text dimColor wrap="truncate-end">
-          等待当前这一轮结束…
+          {translate("waitingForTurn")}
         </Text>
       ) : (
         <Text>
@@ -112,8 +115,8 @@ export default function InputBar({
             </>
           ) : (
             <Text dimColor>
-              <Text inverse={focused}>{[...placeholder][0] ?? " "}</Text>
-              {[...placeholder].slice(1).join("")}
+              <Text inverse={focused}>{placeholderStart ?? " "}</Text>
+              {placeholderTail.join("")}
             </Text>
           )}
         </Text>

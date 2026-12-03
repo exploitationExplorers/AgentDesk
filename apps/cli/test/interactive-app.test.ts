@@ -1,6 +1,6 @@
 ﻿import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { afterEach, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import { createElement } from "react";
 import { cleanup, render } from "ink-testing-library";
 import App from "../src/interactive/App.js";
@@ -18,7 +18,15 @@ import {
 } from "./interactive-helpers.js";
 
 const theme = resolveAccessibility({ tty: true, env: {}, settings: {} });
-afterEach(cleanup);
+const originalLocale = process.env.LC_ALL;
+beforeEach(() => {
+  process.env.LC_ALL = "zh_CN.UTF-8";
+});
+afterEach(() => {
+  cleanup();
+  if (originalLocale === undefined) delete process.env.LC_ALL;
+  else process.env.LC_ALL = originalLocale;
+});
 
 for (const selection of ["new", "resume"] as const) {
   test(`历史列表延迟返回后${selection === "new" ? "新建" : "恢复"}会话，欢迎区仍只输出一次`, async () => {
@@ -352,6 +360,29 @@ test("有多个历史会话时启动显示选择器", async () => {
   );
   assert.ok(frame.includes("第一个话题"));
   assert.ok(frame.includes("第二个话题"));
+  instance.unmount();
+});
+
+test("English startup localizes the picker, timestamps, and status while preserving session titles", async () => {
+  process.env.LC_ALL = "en_US.UTF-8";
+  const updatedAt = new Date(Date.now() - 150_000).toISOString();
+  const instance = render(
+    createElement(App, {
+      state: testState,
+      home: "test-home",
+      theme,
+      apiRequest: makeApiRequest({
+        conversations: [{ id: "conv-a", title: "历史话题", createdAt: updatedAt, updatedAt }],
+      }),
+      consumeSse: makeConsumeSse([]),
+    }),
+  );
+  await waitFor(instance, (frame) => frame.includes("Choose a conversation"));
+  assert.match(required(instance.lastFrame()), /历史话题.*2 minutes ago/);
+  assert.match(required(instance.lastFrame()), /New conversation/);
+  instance.stdin.write("\r");
+  await waitFor(instance, (frame) => frame.includes("Idle · New session"));
+  assert.match(required(instance.lastFrame()), /Type a message/);
   instance.unmount();
 });
 

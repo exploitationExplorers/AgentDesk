@@ -6,6 +6,7 @@ import {
   consumeSse as defaultConsumeSse,
   type ApiState,
 } from "../client.js";
+import { cliTranslation } from "../i18n/i18n.js";
 import ConversationPicker from "./ConversationPicker.js";
 import { createInitialSession, sessionReducer } from "./chat-reducer.js";
 import InputBar from "./InputBar.js";
@@ -84,6 +85,7 @@ export default function App({
   apiRequest = defaultApiRequest,
   consumeSse = defaultConsumeSse,
 }: AppProps) {
+  const { translate } = cliTranslation("terminal-ui");
   const { exit } = useApp();
   const { stdout } = useStdout();
   const [rows, setRows] = useState(() => terminalRows(stdout));
@@ -600,9 +602,7 @@ export default function App({
             }}
             disabled={busy || commands.loading}
             focused={!stepFocusActive && (!commands.panel || Boolean(commands.panel.items))}
-            placeholder={
-              commands.panel?.items ? "输入关键词筛选…" : "输入消息，/ 指令，或 @ 选择技能"
-            }
+            placeholder={translate(commands.panel?.items ? "filterPrompt" : "chatPrompt")}
             color={theme.color}
           />
           <StatusBar
