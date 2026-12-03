@@ -19,12 +19,8 @@ import type { CommandPanelData } from "./CommandPanel.js";
 import type { HistoryMessage } from "./types.js";
 import type { AccessibilityTheme } from "./theme.js";
 import { resolveThemeChoice, themeChoiceMessage, themePanelItems } from "./theme-controller.js";
-import {
-  defaultModelOption,
-  modelOptions,
-  parseSlashCommand,
-  SLASH_COMMANDS,
-} from "./slash-commands.js";
+import { defaultModelOption, parseSlashCommand, SLASH_COMMANDS } from "./slash-commands.js";
+import { executeModelCommand } from "./model-command.js";
 
 const AGENT_OPTIONS: { name: AgentName; description: string }[] = [
   { name: "orchestrator", description: "总控助手，自动委派任务" },
@@ -157,128 +153,18 @@ export function useSlashCommands(options: Options) {
           ]);
           break;
         }
-        case "model": {
-          const [providers, bindings] = await Promise.all([
-            get<Provider[]>("/providers"),
-            get<AgentModelBinding[]>("/agent-bindings"),
-          ]);
-          const fallback = defaultModelOption(providers, bindings, agent);
-          if (args === "default") {
-            chooseModel(input, undefined, fallback?.model ?? "未配置");
-            break;
-          }
-          if (["info", "status"].includes(args)) {
-            info(
-              `当前模型：${selection ? `${selection.model}（${selection.providerId}）` : `${fallback?.model ?? "未配置"}（默认）`}`,
-            );
-            break;
-          }
-          const warnings: string[] = [];
-          if (args === "refresh") {
-            await Promise.all(
-              providers
-                .filter((provider) => provider.enabled && provider.hasKey)
-                .map(async (provider) => {
-                  try {
-                    const remote = await get<string[]>(
-                      `/providers/${encodeURIComponent(provider.id)}/remote-models`,
-                    );
-                    provider.models = [...new Set([...provider.models, ...remote])];
-                  } catch (error) {
-                    signal.throwIfAborted();
-                    warnings.push(
-                      `${provider.name}：${error instanceof Error ? error.message : String(error)}`,
-                    );
-                  }
-                }),
-            );
-          }
-          const models = modelOptions(providers, bindings);
-          if (!models.length)
-            throw new Error(
-              "没有可用模型。请先运行 agentdesk init，或在工作台配置并启用 Provider 和 API Key。",
-            );
-          if (args && args !== "refresh") {
-            let matches = models.filter(
-              (item) =>
-                item.model === args ||
-                `${item.providerId}/${item.model}` === args ||
-                `${item.providerName}/${item.model}` === args,
-            );
-            if (matches.length > 1)
-              throw new Error(
-                "多个 Provider 提供同名模型，请用 /model providerId/模型 指定，或从 /model 菜单选择。",
-              );
-            if (!matches.length) {
-              const provider = providers.find(
-                (item) =>
-                  item.enabled &&
-                  item.hasKey &&
-                  (args.startsWith(`${item.id}/`) || args.startsWith(`${item.name}/`)),
-              );
-              const prefix = provider
-                ? args.startsWith(`${provider.id}/`)
-                  ? provider.id
-                  : provider.name
-                : undefined;
-              const target =
-                provider ??
-                providers.find(
-                  (item) => item.id === (selection?.providerId ?? fallback?.providerId),
-                );
-              const customModel = prefix ? args.slice(prefix.length + 1) : args;
-              if (
-                !target?.enabled ||
-                !target.hasKey ||
-                !customModel ||
-                /\s/.test(customModel) ||
-                customModel.length > 256
-              )
-                throw new Error("模型格式无效，请使用 /model providerId/模型。");
-              matches = [{ providerId: target.id, providerName: target.name, model: customModel }];
-            }
-            const selected = matches[0]!;
-            chooseModel(
-              input,
-              { providerId: selected.providerId, model: selected.model },
-              `${selected.model} · ${selected.providerName}`,
-            );
-            break;
-          }
-          if (warnings.length)
-            info(`部分 Provider 刷新失败，已保留已配置的模型：\n${warnings.join("\n")}`);
-          setPanel({
-            title: `选择模型 · 当前 ${selection?.model ?? fallback?.model ?? modelLabel}`,
-            items: [
-              {
-                id: "default",
-                label: "默认模型",
-                detail: fallback ? `${fallback.model} · ${fallback.providerName}` : "未配置",
-                current: !selection,
-              },
-              ...models.map((item, index) => ({
-                id: String(index),
-                label: item.model,
-                detail: `${item.providerName} · ${item.providerId}`,
-                current:
-                  selection?.providerId === item.providerId && selection.model === item.model,
-              })),
-            ],
-            onSelect: (id) => {
-              if (id === "default") chooseModel(input, undefined, fallback?.model ?? "未配置");
-              else {
-                const item = models[Number(id)];
-                if (item)
-                  chooseModel(
-                    input,
-                    { providerId: item.providerId, model: item.model },
-                    `${item.model} · ${item.providerName}`,
-                  );
-              }
-            },
+        case "model":
+          await executeModelCommand(args, {
+            agent,
+            selection,
+            modelLabel,
+            signal,
+            get,
+            info,
+            chooseModel: (value, label) => chooseModel(input, value, label),
+            showPanel: setPanel,
           });
           break;
-        }
         case "clear":
           options.onNew();
           info("已开始新会话。历史会话可通过 /resume 恢复。");
