@@ -2,6 +2,8 @@ import { useTranslation } from "react-i18next";
 import type { TeamRoomInput } from "@agentdesk/shared";
 import { isTeamHost, teamErrorMessage } from "./team-api";
 
+const EXAMPLE_REPOSITORY_URL = "https://github.com/team/project.git";
+
 type TeamProjectFormProps = {
   save: (input: TeamRoomInput, adminKey: string) => void;
   busy: boolean;
@@ -43,12 +45,7 @@ export function TeamProjectForm({ save, busy, error }: TeamProjectFormProps) {
       </label>
       <label className="cc-field">
         {t("repository")}
-        <input
-          name="repository"
-          type="url"
-          required
-          placeholder="https://github.com/team/project.git"
-        />
+        <input name="repository" type="url" required placeholder={EXAMPLE_REPOSITORY_URL} />
       </label>
       <label className="cc-field">
         {t("baseRevision")}

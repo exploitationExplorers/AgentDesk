@@ -14,6 +14,9 @@ import { TeamTaskReview } from "./TeamTaskReview";
 import { isTeamHost } from "./team-api";
 import { assignmentStatus, isTeamWorkerOnline, teamTaskWorkerStatus } from "./team-task-display";
 
+const WORK_COMMAND_ARGUMENTS =
+  '--repo "/path/to/repository" --runner-config "/path/to/runner.json"';
+
 type TeamTaskCardProps = {
   task: TeamTask;
   onLocateSource: (messageId: string) => void;
@@ -106,8 +109,8 @@ export function TeamTaskCard({
             <summary>{t("taskCard.runner.summary")}</summary>
             <p>{t("taskCard.runner.description")}</p>
             <code className="team-command">
-              {isTeamHost() ? "agentdesk-team work" : "agentdesk team work"} --repo
-              &quot;/path/to/repository&quot; --runner-config &quot;/path/to/runner.json&quot;
+              {isTeamHost() ? "agentdesk-team work" : "agentdesk team work"}{" "}
+              {WORK_COMMAND_ARGUMENTS}
             </code>
             <p>{t("taskCard.runner.windows")}</p>
             {isTeamHost() ? (

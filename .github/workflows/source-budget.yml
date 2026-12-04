@@ -13,15 +13,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - uses: pnpm/action-setup@v4
       - run: pnpm --filter agentdesk install --frozen-lockfile --ignore-scripts
+      - run: pnpm lint
+      - run: pnpm lint:ox
       - run: node --import tsx --test scripts/check-source-budget.test.ts
-      - name: Report changes against the pull request base
-        run: node --import tsx scripts/check-source-budget.ts --base "$SOURCE_BASE"
+      - name: Check changes against the pull request base
+        run: node --import tsx scripts/check-source-budget.ts --base "$SOURCE_BASE" --check
         env:
           SOURCE_BASE: ${{ github.event.pull_request.base.sha }}

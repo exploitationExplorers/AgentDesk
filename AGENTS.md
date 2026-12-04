@@ -41,6 +41,7 @@ interaction or chat guide.
 ## Checks
 
 - The active gate is the root `package.json` scripts, Husky, and commitlint: `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test`.
+- Pull request CI runs ESLint, Oxlint, and `scripts/check-source-budget.ts --base <base-sha> --check`. The source budget rejects new over-budget growth and increases in explicit `any`. Use `pnpm analyze:source:check` to check local changes against `HEAD`.
 - While iterating, run typecheck, ESLint, Prettier, and tests for the packages you touched. Run this gate once when the change is ready to push.
 - Run `pnpm lint:ox`, `pnpm lint:ox:audit`, and `pnpm format:ox:check <paths>` when comparing the Oxc checks. Keep git hooks enabled.
 

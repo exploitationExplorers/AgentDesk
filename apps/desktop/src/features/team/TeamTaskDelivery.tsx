@@ -47,7 +47,8 @@ export function TeamTaskDelivery({
       <ul>
         {delivery.checks.map((check, index) => (
           <li key={index}>
-            {check.exitCode === 0 ? "✓" : "×"} {check.name} · exit {check.exitCode}
+            {check.exitCode === 0 ? "✓" : "×"}{" "}
+            {t("taskCard.checkResult", { name: check.name, code: check.exitCode })}
           </li>
         ))}
       </ul>

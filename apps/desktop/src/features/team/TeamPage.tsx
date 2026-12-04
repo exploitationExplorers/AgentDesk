@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Plus, Users, ClipboardList, ArrowUp, CornerUpLeft, X, ChevronRight } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import type { TeamDetail, TeamRoomInput, TeamSession, TeamTaskInput } from "@agentdesk/shared";
-import { Markdown } from "../../components/Markdown";
 import { http } from "../../lib/http";
 import {
   isTeamHost,
@@ -20,33 +19,32 @@ import { TeamCollaborationMap } from "./TeamCollaborationMap";
 
 import { TeamTaskForm } from "./TeamTaskForm";
 import { TeamTaskPlanEditor } from "./TeamTaskPlanEditor";
-import { TeamRepositories } from "./TeamRepositories";
 import { TeamOperationsPanel } from "./TeamOperationsPanel";
-import { TeamMobileDevices } from "./TeamMobileDevices";
 import { TeamTaskCard } from "./TeamTaskCard";
 import { TeamProjectForm } from "./TeamProjectForm";
 import { TeamJoinForm } from "./TeamJoinForm";
 import { TeamModal } from "./TeamModal";
-import { isTeamWorkerOnline } from "./team-task-display";
+import { TeamDiscussion } from "./TeamDiscussion";
+import { TeamMembers } from "./TeamMembers";
+import { TeamProjectNavigation } from "./TeamProjectNavigation";
+import { TeamShareDialog } from "./TeamShareDialog";
+import type { TeamShare } from "./TeamShareDialog";
+import { useTeamDiscussion } from "./use-team-discussion";
 
 export function TeamPage() {
-  const { t, i18n } = useTranslation("team");
+  const { t } = useTranslation("team");
   const search = useSearch({ strict: false }) as { invite?: string };
-  const navigate = useNavigate(),
-    client = useQueryClient();
+  const navigate = useNavigate();
+  const client = useQueryClient();
   const [sessions, setSessions] = useState(readTeamSessions);
   const [selected, setSelected] = useState(() => readTeamSessions()[0]?.room.id ?? "");
   const session = sessions.find((item) => item.room.id === selected);
   const [modal, setModal] = useState<"create" | "join" | "task" | "plan" | "share" | null>(
     search.invite ? "join" : null,
   );
-  const [code, setCode] = useState(search.invite ?? ""),
-    [name, setName] = useState("");
-  const [shared, setShared] = useState<{
-    kind: "invite" | "pair";
-    text: string;
-    expiresAt: string;
-  }>();
+  const [code, setCode] = useState(search.invite ?? "");
+  const [name, setName] = useState("");
+  const [shared, setShared] = useState<TeamShare>();
   const [tab, setTab] = useState<"chat" | "map" | "tasks" | "operations" | "members">("chat");
   const [operationSource, setOperationSource] = useState<string>();
   const [taskSourceId, setTaskSourceId] = useState<string>();
@@ -60,10 +58,6 @@ export function TeamPage() {
     setMessageToLocate(messageId);
     setTab("chat");
   };
-  const [draft, setDraft] = useState(""),
-    [reply, setReply] = useState<string | undefined>();
-  const [mentions, setMentions] = useState<string[]>([]);
-  const bottom = useRef<HTMLDivElement>(null);
   const request = <T,>(path: string, body?: unknown) => teamRequest<T>(path, session?.token, body);
   const detail = useQuery({
     queryKey: ["team", selected, session?.member.id],
@@ -131,19 +125,11 @@ export function TeamPage() {
       setModal("share");
     },
   });
-  const send = useMutation({
-    mutationFn: ({ content, requestId }: { content: string; requestId: string }) =>
-      request("/messages", { content, requestId, replyToId: reply, mentionIds: mentions }),
-    onSuccess: () => {
-      setDraft("");
-      setReply(undefined);
-      setMentions([]);
-      void detail.refetch().then(() => bottom.current?.scrollIntoView({ block: "end" }));
-    },
-  });
+  const discussion = useTeamDiscussion(session?.token, detail.refetch);
   const data = detail.data;
+  const taskSource = data?.messages.find((message) => message.id === taskSourceId);
   const owner = data?.me.role === "owner";
-  const error = detail.error ?? action.error ?? send.error ?? share.error;
+  const error = detail.error ?? action.error ?? discussion.error ?? share.error;
   const exit = () => {
     const next = sessions.filter((item) => item.room.id !== selected);
     storeTeamSessions(next);
@@ -177,60 +163,19 @@ export function TeamPage() {
         </div>
       </header>
       <div className="cc-workspace team-workspace">
-        <aside className="cc-rail" aria-label={t("page.teamNavigation")}>
-          <button className="cc-rail-item" onClick={() => setTab("chat")}>
-            <Users />
-            <span>{t("page.discussion")}</span>
-          </button>
-          <button className="cc-rail-item" onClick={() => setTab("tasks")}>
-            <ClipboardList />
-            <span>{t("page.tasks")}</span>
-          </button>
-          <button className="cc-rail-item" onClick={() => setModal("create")}>
-            <Plus />
-            <span>{t("page.newProject")}</span>
-          </button>
-        </aside>
-        <aside className="cc-sidebar team-sidebar">
-          <div className="cc-sidebar-heading">
-            <h1>{t("page.projectRooms")}</h1>
-          </div>
-          <div className="team-sidebar-actions">
-            <button className="cc-outline-button" onClick={() => setModal("create")}>
-              <Plus size={16} />
-              {t("page.createProject")}
-            </button>
-            <button className="cc-text-button" onClick={() => setModal("join")}>
-              {t("page.joinWithInvite")}
-            </button>
-          </div>
-          <div className="cc-sidebar-scroll">
-            {sessions.map((item) => (
-              <button
-                key={item.room.id}
-                className={`cc-room-item ${selected === item.room.id ? "is-selected" : ""}`}
-                onClick={() => {
-                  setSelected(item.room.id);
-                  setTab("chat");
-                  setOperationSource(undefined);
-                }}
-              >
-                <span className="cc-room-icon">
-                  <Users size={20} />
-                </span>
-                <span>
-                  <b>{item.room.name}</b>
-                  <small>
-                    {item.member.name} · {t("page.teamProject")}
-                  </small>
-                </span>
-              </button>
-            ))}
-            {!sessions.length ? (
-              <p className="team-muted team-pad">{t("page.emptyRooms")}</p>
-            ) : null}
-          </div>
-        </aside>
+        <TeamProjectNavigation
+          sessions={sessions}
+          selectedRoomId={selected}
+          onSelectRoom={(roomId) => {
+            setSelected(roomId);
+            setTab("chat");
+            setOperationSource(undefined);
+          }}
+          onOpenDiscussion={() => setTab("chat")}
+          onOpenTasks={() => setTab("tasks")}
+          onCreate={() => setModal("create")}
+          onJoin={() => setModal("join")}
+        />
         <main className="cc-main team-main">
           {session ? (
             <>
@@ -283,189 +228,19 @@ export function TeamPage() {
                 <TeamCollaborationMap key={data.room.id} team={data} sessionToken={session.token} />
               )}
               {data && tab === "chat" ? (
-                <>
-                  <div className="team-messages" aria-label={t("page.projectMessages")}>
-                    {!data.messages.length ? (
-                      <p className="team-muted">{t("page.emptyMessages")}</p>
-                    ) : null}
-                    {data.messages.map((message) => (
-                      <article
-                        className={`cc-message ${message.authorKind === "system" ? "team-system" : ""}`}
-                        key={message.id}
-                        id={`team-message-${message.id}`}
-                        tabIndex={-1}
-                      >
-                        <span className="cc-owner-avatar">
-                          {message.authorKind === "system"
-                            ? "·"
-                            : data.members
-                                .find((member) => member.id === message.authorId)
-                                ?.name.slice(0, 1)}
-                        </span>
-                        <div className="cc-message-content">
-                          <div className="cc-who">
-                            <b>
-                              {message.authorKind === "system"
-                                ? t("page.systemActivity")
-                                : data.members.find((member) => member.id === message.authorId)
-                                    ?.name}
-                              {message.authorKind === "agent" ? ` ${t("page.agentSuffix")}` : ""}
-                            </b>
-                            <span>
-                              {new Date(message.createdAt).toLocaleTimeString(i18n.language, {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                            </span>
-                          </div>
-                          <div className="cc-bubble">
-                            {message.replyToId ? (
-                              <a
-                                className="cc-quote"
-                                href={`#team-message-${message.replyToId}`}
-                                onClick={(event) => {
-                                  event.preventDefault();
-                                  document
-                                    .getElementById(`team-message-${message.replyToId}`)
-                                    ?.scrollIntoView({ block: "center" });
-                                }}
-                              >
-                                {t("page.quote")}
-                                {data.messages
-                                  .find((item) => item.id === message.replyToId)
-                                  ?.content.slice(0, 120)}
-                              </a>
-                            ) : null}
-                            <Markdown>{message.content}</Markdown>
-                            {message.mentionIds.map((id) => (
-                              <small key={id}>
-                                {" "}
-                                @{data.members.find((member) => member.id === id)?.name}
-                              </small>
-                            ))}
-                          </div>
-                          {message.authorKind !== "system" ? (
-                            <div className="team-message-actions">
-                              {owner && (
-                                <button
-                                  type="button"
-                                  className="cc-reply-button"
-                                  onClick={() => {
-                                    setTaskSourceId(message.id);
-                                    setModal("task");
-                                  }}
-                                >
-                                  <ClipboardList size={12} />
-                                  {t("page.assignFromMessage")}
-                                </button>
-                              )}
-                              {owner && (
-                                <button
-                                  type="button"
-                                  className="cc-reply-button"
-                                  onClick={() => {
-                                    setTaskSourceId(message.id);
-                                    setModal("plan");
-                                  }}
-                                >
-                                  {t("page.draftPlan")}
-                                </button>
-                              )}
-                              <button
-                                className="cc-reply-button"
-                                onClick={() => setReply(message.id)}
-                              >
-                                <CornerUpLeft size={12} />
-                                {t("page.quoteAction")}
-                              </button>
-                              <button
-                                className="cc-reply-button"
-                                onClick={() => {
-                                  setOperationSource(message.id);
-                                  setTab("operations");
-                                }}
-                              >
-                                {t("page.linkOperation")}
-                              </button>
-                            </div>
-                          ) : null}
-                        </div>
-                      </article>
-                    ))}
-                    <div ref={bottom} />
-                  </div>
-                  <form
-                    className="team-composer"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      if (draft.trim() && !send.isPending)
-                        send.mutate({ content: draft.trim(), requestId: crypto.randomUUID() });
-                    }}
-                  >
-                    {reply ? (
-                      <div className="cc-composer-reply">
-                        {t("page.quote")}
-                        {data.messages
-                          .find((message) => message.id === reply)
-                          ?.content.slice(0, 80)}
-                        <button
-                          aria-label={t("page.cancelQuote")}
-                          type="button"
-                          onClick={() => setReply(undefined)}
-                        >
-                          <X size={14} />
-                        </button>
-                      </div>
-                    ) : null}
-                    <label className="team-sr" htmlFor="team-draft">
-                      {t("page.sendToProject")}
-                    </label>
-                    <textarea
-                      id="team-draft"
-                      placeholder={t("page.messagePlaceholder")}
-                      value={draft}
-                      maxLength={12000}
-                      onChange={(event) => setDraft(event.target.value)}
-                      rows={2}
-                    />
-                    <div className="team-compose-bottom">
-                      <select
-                        aria-label={t("page.mentionMember")}
-                        value=""
-                        onChange={(event) => {
-                          if (event.target.value && !mentions.includes(event.target.value))
-                            setMentions([...mentions, event.target.value]);
-                        }}
-                      >
-                        <option value="">@ {t("page.mentionMember")}</option>
-                        {data.members
-                          .filter((member) => !member.revoked)
-                          .map((member) => (
-                            <option key={member.id} value={member.id}>
-                              {member.name}
-                            </option>
-                          ))}
-                      </select>
-                      <span>
-                        {mentions.map((id) => (
-                          <button
-                            type="button"
-                            key={id}
-                            onClick={() => setMentions(mentions.filter((value) => value !== id))}
-                          >
-                            @{data.members.find((member) => member.id === id)?.name} ×
-                          </button>
-                        ))}
-                      </span>
-                      <button
-                        aria-label={t("page.sendMessage")}
-                        disabled={send.isPending || !draft.trim()}
-                      >
-                        <ArrowUp size={19} />
-                      </button>
-                    </div>
-                  </form>
-                </>
+                <TeamDiscussion
+                  data={data}
+                  discussion={discussion}
+                  onMessageAction={(messageAction, messageId) => {
+                    if (messageAction === "operations") {
+                      setOperationSource(messageId);
+                      setTab("operations");
+                      return;
+                    }
+                    setTaskSourceId(messageId);
+                    setModal(messageAction);
+                  }}
+                />
               ) : null}
               {data && tab === "tasks" ? (
                 <section className="team-tasks">
@@ -521,98 +296,29 @@ export function TeamPage() {
                 />
               ) : null}
               {data && tab === "members" ? (
-                <section className="team-members">
-                  {isTeamHost() && window.location.protocol === "https:" && (
-                    <TeamMobileDevices
-                      key={session.token}
-                      roomId={data.room.id}
-                      memberId={data.me.id}
-                      token={session.token}
-                    />
-                  )}
-                  <p className="team-muted">{t("page.membersDescription")}</p>
-                  {data.members.map((member) => (
-                    <article key={member.id}>
-                      <div>
-                        <b>
-                          {member.name}
-                          {member.role === "owner" ? t("page.ownerSuffix") : ""}
-                        </b>
-                        <p>
-                          {member.revoked
-                            ? t("page.permissionRevoked")
-                            : (member.executor ?? t("page.notPairedAgent"))}{" "}
-                          {member.connectedAt
-                            ? `· ${t("page.recentConnection", { date: new Date(member.connectedAt).toLocaleString(i18n.language) })}`
-                            : ""}
-                        </p>
-                        {member.connectedAt && !member.revoked ? (
-                          <p className="team-muted">
-                            {isTeamWorkerOnline(member)
-                              ? t("page.workerOnline")
-                              : t("page.workerOffline")}
-                          </p>
-                        ) : null}
-                      </div>
-                      {!member.revoked && (owner || member.id === data.me.id) ? (
-                        <div>
-                          {member.id === data.me.id || owner ? (
-                            <button
-                              disabled={action.isPending}
-                              onClick={() => {
-                                if (confirm(t("page.revokeAgentConfirm", { name: member.name })))
-                                  action.mutate({
-                                    path: `/members/${member.id}/revoke`,
-                                    body: { connectionOnly: true },
-                                  });
-                              }}
-                            >
-                              {t("page.revokeAgent")}
-                            </button>
-                          ) : null}
-                          {owner && member.role !== "owner" ? (
-                            <button
-                              disabled={action.isPending}
-                              onClick={() => {
-                                if (confirm(t("page.removeMemberConfirm", { name: member.name })))
-                                  action.mutate({
-                                    path: `/members/${member.id}/revoke`,
-                                    body: { connectionOnly: false },
-                                  });
-                              }}
-                            >
-                              {t("page.removeMember")}
-                            </button>
-                          ) : null}
-                        </div>
-                      ) : null}
-                    </article>
-                  ))}
-                  {owner ? (
-                    <button
-                      className="cc-text-button"
-                      disabled={action.isPending}
-                      onClick={() => {
-                        if (confirm(t("page.revokeInvitesConfirm")))
-                          action.mutate({ path: "/invites/revoke", body: {} });
-                      }}
-                    >
-                      {t("page.revokeInvites")}
-                    </button>
-                  ) : null}
-                  <button className="cc-text-button" onClick={exit}>
-                    {t("page.leaveSession")}
-                  </button>
-                  <TeamRepositories
-                    key={data.room.id}
-                    room={data.room}
-                    owner={owner}
-                    addRepository={async (input) => {
-                      await request("/repositories", input);
-                      void detail.refetch();
-                    }}
-                  />
-                </section>
+                <TeamMembers
+                  data={data}
+                  sessionToken={session.token}
+                  busy={action.isPending}
+                  onRevokeAgent={(memberId) =>
+                    action.mutate({
+                      path: `/members/${memberId}/revoke`,
+                      body: { connectionOnly: true },
+                    })
+                  }
+                  onRemoveMember={(memberId) =>
+                    action.mutate({
+                      path: `/members/${memberId}/revoke`,
+                      body: { connectionOnly: false },
+                    })
+                  }
+                  onRevokeInvites={() => action.mutate({ path: "/invites/revoke", body: {} })}
+                  onLeave={exit}
+                  onAddRepository={async (input) => {
+                    await request("/repositories", input);
+                    void detail.refetch();
+                  }}
+                />
               ) : null}
             </>
           ) : (
@@ -654,27 +360,24 @@ export function TeamPage() {
           />
         </TeamModal>
       ) : null}
-      {modal === "plan" &&
-        data &&
-        session &&
-        data.messages.find((message) => message.id === taskSourceId) && (
-          <TeamModal title={t("dialogs.taskPlan")} close={() => setModal(null)}>
-            <TeamTaskPlanEditor
-              team={data}
-              token={session.token}
-              source={data.messages.find((message) => message.id === taskSourceId)!}
-              onConfirmed={() => {
-                setModal(null);
-                setTab("tasks");
-                void detail.refetch();
-              }}
-            />
-          </TeamModal>
-        )}
+      {modal === "plan" && data && session && taskSource && (
+        <TeamModal title={t("dialogs.taskPlan")} close={() => setModal(null)}>
+          <TeamTaskPlanEditor
+            team={data}
+            token={session.token}
+            source={taskSource}
+            onConfirmed={() => {
+              setModal(null);
+              setTab("tasks");
+              void detail.refetch();
+            }}
+          />
+        </TeamModal>
+      )}
       {modal === "task" && data ? (
         <TeamModal title={t("dialogs.assignTask")} close={() => setModal(null)}>
           <TeamTaskForm
-            sourceMessage={data.messages.find((message) => message.id === taskSourceId)}
+            sourceMessage={taskSource}
             detail={data}
             save={(input) => task.mutate(input)}
             busy={task.isPending}
@@ -683,47 +386,13 @@ export function TeamPage() {
         </TeamModal>
       ) : null}
       {modal === "share" && shared ? (
-        <TeamModal
-          title={t(shared.kind === "pair" ? "page.connectAgent" : "page.inviteDialogTitle")}
-          close={() => {
+        <TeamShareDialog
+          shared={shared}
+          onClose={() => {
             setShared(undefined);
             setModal(null);
           }}
-        >
-          <p className="cc-modal-note">
-            {t("page.shareSingleUse", {
-              date: new Date(shared.expiresAt).toLocaleString(i18n.language),
-            })}
-          </p>
-          <textarea
-            aria-label={
-              shared.kind === "pair" ? t("page.agentPairingCode") : t("page.projectInviteLink")
-            }
-            className="team-share"
-            readOnly
-            value={shared.text}
-            onFocus={(event) => event.target.select()}
-          />
-          {shared.kind === "pair" ? (
-            <>
-              <p>{t("page.runOnTerminal")}</p>
-              <code className="team-command">
-                {isTeamHost() ? "agentdesk-team pair --server " : "agentdesk team pair --server "}
-                {isTeamHost() ? window.location.origin : t("page.teamServerPlaceholder")}
-              </code>
-              <p className="cc-modal-note">{t("page.pairingInstructions")}</p>
-              {isTeamHost() ? (
-                <p>
-                  <a href="/downloads/TEAM-GUIDE.txt" target="_blank" rel="noreferrer">
-                    {t("page.connectorGuide")}
-                  </a>
-                </p>
-              ) : null}
-            </>
-          ) : (
-            <p className="cc-modal-note">{t("page.httpsRequired")}</p>
-          )}
-        </TeamModal>
+        />
       ) : null}
     </div>
   );

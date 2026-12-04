@@ -169,7 +169,15 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
     await page.getByRole("button", { name: "群聊讨论", exact: true }).click();
     await expect(page.getByText("请确认登录接口使用统一错误码。", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "引用", exact: true }).last().click();
-    await page.getByLabel("发送到项目群").fill("确认，沿用项目错误码契约。");
+    const draft = page.getByLabel("发送到项目群");
+    await draft.fill("确认，沿用项目错误码契约。");
+    await page.getByLabel("点名成员").selectOption({ label: "朋友的 Codex" });
+    await page.getByRole("button", { name: "成员与连接", exact: true }).click();
+    await expect(draft).toBeHidden();
+    await page.getByRole("button", { name: "群聊讨论", exact: true }).click();
+    await expect(draft).toHaveValue("确认，沿用项目错误码契约。");
+    await expect(page.getByRole("button", { name: "取消引用" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "@朋友的 Codex ×" })).toBeVisible();
     await page.getByRole("button", { name: "发送群消息" }).click();
     await expect(friend.getByText("确认，沿用项目错误码契约。", { exact: true })).toBeVisible();
     const submitUrl = `http://127.0.0.1:17950/team-api/v1/tasks/${claim.task.id}/submit`;

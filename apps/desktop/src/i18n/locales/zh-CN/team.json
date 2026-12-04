@@ -71,6 +71,7 @@
     "dependency": "依赖",
     "branch": "分支",
     "diff": "查看提交差异",
+    "checkResult": "{{name}} · 退出码 {{code}}",
     "checksNote": "检查由该成员的连接端执行并上报，负责人仍需复核。"
   },
   "mobileDevices": {

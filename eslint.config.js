@@ -6,6 +6,25 @@ import tseslint from "typescript-eslint";
 
 const hanText = String.raw`/[\u3400-\u9fff]/`;
 
+const localeRestrictions = [
+  `JSXText[value=${hanText}]`,
+  `Literal[value=${hanText}]`,
+  `TemplateElement[value.raw=${hanText}]`,
+];
+const visibleAsciiText = "/[A-Za-z]/";
+const uiCopyAttribute =
+  "JSXAttribute[name.name=/^(alt|aria-label|aria-description|aria-valuetext|placeholder|title)$/]";
+
+function requireLocaleCatalog(selectors) {
+  return [
+    "error",
+    ...selectors.map((selector) => ({
+      selector,
+      message: "Move UI copy into the locale catalog for this feature.",
+    })),
+  ];
+}
+
 export default tseslint.config(
   {
     ignores: [
@@ -68,7 +87,6 @@ export default tseslint.config(
       "apps/desktop/src/features/approvals/**/*.ts",
       "apps/desktop/src/features/chat/ActionPrompt.tsx",
       "apps/desktop/src/features/code/CodeApprovalCard.tsx",
-      "apps/desktop/src/features/team/**/*.{ts,tsx}",
       "apps/desktop/src/components/PaginatedGrid.tsx",
       "apps/desktop/src/features/projects/ProjectsPage.tsx",
       "apps/desktop/src/features/projects/ProjectInsights.tsx",
@@ -76,17 +94,19 @@ export default tseslint.config(
       "apps/desktop/src/features/projects/{commit,import,insights,repository,starred}/**/*.{ts,tsx}",
     ],
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        ...[
-          `JSXText[value=${hanText}]`,
-          `Literal[value=${hanText}]`,
-          `TemplateElement[value.raw=${hanText}]`,
-        ].map((selector) => ({
-          selector,
-          message: "Move UI copy into the locale catalog for this feature.",
-        })),
-      ],
+      "no-restricted-syntax": requireLocaleCatalog(localeRestrictions),
+    },
+  },
+  {
+    files: ["apps/desktop/src/features/team/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": requireLocaleCatalog([
+        ...localeRestrictions,
+        `JSXText[value=${visibleAsciiText}][value!="AgentDesk"]`,
+        `JSXElement > JSXExpressionContainer > Literal[value=${visibleAsciiText}]`,
+        `${uiCopyAttribute} > Literal[value=${visibleAsciiText}]`,
+        `${uiCopyAttribute} > JSXExpressionContainer > Literal[value=${visibleAsciiText}]`,
+      ]),
     },
   },
   prettier,

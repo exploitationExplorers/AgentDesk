@@ -261,7 +261,7 @@ test("从联调验收到图片配置预览和读回", async ({ page, request }) 
   await expect(card).toContainText(catalogRequest);
   await expect(card).toContainText("联调交接 · 目录接口回归");
   await expect(card.getByRole("list", { name: "联调检查结果" })).toHaveText(
-    "目录接口检查 · exit 0",
+    "目录接口检查 · 退出码 0",
   );
   await card.getByRole("button", { name: "批准预览" }).click();
   await card.getByRole("button", { name: "执行修改" }).click();

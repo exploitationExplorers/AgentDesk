@@ -88,7 +88,7 @@ export function TeamOperationCard({
           >
             {handoff.delivery.checks.map((check, index) => (
               <li key={index}>
-                {check.name} · exit {check.exitCode}
+                {t("taskCard.checkResult", { name: check.name, code: check.exitCode })}
               </li>
             ))}
           </ul>

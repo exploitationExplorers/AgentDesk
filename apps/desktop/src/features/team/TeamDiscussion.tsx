@@ -1,0 +1,179 @@
+import { ArrowUp, ClipboardList, CornerUpLeft, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import type { TeamDetail } from "@agentdesk/shared";
+import { Markdown } from "../../components/Markdown";
+import type { useTeamDiscussion } from "./use-team-discussion";
+
+type MessageAction = "task" | "plan" | "operations";
+
+interface TeamDiscussionProps {
+  data: TeamDetail;
+  discussion: ReturnType<typeof useTeamDiscussion>;
+  onMessageAction: (action: MessageAction, messageId: string) => void;
+}
+
+export function TeamDiscussion({ data, discussion, onMessageAction }: TeamDiscussionProps) {
+  const { t, i18n } = useTranslation("team");
+  const owner = data.me.role === "owner";
+  const { draft, setDraft, reply, setReply, mentions, setMentions, bottom, sending, submitDraft } =
+    discussion;
+  return (
+    <>
+      <div className="team-messages" aria-label={t("page.projectMessages")}>
+        {!data.messages.length ? <p className="team-muted">{t("page.emptyMessages")}</p> : null}
+        {data.messages.map((message) => (
+          <article
+            className={`cc-message ${message.authorKind === "system" ? "team-system" : ""}`}
+            key={message.id}
+            id={`team-message-${message.id}`}
+            tabIndex={-1}
+          >
+            <span className="cc-owner-avatar">
+              {message.authorKind === "system"
+                ? "·"
+                : data.members.find((member) => member.id === message.authorId)?.name.slice(0, 1)}
+            </span>
+            <div className="cc-message-content">
+              <div className="cc-who">
+                <b>
+                  {message.authorKind === "system"
+                    ? t("page.systemActivity")
+                    : data.members.find((member) => member.id === message.authorId)?.name}
+                  {message.authorKind === "agent" ? ` ${t("page.agentSuffix")}` : ""}
+                </b>
+                <span>
+                  {new Date(message.createdAt).toLocaleTimeString(i18n.language, {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </span>
+              </div>
+              <div className="cc-bubble">
+                {message.replyToId ? (
+                  <a
+                    className="cc-quote"
+                    href={`#team-message-${message.replyToId}`}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      document
+                        .getElementById(`team-message-${message.replyToId}`)
+                        ?.scrollIntoView({ block: "center" });
+                    }}
+                  >
+                    {t("page.quote")}
+                    {data.messages
+                      .find((item) => item.id === message.replyToId)
+                      ?.content.slice(0, 120)}
+                  </a>
+                ) : null}
+                <Markdown>{message.content}</Markdown>
+                {message.mentionIds.map((id) => (
+                  <small key={id}> @{data.members.find((member) => member.id === id)?.name}</small>
+                ))}
+              </div>
+              {message.authorKind !== "system" ? (
+                <div className="team-message-actions">
+                  {owner && (
+                    <button
+                      type="button"
+                      className="cc-reply-button"
+                      onClick={() => onMessageAction("task", message.id)}
+                    >
+                      <ClipboardList size={12} />
+                      {t("page.assignFromMessage")}
+                    </button>
+                  )}
+                  {owner && (
+                    <button
+                      type="button"
+                      className="cc-reply-button"
+                      onClick={() => onMessageAction("plan", message.id)}
+                    >
+                      {t("page.draftPlan")}
+                    </button>
+                  )}
+                  <button className="cc-reply-button" onClick={() => setReply(message.id)}>
+                    <CornerUpLeft size={12} />
+                    {t("page.quoteAction")}
+                  </button>
+                  <button
+                    className="cc-reply-button"
+                    onClick={() => onMessageAction("operations", message.id)}
+                  >
+                    {t("page.linkOperation")}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </article>
+        ))}
+        <div ref={bottom} />
+      </div>
+      <form
+        className="team-composer"
+        onSubmit={(event) => {
+          event.preventDefault();
+          submitDraft();
+        }}
+      >
+        {reply ? (
+          <div className="cc-composer-reply">
+            {t("page.quote")}
+            {data.messages.find((message) => message.id === reply)?.content.slice(0, 80)}
+            <button
+              aria-label={t("page.cancelQuote")}
+              type="button"
+              onClick={() => setReply(undefined)}
+            >
+              <X size={14} />
+            </button>
+          </div>
+        ) : null}
+        <label className="team-sr" htmlFor="team-draft">
+          {t("page.sendToProject")}
+        </label>
+        <textarea
+          id="team-draft"
+          placeholder={t("page.messagePlaceholder")}
+          value={draft}
+          maxLength={12000}
+          onChange={(event) => setDraft(event.target.value)}
+          rows={2}
+        />
+        <div className="team-compose-bottom">
+          <select
+            aria-label={t("page.mentionMember")}
+            value=""
+            onChange={(event) => {
+              if (event.target.value && !mentions.includes(event.target.value))
+                setMentions([...mentions, event.target.value]);
+            }}
+          >
+            <option value="">@ {t("page.mentionMember")}</option>
+            {data.members
+              .filter((member) => !member.revoked)
+              .map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.name}
+                </option>
+              ))}
+          </select>
+          <span>
+            {mentions.map((id) => (
+              <button
+                type="button"
+                key={id}
+                onClick={() => setMentions(mentions.filter((value) => value !== id))}
+              >
+                @{data.members.find((member) => member.id === id)?.name} ×
+              </button>
+            ))}
+          </span>
+          <button aria-label={t("page.sendMessage")} disabled={sending || !draft.trim()}>
+            <ArrowUp size={19} />
+          </button>
+        </div>
+      </form>
+    </>
+  );
+}

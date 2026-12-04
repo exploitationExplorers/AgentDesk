@@ -71,6 +71,7 @@
     "dependency": "Dependency",
     "branch": "Branch",
     "diff": "View commit diff",
+    "checkResult": "{{name}} · exit {{code}}",
     "checksNote": "Checks run and report from the member connector; the owner still reviews them."
   },
   "mobileDevices": {
