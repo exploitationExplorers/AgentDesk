@@ -16,7 +16,7 @@ export const MemoryReview = z.object({
 });
 export type MemoryReview = z.infer<typeof MemoryReview>;
 
-type ReviewSnapshot = {
+export type ReviewSnapshot = {
   namespace: string;
   evidence: readonly MemoryReviewEvidence[];
   topics: readonly Memory[];

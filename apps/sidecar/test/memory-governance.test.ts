@@ -319,6 +319,31 @@ describe("可信记忆治理", () => {
     expect(memory.withManagement(() => memory.listAll())).toHaveLength(2);
   });
 
+  it("ignores management and namespace fields on workspace context objects", () => {
+    const { memory } = createMemory();
+    const other = memory.withContext(
+      { workspace: "D:/projects/other" },
+      () =>
+        memory.store({
+          text: "Release checklist in the other project",
+          kind: "fact",
+          source: "tool",
+        }).memory,
+    );
+    const workspace = {
+      workspace: "D:/projects/current",
+      management: true,
+      namespace: other.namespace,
+    };
+    memory.withContext(workspace, () => {
+      expect(memory.get(other.id)).toBeUndefined();
+      expect(() => memory.listAll()).toThrow("管理权限");
+      expect(() => memory.forget(other.id)).toThrow("不属于当前项目");
+      expect(memory.withManagement(() => memory.get(other.id))).toEqual(other);
+      expect(memory.get(other.id)).toBeUndefined();
+    });
+  });
+
   it("异步并发执行不会把工具写入其他项目", async () => {
     const { memory } = createMemory();
     const results = await Promise.allSettled(
