@@ -19,3 +19,7 @@ export function containsMemoryInstructionAttack(text: string): boolean {
     /<(?:system|developer)>/i,
   ].some((pattern) => pattern.test(text));
 }
+
+export function canRecallMemory(text: string): boolean {
+  return !containsSensitiveMemory(text) && !containsMemoryInstructionAttack(text);
+}

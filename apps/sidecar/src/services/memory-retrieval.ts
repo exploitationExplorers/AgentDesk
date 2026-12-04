@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { Memory, type MemoryIndex, type MemoryKind } from "@agentdesk/shared";
+import { canRecallMemory } from "./memory-safety";
 
 const CJK_STOP = new Set(
   "的了是在我你吗呢吧啊哦呀和与或及把被就也都还很这那个有不没到从对为而什哪怎么".split(""),
@@ -75,6 +76,20 @@ export function rowToMemory(row: MemoryRow): Memory {
     reviewTargetId: row.review_target_id,
     expiresAt: row.expires_at,
   });
+}
+
+export function listActiveMemories(
+  database: Database.Database,
+  namespace: string,
+  now: string,
+): Memory[] {
+  return database
+    .prepare<[string, string], MemoryRow>(
+      "SELECT * FROM memories WHERE namespace = ? AND status = 'active' AND (expires_at IS NULL OR expires_at > ?) ORDER BY updated_at DESC, id",
+    )
+    .all(namespace, now)
+    .filter((row) => canRecallMemory(row.text))
+    .map(rowToMemory);
 }
 
 export function recallMemories(

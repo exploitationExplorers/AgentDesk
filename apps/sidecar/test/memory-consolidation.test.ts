@@ -14,6 +14,16 @@ function createMemory(): MemoryService {
   return new MemoryService(handle.raw, { resolve: async () => [] });
 }
 
+function insertEpisode(text: string, citations: string[], namespace = "user"): void {
+  handle?.raw
+    .prepare(
+      `INSERT INTO memory_summaries
+      (id, namespace, kind, text, citations, status, conversation_id, created_at, updated_at)
+      VALUES (?, ?, 'episode', ?, ?, 'active', NULL, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+    )
+    .run(`episode:${text}`, namespace, text, JSON.stringify(citations));
+}
+
 describe("memory consolidation", () => {
   it("核心笔记进入上下文，没有原话出处的自动证据会被丢掉", () => {
     const memory = createMemory();
@@ -75,17 +85,84 @@ describe("memory consolidation", () => {
       kind: "decision",
       source: "tool",
     }).memory;
-    handle?.raw
-      .prepare(
-        `INSERT INTO memory_summaries
-        (id, namespace, kind, text, citations, status, conversation_id, created_at, updated_at)
-        VALUES ('episode-1', 'user', 'episode', ?, ?, 'active', NULL, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
-      )
-      .run("发布节奏需要单独确认", JSON.stringify([cited.id]));
+    insertEpisode("发布节奏需要单独确认", [cited.id]);
 
     const prompt = memory.formatContext("发布节奏");
     expect(prompt).toContain("情景摘要");
     expect(prompt).toContain("窗口固定在周二");
     expect(memory.recall("发布节奏")).toEqual([]);
+  });
+
+  it("keeps expired citations out of both core and episode prompt blocks", () => {
+    const memory = createMemory();
+    const expired = memory.store({
+      text: "Release rehearsal uses the old staging gateway",
+      kind: "decision",
+      source: "tool",
+    }).memory;
+    const active = memory.store({
+      text: "Release rehearsal uses the current smoke test suite",
+      kind: "fact",
+      source: "tool",
+    }).memory;
+    insertEpisode("Release rehearsal still goes through the old gateway", [expired.id, active.id]);
+    expect(memory.formatContext("release rehearsal")).toContain("情景摘要");
+
+    handle?.raw
+      .prepare("UPDATE memories SET expires_at = ? WHERE id = ?")
+      .run("2000-01-01T00:00:00.000Z", expired.id);
+
+    const prompt = memory.formatContext("release rehearsal");
+    expect(prompt).toContain(active.text);
+    expect(prompt).not.toContain(expired.text);
+    expect(prompt).not.toContain("still goes through the old gateway");
+  });
+
+  it("does not read a summary supported by another project's memory", () => {
+    const memory = createMemory();
+    const otherProject = memory.withContext({ workspace: "/work/other-project" }, () =>
+      memory.store({
+        text: "Release checks live in another project",
+        kind: "fact",
+        source: "tool",
+      }),
+    ).memory;
+    memory.withContext({ workspace: "/work/current-project" }, () => {
+      const currentProject = memory.store({
+        text: "Release notes belong to this project",
+        kind: "fact",
+        source: "tool",
+      }).memory;
+      insertEpisode(
+        "Release checks use an unrelated project artifact",
+        [otherProject.id],
+        currentProject.namespace,
+      );
+      const prompt = memory.formatContext("release");
+      expect(prompt).toContain(currentProject.text);
+      expect(prompt).not.toContain("unrelated project artifact");
+    });
+  });
+
+  it("rolls back a failed summary write and allows a clean retry", () => {
+    const memory = createMemory();
+    const input = {
+      text: "Prefer a short release checklist",
+      kind: "preference",
+      source: "tool",
+    } as const;
+    handle?.raw.exec(`
+      CREATE TEMP TRIGGER reject_summary BEFORE INSERT ON memory_summaries
+      BEGIN SELECT RAISE(ABORT, 'summary write failed'); END;
+    `);
+    expect(() => memory.store(input)).toThrow("summary write failed");
+    expect(memory.list()).toEqual([]);
+    expect(memory.recall("release checklist")).toEqual([]);
+
+    handle?.raw.exec("DROP TRIGGER reject_summary");
+    const result = memory.store(input);
+    expect(result.created).toBe(true);
+    expect(memory.recall("release checklist").map(({ id }) => id)).toEqual([result.memory.id]);
+    expect(memory.formatContext("release checklist")).toContain("核心笔记");
   });
 });
