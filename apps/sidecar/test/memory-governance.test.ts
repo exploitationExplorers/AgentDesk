@@ -13,18 +13,19 @@ vi.mock("@agentdesk/agent-core", async (original) => ({
 }));
 
 const handles: DbHandle[] = [];
+const mockModels = [{}] as Awaited<ReturnType<ModelResolver["resolve"]>>;
 afterEach(() => {
   for (const handle of handles) handle.close();
   handles.length = 0;
   vi.clearAllMocks();
 });
 
-function createMemory(withModel = false) {
+function createMemory(withModel = false, resolve?: ModelResolver["resolve"]) {
   const handle = openDatabase(":memory:");
   handles.push(handle);
-  // 模型仅用于验证提取调用边界，HTTP 完成由上面的 mock 替代。
+  // Model completion is mocked so the tests can observe the outbound request boundary.
   const memory = new MemoryService(handle.raw, {
-    resolve: async () => (withModel ? ([{}] as Awaited<ReturnType<ModelResolver["resolve"]>>) : []),
+    resolve: resolve ?? (async () => (withModel ? mockModels : [])),
   });
   return { memory, handle };
 }
@@ -438,6 +439,80 @@ describe("可信记忆治理", () => {
     memory.updatePolicy({ allowCloudExtraction: true, autoCaptureEnabled: false });
     expect(await memory.captureFromTurn(input)).toEqual([]);
     expect(completeStructured).not.toHaveBeenCalled();
+  });
+
+  it("does not send the turn after cloud extraction is disabled during model resolution", async () => {
+    const { memory } = createMemory(false, async () => {
+      memory.updatePolicy({ allowCloudExtraction: false });
+      return mockModels;
+    });
+
+    await expect(
+      memory.captureFromTurn({
+        userText: "Use the release checklist for deployments",
+        assistantText: "Understood",
+        conversationId: "release-session",
+      }),
+    ).resolves.toEqual([]);
+    expect(completeStructured).not.toHaveBeenCalled();
+  });
+
+  it("discards a review on a policy change and releases its project lock", async () => {
+    const resolveModels = vi.fn<ModelResolver["resolve"]>().mockImplementationOnce(async () => {
+      memory.updatePolicy({ allowCloudExtraction: false });
+      return mockModels;
+    });
+    const { memory } = createMemory(false, resolveModels);
+    await memory.withContext({ workspace: "D:/projects/release" }, async () => {
+      memory.recordOriginal({
+        text: "Use the release checklist for deployments",
+        conversationId: "release-session",
+      });
+      await expect(memory.replay()).rejects.toMatchObject({ code: "CONFLICT" });
+      expect(completeStructured).not.toHaveBeenCalled();
+
+      memory.updatePolicy({ allowCloudExtraction: true });
+      resolveModels.mockResolvedValueOnce(mockModels);
+      vi.mocked(completeStructured).mockResolvedValueOnce({ proposals: [] });
+      await expect(memory.replay()).resolves.toEqual({ reviewed: 1, proposed: 0 });
+    });
+  });
+
+  it("rejects overlapping project reviews and ignores valid proposals completed after cancellation", async () => {
+    const { memory, handle } = createMemory(true);
+    const workspace = "D:/projects/release";
+    const quote = "Use the release checklist for deployments";
+    const cancellation = new AbortController();
+    await memory.withContext({ workspace }, async () => {
+      memory.recordOriginal({ text: quote, conversationId: "release-session" });
+      const original = handle.raw
+        .prepare<[string], { id: string }>("SELECT id FROM memory_originals WHERE namespace = ?")
+        .get(memoryWorkspaceNamespace(workspace));
+      if (!original) throw new Error("Expected a project original");
+      const proposals = [{ sourceId: original.id, quote, replaces: null, kind: "decision" }];
+      let finishReview!: (result: unknown) => void;
+      vi.mocked(completeStructured).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishReview = resolve;
+          }),
+      );
+      const pending = memory.replay(cancellation.signal);
+      await vi.waitFor(() => expect(finishReview).toBeTypeOf("function"));
+      await expect(memory.replay()).rejects.toMatchObject({ code: "CONFLICT" });
+      expect(completeStructured).toHaveBeenCalledTimes(1);
+
+      cancellation.abort();
+      finishReview({ proposals });
+      await expect(pending).rejects.toMatchObject({ code: "CONFLICT" });
+      expect(memory.list()).toEqual([]);
+
+      vi.mocked(completeStructured).mockResolvedValueOnce({
+        proposals: [...proposals, ...proposals],
+      });
+      await expect(memory.replay()).resolves.toEqual({ reviewed: 1, proposed: 1 });
+      expect(memory.list()).toMatchObject([{ status: "candidate", text: quote }]);
+    });
   });
 
   it("单字段更新不会重置其他隐私开关", () => {
