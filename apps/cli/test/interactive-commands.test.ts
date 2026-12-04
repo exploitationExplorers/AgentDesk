@@ -290,6 +290,35 @@ test("/export 输出真实历史且不会覆盖已有文件", async (t) => {
   assert.equal(chats.length, 0);
 });
 
+test("localizes workbench commands and exports without translating conversation content", async (t) => {
+  process.env.LC_ALL = "en_US.UTF-8";
+  const directory = await mkdtemp(join(tmpdir(), "agentdesk-export-en-"));
+  const { instance, requests } = await setup(t, { cwd: directory }, (path) =>
+    path.startsWith("/memories/index")
+      ? jsonResponse({ markdown: "# MEMORY.md", count: 0, truncated: true })
+      : undefined,
+  );
+  await submit(instance, "/resume");
+  await waitFor(instance, (frame) => frame.includes("Resume conversation"));
+  assert.match(instance.lastFrame() ?? "", /旧会话/);
+  await key(instance, "\r");
+  await waitFor(instance, (frame) => frame.includes("旧回答"));
+  await submit(instance, '/memory index "project path"');
+  await waitFor(instance, (frame) => frame.includes("No active memory topics"));
+  assert.match(instance.lastFrame() ?? "", /Use \/memory <query>/);
+  assert.ok(requests.some(({ path }) => path === "/memories/index?workspace=project%20path"));
+  await key(instance, "\x1b");
+  await submit(instance, "/theme plain");
+  await waitFor(instance, (frame) => frame.includes("Terminal theme: plain"));
+  await submit(instance, '/export "session output.md"');
+  await waitFor(instance, (frame) => frame.includes("Conversation exported to"));
+  const exported = await readFile(join(directory, "session output.md"), "utf8");
+  assert.match(
+    exported,
+    /# AgentDesk conversation old[\s\S]*## User\n\n旧问题[\s\S]*## Assistant\n\n旧回答/,
+  );
+});
+
 test("查询指令调用对应服务，配置、Agent 和重命名指令生效", async (t) => {
   const { instance, requests, chats } = await setup(t, {}, (path, options) => {
     if (path === "/health")
