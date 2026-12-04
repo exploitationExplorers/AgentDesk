@@ -11,6 +11,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { cliTranslation } from "../i18n/i18n.js";
 
 const Connection = z.strictObject({
   server: z.string(),
@@ -30,7 +31,7 @@ export function teamOrigin(value: string) {
     url.hash ||
     url.pathname !== "/"
   )
-    throw new Error("团队服务需要 HTTPS 根地址，本机测试可使用回环 HTTP 地址。");
+    throw new Error(cliTranslation("team-command").catalog.invalidOrigin);
   return url.origin;
 }
 export async function teamRequest<T>(
@@ -52,7 +53,9 @@ export async function teamRequest<T>(
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (!response.ok)
-    throw new Error(`团队请求失败（${response.status}），请检查网页中的成员授权和任务状态。`);
+    throw new Error(
+      cliTranslation("team-command").translate("requestFailed", { status: response.status }),
+    );
   return (await response.json()) as T;
 }
 export function saveTeamConnection(home: string, value: TeamConnection) {
@@ -60,13 +63,14 @@ export function saveTeamConnection(home: string, value: TeamConnection) {
   teamOrigin(value.server);
   const directory = join(home, "team");
   mkdirSync(directory, { recursive: true, mode: 0o700 });
-  if (lstatSync(directory).isSymbolicLink()) throw new Error("团队凭据目录不能是符号链接");
+  if (lstatSync(directory).isSymbolicLink())
+    throw new Error(cliTranslation("team-command").catalog.symlinkCredentialDirectory);
   if (process.platform === "win32") {
     const sid = execFileSync("whoami.exe", ["/user", "/fo", "csv", "/nh"], {
       encoding: "utf8",
       windowsHide: true,
     }).match(/S-1-5-[0-9-]+/)?.[0];
-    if (!sid) throw new Error("无法确认 Windows 用户身份");
+    if (!sid) throw new Error(cliTranslation("team-command").catalog.windowsIdentityRequired);
     execFileSync("icacls.exe", [directory, "/inheritance:r", "/grant:r", `*${sid}:(OI)(CI)F`], {
       windowsHide: true,
       stdio: "pipe",
@@ -77,11 +81,11 @@ export function saveTeamConnection(home: string, value: TeamConnection) {
   renameSync(temporary, join(directory, "connection.json"));
 }
 export function readTeamConnection(home: string): TeamConnection {
-  const directory = join(home, "team"),
-    file = join(directory, "connection.json");
-  if (!existsSync(file)) throw new Error("请先执行 agentdesk team pair --server https://团队地址");
+  const directory = join(home, "team");
+  const file = join(directory, "connection.json");
+  if (!existsSync(file)) throw new Error(cliTranslation("team-command").catalog.pairFirst);
   if (lstatSync(file).isSymbolicLink() || lstatSync(directory).isSymbolicLink())
-    throw new Error("团队凭据不能是符号链接");
+    throw new Error(cliTranslation("team-command").catalog.symlinkCredentials);
   const value = Connection.parse(JSON.parse(readFileSync(file, "utf8")));
   teamOrigin(value.server);
   return value;

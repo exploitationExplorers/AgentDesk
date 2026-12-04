@@ -28,6 +28,54 @@ test("team 命令解析与服务器地址不允许凭据或非 TLS 公网", () =
   assert.equal(teamOrigin("http://127.0.0.1:17895"), "http://127.0.0.1:17895");
 });
 
+test("team work --once claims only the configured repository and restores signal handlers", async (context) => {
+  const home = mkdtempSync(join(tmpdir(), "agentdesk-team-once-"));
+  context.after(() => rmSync(home, { recursive: true, force: true }));
+  const repo = join(home, "repo");
+  const repository = "https://example.com/team/project";
+  mkdirSync(repo);
+  git(repo, "init", "--quiet");
+  git(repo, "remote", "add", "origin", "git@example.com:team/project");
+  const config = join(home, "runner.json");
+  writeFileSync(
+    config,
+    JSON.stringify({ executor: "custom", checks: [{ name: "Test", command: "node", args: [] }] }),
+  );
+  const server = "https://example.com";
+  const token = "t".repeat(32);
+  saveTeamConnection(home, { server, token, roomId: "room", memberId: "operator" });
+  const online = context.mock.method(console, "info", () => {});
+  const fetch = context.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, options: RequestInit) => {
+      assert.equal(url, `${server}/team-api/v1/claim`);
+      assert.equal(options.method, "POST");
+      assert.equal(new Headers(options.headers).get("Authorization"), `Bearer ${token}`);
+      assert.equal(options.body, JSON.stringify({ repository }));
+      return Response.json(null);
+    },
+  );
+  const { positionals, values } = parseCommand([
+    "team",
+    "work",
+    "--repo",
+    repo,
+    "--runner-config",
+    config,
+    "--once",
+  ]);
+  const interrupts = process.listenerCount("SIGINT");
+  const terminations = process.listenerCount("SIGTERM");
+
+  await teamCommand(home, positionals[0]!, positionals.slice(1), values);
+
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(online.mock.callCount(), 1);
+  assert.equal(process.listenerCount("SIGINT"), interrupts);
+  assert.equal(process.listenerCount("SIGTERM"), terminations);
+});
+
 test("paired agent can propose from chat with or without a handoff and retry it", async (context) => {
   const home = mkdtempSync(join(tmpdir(), "agentdesk-team-image-"));
   context.after(() => rmSync(home, { recursive: true, force: true }));
