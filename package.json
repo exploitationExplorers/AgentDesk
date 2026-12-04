@@ -28,7 +28,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "format:ox:check": "oxfmt --check",
-    "test": "turbo run test",
+    "test": "turbo run test && node --test deploy/cloud/tests/decrypt-backup.test.mjs",
     "security:check": "tsx scripts/check-public-files.ts",
     "security:test": "node --import tsx --test scripts/check-public-files.test.ts",
     "analyze:source": "tsx scripts/check-source-budget.ts",

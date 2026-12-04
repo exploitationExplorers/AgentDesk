@@ -159,7 +159,7 @@ node deploy/cloud/decrypt-backup.mjs business.dump.enc /safe/recovery.private.pe
 pg_restore --exit-on-error --dbname=NEW_ISOLATED_DATABASE /safe/new-business.dump
 ```
 
-先准备匹配 PostgreSQL 版本、原角色与所有权，核对 manifest 和业务表，再停写备份生产库、切换连接配置并验收。恢复工具拒绝覆盖已有输出。配置包应在新的受限目录解密解压；网络、secret 权限与镜像也需要一起恢复。数据库开始接受新写入后，不能只切回旧 SQLite / 旧镜像而不处理新增数据。
+先准备匹配 PostgreSQL 版本、原角色与所有权，核对 manifest 和业务表，再停写备份生产库、切换连接配置并验收。恢复工具校验完整后才写出最终文件。同一路径的并行恢复只有一个能成功，已有输出会保留。恢复目录所在的文件系统须支持硬链接。用 `node --test deploy/cloud/tests/decrypt-backup.test.mjs` 可在本地验证这些行为。配置包应在新的受限目录解密解压；网络、secret 权限与镜像也需要一起恢复。数据库开始接受新写入后，不能只切回旧 SQLite / 旧镜像而不处理新增数据。
 
 ## 旧 SQLite 与文件备份和恢复
 

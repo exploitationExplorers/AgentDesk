@@ -3,10 +3,12 @@ import {
   createReadStream,
   createWriteStream,
   readFileSync,
-  renameSync,
-  unlinkSync,
+  linkSync,
+  mkdtempSync,
+  rmSync,
   existsSync,
 } from "node:fs";
+import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 
 const [file, privateKeyFile, output] = process.argv.slice(2);
@@ -19,8 +21,10 @@ const key = privateDecrypt(
   { key: readFileSync(privateKeyFile), oaepHash: "sha256" },
   Buffer.from(metadata.encryptedKey, "base64"),
 );
-const temporary = `${output}.partial`;
+let stagingDirectory;
 try {
+  stagingDirectory = mkdtempSync(join(dirname(output), ".agentdesk-restore-"));
+  const temporary = join(stagingDirectory, "plaintext");
   const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(metadata.iv, "base64"));
   decipher.setAuthTag(Buffer.from(metadata.tag, "base64"));
   await pipeline(
@@ -31,11 +35,10 @@ try {
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(temporary)) hash.update(chunk);
   if (hash.digest("hex") !== metadata.plaintextSha256) throw new Error("Backup checksum mismatch");
-  renameSync(temporary, output);
+  // Publish the verified file only if the destination is still free.
+  linkSync(temporary, output);
   console.info("Backup authenticated and decrypted");
-} catch (error) {
-  if (existsSync(temporary)) unlinkSync(temporary);
-  throw error;
 } finally {
   key.fill(0);
+  if (stagingDirectory) rmSync(stagingDirectory, { recursive: true, force: true });
 }
