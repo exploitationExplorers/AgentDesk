@@ -1,0 +1,21 @@
+{
+  "installGit": "Install Git and add it to PATH.",
+  "runtimeFiles": "Runtime files",
+  "runtimeReady": "Built",
+  "buildRuntime": "Run pnpm build:cli.",
+  "sqliteModule": "SQLite native module",
+  "sqliteMatches": "Compatible with the current Node runtime",
+  "sqliteRebuild": "Reinstall or rebuild dependencies with the current Node version: {{detail}}",
+  "service": "Service",
+  "database": "Database and native dependencies",
+  "modelConfiguration": "Model configuration",
+  "enabledModels": "Enabled providers: {{count}} (no requests sent to models)",
+  "title": "Environment diagnostics",
+  "checkResult": "{{name}}: {{detail}}",
+  "dataDirectory": "Data directory: {{home}}",
+  "startService": "Start the service: {{command}}",
+  "configureModels": "Configure models: {{command}}",
+  "passed": "Checks passed",
+  "followInstructions": "Follow the steps above to finish setup",
+  "noDaemonLog": "No background log. Foreground logs appear in the terminal where the service was started."
+}

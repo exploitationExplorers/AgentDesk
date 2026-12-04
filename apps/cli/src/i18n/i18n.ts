@@ -1,5 +1,8 @@
 import { createInstance } from "i18next";
 import { cliLocale } from "./locale.js";
+import englishChatCommand from "./locales/en/chat-command.json" with { type: "json" };
+import englishDiagnostics from "./locales/en/diagnostics.json" with { type: "json" };
+import englishModelSetup from "./locales/en/model-setup.json" with { type: "json" };
 import englishModel from "./locales/en/model-messages.json" with { type: "json" };
 import englishSlashCommands from "./locales/en/slash-commands.json" with { type: "json" };
 import englishTaskCommands from "./locales/en/task-command-messages.json" with { type: "json" };
@@ -7,6 +10,9 @@ import englishTaskEvents from "./locales/en/task-event-messages.json" with { typ
 import englishTerminalUi from "./locales/en/terminal-ui.json" with { type: "json" };
 import englishToolApprovals from "./locales/en/tool-approvals.json" with { type: "json" };
 import englishWorkbenchCommands from "./locales/en/workbench-command-messages.json" with { type: "json" };
+import chineseChatCommand from "./locales/zh-CN/chat-command.json" with { type: "json" };
+import chineseDiagnostics from "./locales/zh-CN/diagnostics.json" with { type: "json" };
+import chineseModelSetup from "./locales/zh-CN/model-setup.json" with { type: "json" };
 import chineseModel from "./locales/zh-CN/model-messages.json" with { type: "json" };
 import chineseSlashCommands from "./locales/zh-CN/slash-commands.json" with { type: "json" };
 import chineseTaskCommands from "./locales/zh-CN/task-command-messages.json" with { type: "json" };
@@ -16,6 +22,9 @@ import chineseToolApprovals from "./locales/zh-CN/tool-approvals.json" with { ty
 import chineseWorkbenchCommands from "./locales/zh-CN/workbench-command-messages.json" with { type: "json" };
 
 const english = {
+  "chat-command": englishChatCommand,
+  diagnostics: englishDiagnostics,
+  "model-setup": englishModelSetup,
   "model-messages": englishModel,
   "slash-commands": englishSlashCommands,
   "task-command-messages": englishTaskCommands,
@@ -28,6 +37,9 @@ const english = {
 const resources = {
   en: english,
   "zh-CN": {
+    "chat-command": chineseChatCommand,
+    diagnostics: chineseDiagnostics,
+    "model-setup": chineseModelSetup,
     "model-messages": chineseModel,
     "slash-commands": chineseSlashCommands,
     "task-command-messages": chineseTaskCommands,
@@ -55,8 +67,7 @@ void i18n.init({
   interpolation: { escapeValue: false, skipOnVariables: true },
 });
 
-export function cliTranslation<Scope extends Namespace>(scope: Scope) {
-  const locale = cliLocale();
+export function cliTranslation<Scope extends Namespace>(scope: Scope, locale = cliLocale()) {
   const translate = i18n.getFixedT(locale, scope);
   return {
     locale,

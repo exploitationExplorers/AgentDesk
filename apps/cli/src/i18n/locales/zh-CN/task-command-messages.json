@@ -5,7 +5,6 @@
   "task": "任务：{{title}}",
   "status": "任务 {{id}} 当前状态：{{status}}",
   "pendingApproval": "待处理审批：{{id}}（使用 agentdesk approvals/approve/reject 处理）",
-  "agentOptions": "--agent 可选值：{{agents}}",
   "missingGoal": "run 需要任务目标，例如 agentdesk run \"修复登录页报错\"",
   "list": "任务列表",
   "empty": "暂无任务。",

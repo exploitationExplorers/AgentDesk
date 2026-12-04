@@ -1,14 +1,9 @@
 import { render } from "ink";
 import { createElement } from "react";
-import {
-  AgentName,
-  type AgentModelBinding,
-  type ChatMessage,
-  type Provider,
-} from "@agentdesk/shared";
+import { type AgentModelBinding, type ChatMessage, type Provider } from "@agentdesk/shared";
 import type { CliValues } from "../args.js";
 import { apiRequest } from "../client.js";
-import { AGENTS } from "../commands.js";
+import { parseCliAgent } from "../cli-agent.js";
 import { runningState } from "../lifecycle.js";
 import App from "./App.js";
 import { readPreferences } from "../preferences.js";
@@ -17,7 +12,6 @@ import { registerWorkspace } from "../workspace.js";
 import { nextCommand } from "../ui.js";
 import { defaultModelOption } from "./slash-commands.js";
 
-/** 打开持久化交互式会话：校验 Agent、可选回放历史、渲染 Ink 组件树直到用户退出。 */
 export async function runInteractiveChat(
   home: string,
   workerPath: string,
@@ -25,8 +19,7 @@ export async function runInteractiveChat(
   version = "0.1.0",
 ) {
   const state = await runningState(home, workerPath);
-  if (values.agent && !AGENTS.includes(values.agent))
-    throw new Error(`--agent 可选值：${AGENTS.join(", ")}`);
+  const agent = parseCliAgent(values.agent);
   const theme = resolveAccessibility({
     tty: Boolean(process.stdout.isTTY),
     env: process.env,
@@ -42,7 +35,7 @@ export async function runInteractiveChat(
   const selected = defaultModelOption(
     providers.status === "fulfilled" ? providers.value : [],
     bindings.status === "fulfilled" ? bindings.value : [],
-    values.agent ? AgentName.parse(values.agent) : "orchestrator",
+    agent ?? "orchestrator",
   );
   if (values.conversation) {
     const response = await apiRequest<ChatMessage[]>(
@@ -55,7 +48,7 @@ export async function runInteractiveChat(
     createElement(App, {
       state,
       home,
-      agent: values.agent ? AgentName.parse(values.agent) : undefined,
+      agent,
       conversationId: values.conversation,
       initialMessages,
       theme,

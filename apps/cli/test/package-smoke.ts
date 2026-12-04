@@ -26,14 +26,14 @@ const observations = { modelCalls: 0, approvalDenied: false };
 
 function command(
   args: string[],
-  { expectedCode = 0 } = {},
+  { expectedCode = 0, locale = process.env.LC_ALL } = {},
 ): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [entry, ...args, "--data-dir", home], {
       cwd: home,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, AGENTDESK_SMOKE_KEY: "local-integration-key" },
+      env: { ...process.env, LC_ALL: locale, AGENTDESK_SMOKE_KEY: "local-integration-key" },
     });
     let stdout = "";
     let stderr = "";
@@ -157,15 +157,19 @@ try {
   assert.equal(readState(home)?.pid, initial.pid);
   const modelAddress = model.address();
   assert.ok(modelAddress && typeof modelAddress === "object");
-  await command([
-    "init",
-    "--base-url",
-    `http://127.0.0.1:${modelAddress.port}/v1`,
-    "--model",
-    "local-smoke-model",
-    "--api-key-env",
-    "AGENTDESK_SMOKE_KEY",
-  ]);
+  const setup = await command(
+    [
+      "init",
+      "--base-url",
+      `http://127.0.0.1:${modelAddress.port}/v1`,
+      "--model",
+      "local-smoke-model",
+      "--api-key-env",
+      "AGENTDESK_SMOKE_KEY",
+    ],
+    { locale: "en_US.UTF-8" },
+  );
+  assert.match(setup.stderr, /Model configuration saved/);
   const providers = await (
     await apiRequest<Array<{ hasKey: boolean; apiKey?: string }>>(initial, "/providers")
   ).json();
@@ -188,8 +192,19 @@ try {
     { expectedCode: 1 },
   );
   assert.ok(failed.stderr.includes("intentional model rejection"));
-  const doctor = JSON.parse((await command(["doctor", "--json"])).stdout);
+  const englishDiagnostics = await command(["doctor"], { locale: "en_US.UTF-8" });
+  assert.match(englishDiagnostics.stdout, /Environment diagnostics/);
+  assert.match(englishDiagnostics.stdout, /Model configuration: Enabled providers: 1/);
+  const englishJson = await command(["doctor", "--json"], { locale: "en_US.UTF-8" });
+  const chineseJson = await command(["doctor", "--json"], { locale: "zh_CN.UTF-8" });
+  assert.equal(englishJson.stdout, chineseJson.stdout);
+  const doctor = JSON.parse(englishJson.stdout);
   assert.equal(doctor.ok, true);
+  assert.deepEqual(doctor.checks.at(-1), {
+    name: "模型配置",
+    ok: true,
+    detail: "1 个已启用（未发起模型网络请求）",
+  });
   await command(["restart"]);
   const restarted = readState(home);
   assert.ok(restarted);

@@ -18,7 +18,6 @@ export function taskCommandMessages() {
     task: (title: string) => translate("task", { title }),
     status: (id: string, status: string) => translate("status", { id, status }),
     pendingApproval: (id: string) => translate("pendingApproval", { id }),
-    agentOptions: (agents: string) => translate("agentOptions", { agents }),
     create: (command: string) => translate("create", { command }),
     total: (count: number) => translate("total", { count }),
     latestPlan: (version: number, artifactId: string) =>

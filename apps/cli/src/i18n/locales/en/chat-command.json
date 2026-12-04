@@ -1,0 +1,7 @@
+{
+  "agentOptions": "Allowed --agent values: {{agents}}",
+  "conversation": "Conversation: {{id}}",
+  "tool": "[Tool] {{name}}",
+  "affirmativeAnswer": "yes",
+  "missingDone": "The stream ended before completion. Check the logs and try again."
+}

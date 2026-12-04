@@ -1,0 +1,21 @@
+{
+  "installGit": "请安装 Git 并加入 PATH。",
+  "runtimeFiles": "运行文件",
+  "runtimeReady": "已生成",
+  "buildRuntime": "请执行 pnpm build:cli。",
+  "sqliteModule": "SQLite 原生模块",
+  "sqliteMatches": "与当前 Node 运行时匹配",
+  "sqliteRebuild": "请在当前 Node 版本下重新安装或重建依赖：{{detail}}",
+  "service": "服务",
+  "database": "数据库与原生依赖",
+  "modelConfiguration": "模型配置",
+  "enabledModels": "{{count}} 个已启用（未发起模型网络请求）",
+  "title": "环境诊断",
+  "checkResult": "{{name}}：{{detail}}",
+  "dataDirectory": "数据目录：{{home}}",
+  "startService": "启动服务：{{command}}",
+  "configureModels": "配置模型：{{command}}",
+  "passed": "检查通过",
+  "followInstructions": "请根据上方提示完成配置",
+  "noDaemonLog": "暂无后台日志。前台模式的日志直接输出到启动终端。"
+}

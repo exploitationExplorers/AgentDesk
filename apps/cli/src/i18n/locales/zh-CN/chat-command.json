@@ -1,0 +1,7 @@
+{
+  "agentOptions": "--agent 可选值：{{agents}}",
+  "conversation": "会话：{{id}}",
+  "tool": "[工具] {{name}}",
+  "affirmativeAnswer": "是",
+  "missingDone": "连接已结束，但未收到执行完成事件。请检查日志后重试。"
+}

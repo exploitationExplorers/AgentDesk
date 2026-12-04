@@ -5,7 +5,6 @@
   "task": "Task: {{title}}",
   "status": "Task {{id}} status: {{status}}",
   "pendingApproval": "Pending approval: {{id}}. Use agentdesk approvals/approve/reject.",
-  "agentOptions": "Allowed --agent values: {{agents}}",
   "missingGoal": "run requires a task goal, for example: agentdesk run \"Fix the sign-in error\"",
   "list": "Tasks",
   "empty": "No tasks.",

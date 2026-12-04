@@ -3,7 +3,8 @@ import { createElement } from "react";
 import type { RunEventRecord, Task } from "@agentdesk/shared";
 import type { CliValues } from "../args.js";
 import { apiRequest, type ApiState } from "../client.js";
-import { AGENTS } from "../commands.js";
+import { parseCliAgent } from "../cli-agent.js";
+import { taskCommandMessages } from "../i18n/task-command-messages.js";
 import {
   createOrContinueTask,
   DEFAULT_RESUME_MESSAGE,
@@ -23,7 +24,7 @@ function buildTheme(home: string, values: CliValues) {
   });
 }
 
-/** 渲染 TaskView 直到退出，退出后重新查询任务终态决定退出码（与一次性路径同一套成功状态集合）。 */
+// Read the persisted result after Ink exits so both task entry points use the same exit criteria.
 async function renderTaskView(
   home: string,
   state: ApiState,
@@ -50,10 +51,9 @@ export async function runInteractiveTask(
   values: CliValues,
 ) {
   const state = await runningState(home, workerPath);
-  if (values.agent && !AGENTS.includes(values.agent))
-    throw new Error(`--agent 可选值：${AGENTS.join(", ")}`);
+  parseCliAgent(values.agent);
   const trimmed = (goal ?? "").trim();
-  if (!trimmed) throw new Error('run 需要任务目标，例如 agentdesk run "修复登录页报错"');
+  if (!trimmed) throw new Error(taskCommandMessages().missingGoal);
   const taskId = await createOrContinueTask(state, trimmed, values);
   const task = await (await apiRequest<Task>(state, `/tasks/${encodeURIComponent(taskId)}`)).json();
   await renderTaskView(home, state, task, values);

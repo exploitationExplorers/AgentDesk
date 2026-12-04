@@ -1,6 +1,6 @@
 import type { Task, RunEventRecord } from "@agentdesk/shared";
 import type { CliValues } from "./args.js";
-import { AGENTS } from "./commands.js";
+import { parseCliAgent } from "./cli-agent.js";
 import { apiRequest, consumeSse, type ApiState, type ApiResponse } from "./client.js";
 import { taskCommandMessages } from "./i18n/task-command-messages.js";
 import { runningState } from "./lifecycle.js";
@@ -105,8 +105,7 @@ export async function followTaskOneShot(
 
 export async function runTask(home: string, workerPath: string, goal: string, values: CliValues) {
   const state = await runningState(home, workerPath);
-  if (values.agent && !AGENTS.includes(values.agent))
-    throw new Error(taskCommandMessages().agentOptions(AGENTS.join(", ")));
+  parseCliAgent(values.agent);
   const trimmed = (goal ?? "").trim();
   if (!trimmed) throw new Error(taskCommandMessages().missingGoal);
   const taskId = await createOrContinueTask(state, trimmed, values);
