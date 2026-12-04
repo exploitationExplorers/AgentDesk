@@ -70,18 +70,32 @@ export class MemoryNotebook {
   }
 
   invalidate(namespace: string, memoryIds: readonly string[]): void {
-    const invalidated = new Set(memoryIds);
-    const summaries = this.database
-      .prepare<[string], Pick<SummaryRow, "id" | "citations">>(
-        "SELECT id, citations FROM memory_summaries WHERE namespace = ? AND status = 'active'",
-      )
-      .all(namespace);
     const now = nowIso();
-    for (const summary of summaries) {
-      if (parseCitationIds(summary.citations).some((id) => invalidated.has(id))) {
-        this.markStale(summary.id, now);
-      }
-    }
+    for (const id of this.findSummariesCiting(namespace, memoryIds, false)) this.markStale(id, now);
+  }
+
+  deleteCiting(namespace: string, memoryIds: readonly string[]): void {
+    // Stale summaries can still hold the forgotten text on disk.
+    const remove = this.database.prepare<[string, string]>(
+      "DELETE FROM memory_summaries WHERE namespace = ? AND id = ?",
+    );
+    for (const id of this.findSummariesCiting(namespace, memoryIds, true))
+      remove.run(namespace, id);
+  }
+
+  private findSummariesCiting(
+    namespace: string,
+    memoryIds: readonly string[],
+    includeStale: boolean,
+  ): string[] {
+    const citedIds = new Set(memoryIds);
+    return this.database
+      .prepare<[string, number], Pick<SummaryRow, "id" | "citations">>(
+        "SELECT id, citations FROM memory_summaries WHERE namespace = ? AND (status = 'active' OR ? = 1)",
+      )
+      .all(namespace, includeStale ? 1 : 0)
+      .filter((summary) => parseCitationIds(summary.citations).some((id) => citedIds.has(id)))
+      .map(({ id }) => id);
   }
 
   readContext(namespace: string, queryTokens: ReadonlySet<string>, now: string): NotebookContext {

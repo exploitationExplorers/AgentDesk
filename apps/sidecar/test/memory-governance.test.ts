@@ -414,6 +414,93 @@ describe("可信记忆治理", () => {
     );
   });
 
+  it("forgets merged versions and review candidates without clearing another project's evidence", () => {
+    const { memory, handle } = createMemory();
+    const repositoryRoot = "D:/projects/release";
+    const workspace = "D:/projects/release-checkout";
+    const otherWorkspace = "D:/projects/other";
+    const conversationId = "release-session";
+    const text = "Release builds use the legacy checklist";
+    const input = {
+      text,
+      kind: "decision",
+      source: "tool",
+      conversationId,
+      evidence: text,
+    } as const;
+    const seed = (workspace: string) =>
+      memory.withContext({ workspace }, () => {
+        memory.recordOriginal({ text, conversationId });
+        return memory.store(input).memory;
+      });
+    const root = seed(repositoryRoot);
+    const duplicate = seed(workspace);
+    const unrelated = seed(otherWorkspace);
+
+    memory.withContext({ workspace, repositoryRoot }, () => {
+      const corrected = memory.correct(duplicate.id, {
+        text: "Release builds use the new checklist",
+      });
+      const review = memory.store({
+        text: "Release builds use the incident checklist",
+        kind: "decision",
+        source: "auto",
+      }).memory;
+      handle.raw
+        .prepare("UPDATE memories SET review_target_id = ? WHERE id = ?")
+        .run(corrected.id, review.id);
+      expect(memory.forget(root.id)).toEqual({ id: root.id, deleted: true });
+      expect(memory.list()).toEqual([]);
+      expect(memory.recall("checklist")).toEqual([]);
+      expect(() => memory.store({ ...input, source: "auto" })).toThrow("已被遗忘");
+    });
+
+    memory.withContext({ workspace: otherWorkspace }, () => {
+      expect(memory.get(unrelated.id)).toMatchObject({ evidence: text });
+      expect(memory.recall("legacy checklist").map(({ id }) => id)).toEqual([unrelated.id]);
+    });
+    expect(
+      handle.raw
+        .prepare("SELECT namespace FROM memory_originals WHERE conversation_id = ?")
+        .all(conversationId),
+    ).toEqual([{ namespace: unrelated.namespace }]);
+  });
+
+  it("purges active and stale summaries in the same transaction as the forgotten records", () => {
+    const { memory, handle } = createMemory();
+    const previous = memory.store({
+      text: "Use the legacy release checklist",
+      kind: "decision",
+      source: "tool",
+    }).memory;
+    const current = memory.correct(previous.id, { text: "Use the new release checklist" });
+    const summaries = handle.raw.prepare(
+      "SELECT text, status FROM memory_summaries ORDER BY status",
+    );
+    expect(summaries.all()).toEqual([
+      { text: `- ${current.text}`, status: "active" },
+      { text: `- ${previous.text}`, status: "stale" },
+    ]);
+    handle.raw.exec(`CREATE TRIGGER reject_summary_deletion BEFORE DELETE ON memory_summaries
+      BEGIN SELECT RAISE(ABORT, 'summary write failed'); END`);
+    expect(() => memory.forget(current.id)).toThrow("summary write failed");
+    expect(memory.get(current.id)?.status).toBe("active");
+    expect(memory.get(previous.id)?.status).toBe("superseded");
+    expect(memory.recall("new release checklist").map(({ id }) => id)).toEqual([current.id]);
+    expect(summaries.all()).toHaveLength(2);
+    expect(handle.raw.prepare("SELECT digest FROM memory_tombstones").all()).toHaveLength(1);
+
+    handle.raw.exec("DROP TRIGGER reject_summary_deletion");
+    expect(memory.forget(current.id).deleted).toBe(true);
+    expect(summaries.all()).toEqual([]);
+    expect(memory.recall("release checklist")).toEqual([]);
+    expect(
+      handle.raw
+        .prepare("SELECT rowid FROM memories_fts WHERE memories_fts MATCH 'checklist'")
+        .all(),
+    ).toEqual([]);
+  });
+
   it("关闭记忆后不写入或注入，仍能管理与删除已有内容", () => {
     const { memory } = createMemory();
     const old = memory.store({

@@ -18,6 +18,7 @@ import {
   type MemorySource,
 } from "@agentdesk/shared";
 import { newId, nowIso } from "../util";
+import { forgetMemoryVersions } from "./memory-forgetting";
 import { MemoryNotebook } from "./memory-notebook";
 import { MemoryOriginals, normalizeMemoryText } from "./memory-originals";
 import {
@@ -366,7 +367,7 @@ export class MemoryService {
     this.raw
       .prepare("UPDATE memories SET status = 'superseded', updated_at = ? WHERE id = ?")
       .run(now, memory.id);
-    this.suppress(memory);
+    this.suppress(memory.namespace, memory.text);
     this.notebook.invalidate(memory.namespace, [memory.id]);
   }
   correct(id: string, input: MemoryCorrection): Memory {
@@ -401,64 +402,24 @@ export class MemoryService {
       return corrected;
     })();
   }
-  private suppress(memory: Memory): void {
+  private suppress(namespace: string, text: string): void {
     this.raw
       .prepare(
         "INSERT OR IGNORE INTO memory_tombstones(namespace, digest, created_at) VALUES (?, ?, ?)",
       )
-      .run(memory.namespace, this.digest(memory.text), nowIso());
+      .run(namespace, this.digest(text), nowIso());
   }
   forget(id: string): MemoryDeleted {
-    return this.raw.transaction(() => {
+    this.raw.transaction(() => {
       const memory = this.mustGet(id);
-      // 一并清除更正链，避免通过历史版本重新找到已遗忘的正文。
-      const chain = new Set([memory.id]);
-      const all = this.raw
-        .prepare("SELECT * FROM memories WHERE namespace = ?")
-        .all(memory.namespace) as MemoryRow[];
-      // 旧工作区合并后，同一条正文可能同时来自多个 checkout。
-      for (const row of all) {
-        if (row.text === memory.text) chain.add(row.id);
-      }
-      let changed = true;
-      while (changed) {
-        changed = false;
-        for (const row of all) {
-          if (chain.has(row.id) && row.supersedes_id && !chain.has(row.supersedes_id)) {
-            chain.add(row.supersedes_id);
-            changed = true;
-          }
-          if (row.supersedes_id && chain.has(row.supersedes_id) && !chain.has(row.id)) {
-            chain.add(row.id);
-            changed = true;
-          }
-          if (row.review_target_id && chain.has(row.review_target_id) && !chain.has(row.id)) {
-            chain.add(row.id);
-            changed = true;
-          }
-        }
-      }
-      for (const row of all.filter((item) => chain.has(item.id))) {
-        this.suppress(rowToMemory(row));
-        this.raw
-          .prepare(
-            `DELETE FROM memory_originals WHERE namespace IN (?, 'user')
-          AND (instr(text, ?) > 0 OR (? IS NOT NULL AND conversation_id = ?))`,
-          )
-          .run(row.namespace, row.text, row.conversation_id, row.conversation_id);
-        // 同轮多条候选可能共享一段用户引文，遗忘时不在其他记录的证据里留下正文。
-        this.raw
-          .prepare(
-            "UPDATE memories SET evidence = NULL WHERE instr(COALESCE(evidence, ''), ?) > 0 OR (? IS NOT NULL AND conversation_id = ?)",
-          )
-          .run(row.text, row.conversation_id, row.conversation_id);
-        this.raw.prepare("DELETE FROM memories WHERE id = ?").run(row.id);
-      }
-      this.notebook.invalidate(memory.namespace, [...chain]);
+      const forgottenIds = forgetMemoryVersions(this.raw, memory, (text) =>
+        this.suppress(memory.namespace, text),
+      );
+      this.notebook.deleteCiting(memory.namespace, forgottenIds);
       this.notebook.refresh(memory.namespace);
-      this.generation++;
-      return { id, deleted: true as const };
     })();
+    this.generation++;
+    return { id, deleted: true };
   }
 
   recall(query: string, options?: { limit?: number; namespace?: string }): Memory[] {
