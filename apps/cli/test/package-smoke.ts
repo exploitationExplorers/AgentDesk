@@ -107,11 +107,40 @@ try {
   await command(["--help"]);
   assert.equal(existsSync(join(home, "service.json")), false);
   await command(["status", "--json"], { expectedCode: 1 });
+  for (const locale of ["en_US.UTF-8", "zh_CN.UTF-8"]) {
+    const connector = await command(["connect", "status", "--json"], { locale });
+    assert.deepEqual(JSON.parse(connector.stdout), { state: "stopped" });
+    assert.equal(connector.stderr, "");
+  }
+  const unpaired = await command(["connect", "revoke"], {
+    expectedCode: 1,
+    locale: "en_US.UTF-8",
+  });
+  assert.match(unpaired.stderr, /This CLI instance is not paired/);
+  const noTerminal = await command(["connect", "pair"], {
+    expectedCode: 1,
+    locale: "en_US.UTF-8",
+  });
+  assert.match(noTerminal.stderr, /Pair from an interactive terminal/);
+  const insecureOrigin = await command(
+    ["connect", "pair", "--server", "http://127.0.0.1", "--project", "smoke", "--yes"],
+    { expectedCode: 1, locale: "en_US.UTF-8" },
+  );
+  assert.match(insecureOrigin.stderr, /Enter an HTTPS server origin/);
+  assert.equal(existsSync(join(home, "connect", "device.json")), false);
+  assert.equal(existsSync(join(home, "service.json")), false);
   const started = await command(["start", "--port", "0"], { locale: "en_US.UTF-8" });
   assert.match(started.stdout, /Service started/);
   const initial = readState(home);
   assert.ok(initial);
   assert.ok(initial.port > 0);
+  const englishConnectorStatus = await command(["connect", "status"], {
+    locale: "en_US.UTF-8",
+  });
+  const chineseConnectorStatus = await command(["connect", "status"], {
+    locale: "zh_CN.UTF-8",
+  });
+  assert.equal(englishConnectorStatus.stdout, chineseConnectorStatus.stdout);
   const englishStatus = await command(["status"], { locale: "en_US.UTF-8" });
   assert.match(englishStatus.stdout, /Running \(running\)/);
   const englishStatusJson = await command(["status", "--json"], { locale: "en_US.UTF-8" });

@@ -5,6 +5,7 @@ import { writeFileSync, rmSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { readConnector } from "./credentials.js";
 import { serviceStatus, startService } from "../lifecycle.js";
+import { cliTranslation } from "../i18n/i18n.js";
 
 const escapeXml = (value: string) =>
   value
@@ -24,7 +25,7 @@ export function connectorTaskXml(
 ) {
   if (!/^S-1-5-[0-9-]+$/.test(sid)) throw new Error("Invalid Windows SID");
   const cli = join(dirname(workerPath), "index.mjs");
-  // 路径来自已安装 CLI 和用户数据目录，按 Windows argv 和 XML 两层分别转义。
+  // Quote CLI paths for Windows argv before escaping them for XML.
   const quote = (value: string) =>
     '"' + value.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, "$1$1") + '"';
   return `<?xml version="1.0" encoding="UTF-16"?>
@@ -36,13 +37,15 @@ export function connectorTaskXml(
 </Task>`;
 }
 export function installConnectorAutostart(home: string, workerPath: string) {
-  if (process.platform !== "win32") throw new Error("当前自启动安装仅支持 Windows。");
-  if (!readConnector(home)?.enabled) throw new Error("请先完成电脑配对并启用连接。");
+  if (process.platform !== "win32")
+    throw new Error(cliTranslation("device-connector").catalog.autostartWindowsOnly);
+  if (!readConnector(home)?.enabled)
+    throw new Error(cliTranslation("device-connector").catalog.autostartNeedsPairing);
   const sid = execFileSync("whoami.exe", ["/user", "/fo", "csv", "/nh"], {
     encoding: "utf8",
     windowsHide: true,
   }).match(/S-1-5-[0-9-]+/)?.[0];
-  if (!sid) throw new Error("无法确认当前 Windows 用户。");
+  if (!sid) throw new Error(cliTranslation("device-connector").catalog.autostartIdentityRequired);
   const file = join(home, "connect", `autostart-${crypto.randomUUID()}.xml`);
   try {
     writeFileSync(file, "\uFEFF" + connectorTaskXml(home, workerPath, sid), {
@@ -62,13 +65,14 @@ export function installConnectorAutostart(home: string, workerPath: string) {
   }
 }
 export function uninstallConnectorAutostart(home: string) {
-  if (process.platform !== "win32") throw new Error("当前自启动安装仅支持 Windows。");
+  if (process.platform !== "win32")
+    throw new Error(cliTranslation("device-connector").catalog.autostartWindowsOnly);
   execFileSync("schtasks.exe", ["/Delete", "/TN", connectorTaskName(home), "/F"], {
     windowsHide: true,
     stdio: "pipe",
   });
 }
-/** 只恢复同一 CLI 实例；进程仍存活但未响应时不启动第二个调度器。 */
+/** Recover only a stopped instance so an unresponsive process keeps its scheduler. */
 export async function monitorConnector(home: string, workerPath: string) {
   const abort = new AbortController();
   const stop = () => abort.abort();
@@ -80,7 +84,7 @@ export async function monitorConnector(home: string, workerPath: string) {
         if ((await serviceStatus(home)).status === "stopped")
           await startService(home, { workerPath });
       } catch {
-        /* 暂时无法启动时保留状态，下次轮询再次检查实例。 */
+        /* Retry on the next poll after a transient startup failure. */
       }
       await delay(30_000, undefined, { signal: abort.signal }).catch((error) => {
         if (!abort.signal.aborted) throw error;
