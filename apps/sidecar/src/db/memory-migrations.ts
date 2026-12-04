@@ -1,8 +1,32 @@
 import type Database from "better-sqlite3";
 
+const ORPHAN_CLEANUP = "migration:orphaned-summaries-v1";
+
+function removeOrphanedSummaries(raw: Database.Database): void {
+  if (raw.prepare("SELECT 1 FROM memory_controls WHERE id = ?").get(ORPHAN_CLEANUP)) return;
+
+  // An existing ID in another scope is not proof that its source was deleted.
+  raw.exec(`
+    DELETE FROM memory_summaries AS summary
+    WHERE EXISTS (
+      SELECT count(*)
+      FROM json_each(CASE
+        WHEN NOT json_valid(summary.citations) THEN NULL
+        WHEN json_type(summary.citations) = 'array' THEN summary.citations
+      END) AS citation
+      LEFT JOIN memories AS source ON source.id = citation.value
+      HAVING count(CASE WHEN citation.type <> 'text' OR citation.value = '' THEN 1 END) = 0
+        AND count(source.id) < count(*)
+    )
+  `);
+  raw
+    .prepare("INSERT INTO memory_controls (id, value) VALUES (?, ?)")
+    .run(ORPHAN_CLEANUP, new Date().toISOString());
+}
+
 /** 保留原有正文与 FTS 行号，为旧库增加治理元数据。 */
 export function migrateMemoryDatabase(raw: Database.Database): void {
-  raw.transaction(() => {
+  const migrate = raw.transaction(() => {
     const columns = new Set(
       (raw.prepare("PRAGMA table_info(memories)").all() as Array<{ name: string }>).map(
         (column) => column.name,
@@ -59,5 +83,7 @@ export function migrateMemoryDatabase(raw: Database.Database): void {
       CREATE INDEX IF NOT EXISTS memory_summaries_idx
         ON memory_summaries(namespace, kind, status, updated_at);
     `);
-  })();
+    removeOrphanedSummaries(raw);
+  });
+  migrate.immediate();
 }
