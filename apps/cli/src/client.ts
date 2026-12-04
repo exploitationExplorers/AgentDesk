@@ -1,4 +1,5 @@
 import type { AgentStreamEvent } from "@agentdesk/shared";
+import { cliTranslation } from "./i18n/i18n.js";
 import type { CliState } from "./state.js";
 
 export type ApiState = Pick<CliState, "port" | "token">;
@@ -16,7 +17,7 @@ export async function apiRequest<T = unknown>(
   path: string,
   options: RequestInit = {},
 ): Promise<ApiResponse<T>> {
-  if (!state.port) throw new Error("服务仍在启动，请稍后重试。");
+  if (!state.port) throw new Error(cliTranslation("local-api").catalog.serviceStarting);
   const headers = new Headers(options.headers);
   if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   headers.set("X-AgentDesk-Token", state.token);
@@ -25,19 +26,21 @@ export async function apiRequest<T = unknown>(
     headers,
     signal: options.signal ?? AbortSignal.timeout(5_000),
   });
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const error = typeof body === "object" && body !== null && "error" in body ? body.error : null;
-    const message =
-      typeof error === "object" &&
-      error !== null &&
-      "message" in error &&
-      typeof error.message === "string"
-        ? error.message
-        : `请求失败（HTTP ${response.status}）`;
-    throw new Error(message);
-  }
+  if (!response.ok) throw new Error(await responseErrorMessage(response));
   return response as ApiResponse<T>;
+}
+
+async function responseErrorMessage(response: Response): Promise<string> {
+  const body: unknown = await response.json().catch(() => null);
+  const error = typeof body === "object" && body !== null && "error" in body ? body.error : null;
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    typeof error.message === "string"
+  )
+    return error.message;
+  return cliTranslation("local-api").translate("requestFailed", { status: response.status });
 }
 
 export async function verifyInstance(state: CliState) {
@@ -46,12 +49,12 @@ export async function verifyInstance(state: CliState) {
   });
   const actual = await response.json();
   if (actual.instanceId !== state.instanceId || actual.pid !== state.pid) {
-    throw new Error("端口上的服务与本地实例记录不符，已拒绝操作。");
+    throw new Error(cliTranslation("local-api").catalog.instanceMismatch);
   }
   return actual;
 }
 
-/** 支持跨网络分片、UTF-8、多行 data 和 CRLF；回调可暂停以处理交互审批。 */
+// Await handlers so interactive approvals can pause stream consumption.
 export async function consumeSse<T = AgentStreamEvent>(
   body: ReadableStream<Uint8Array>,
   onEvent: (event: T) => void | Promise<void>,
@@ -61,7 +64,7 @@ export async function consumeSse<T = AgentStreamEvent>(
   let buffer = "";
   const dispatch = async (record: string) => {
     if (record.split(/\r?\n/).some((line) => line.trim() === "event: history_expired"))
-      throw new Error("部分运行记录已按留存策略回收，请查看任务结果与产物。");
+      throw new Error(cliTranslation("local-api").catalog.historyExpired);
     const data = record
       .split(/\r?\n/)
       .filter((line) => line.startsWith("data:"))

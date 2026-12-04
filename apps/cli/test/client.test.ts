@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { consumeSse, verifyInstance } from "../src/client.js";
+import { cliTranslation } from "../src/i18n/i18n.js";
 import type { AgentStreamEvent } from "@agentdesk/shared";
 import { createServer } from "node:http";
 
@@ -47,7 +48,7 @@ test("SSE 历史过期提示终止消费并释放连接", async () => {
   });
   await assert.rejects(
     consumeSse(stream, () => assert.fail("过期通知不能作为普通任务事件")),
-    /留存策略回收/,
+    { message: cliTranslation("local-api").catalog.historyExpired },
   );
   assert.equal(cancelled, true);
   assert.equal(stream.locked, false);
@@ -75,7 +76,7 @@ test("实例校验需要认证且拒绝同端口上的不同实例", async () =>
         version: "test",
         startedAt: new Date().toISOString(),
       }),
-      /不符/,
+      { message: cliTranslation("local-api").catalog.instanceMismatch },
     );
     assert.equal(receivedToken, "local-test-token");
   } finally {

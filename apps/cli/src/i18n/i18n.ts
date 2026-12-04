@@ -1,5 +1,7 @@
 import { createInstance } from "i18next";
 import { cliLocale } from "./locale.js";
+import englishBrowserWorkbench from "./locales/en/browser-workbench.json" with { type: "json" };
+import englishLocalApi from "./locales/en/local-api.json" with { type: "json" };
 import englishApprovalCommand from "./locales/en/approval-command.json" with { type: "json" };
 import englishCliUpdate from "./locales/en/cli-update.json" with { type: "json" };
 import englishLocalEngine from "./locales/en/local-engine.json" with { type: "json" };
@@ -14,6 +16,8 @@ import englishTaskEvents from "./locales/en/task-event-messages.json" with { typ
 import englishTerminalUi from "./locales/en/terminal-ui.json" with { type: "json" };
 import englishToolApprovals from "./locales/en/tool-approvals.json" with { type: "json" };
 import englishWorkbenchCommands from "./locales/en/workbench-command-messages.json" with { type: "json" };
+import chineseBrowserWorkbench from "./locales/zh-CN/browser-workbench.json" with { type: "json" };
+import chineseLocalApi from "./locales/zh-CN/local-api.json" with { type: "json" };
 import chineseApprovalCommand from "./locales/zh-CN/approval-command.json" with { type: "json" };
 import chineseCliUpdate from "./locales/zh-CN/cli-update.json" with { type: "json" };
 import chineseLocalEngine from "./locales/zh-CN/local-engine.json" with { type: "json" };
@@ -32,6 +36,8 @@ import chineseWorkbenchCommands from "./locales/zh-CN/workbench-command-messages
 const english = {
   "chat-command": englishChatCommand,
   "approval-command": englishApprovalCommand,
+  "browser-workbench": englishBrowserWorkbench,
+  "local-api": englishLocalApi,
   "cli-update": englishCliUpdate,
   "local-engine": englishLocalEngine,
   "command-line": englishCommandLine,
@@ -51,6 +57,8 @@ const resources = {
   "zh-CN": {
     "chat-command": chineseChatCommand,
     "approval-command": chineseApprovalCommand,
+    "browser-workbench": chineseBrowserWorkbench,
+    "local-api": chineseLocalApi,
     "cli-update": chineseCliUpdate,
     "local-engine": chineseLocalEngine,
     "command-line": chineseCommandLine,

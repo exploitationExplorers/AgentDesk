@@ -1,0 +1,21 @@
+{
+  "localOnly": "Only the local workbench address can be opened.",
+  "browserTimeout": "Opening the browser timed out",
+  "browserUnavailable": "Could not open the default browser",
+  "connectionFailed": "Could not open the workbench: {{detail}}. If you just updated the CLI, run {{command}}.",
+  "invalidConnectionAddress": "The workbench returned an invalid connection address.",
+  "title": "Browser workbench",
+  "sharedData": "The browser shares models, conversations, and tasks with this CLI. It stays available after you close this terminal.",
+  "openManually": "Could not open the browser automatically. Copy the connection address below.",
+  "opened": "Workbench opened: {{origin}}",
+  "linkExpiry": "This link works once and expires in 2 minutes. Keep it private.",
+  "openAgain": "Open again: {{command}}",
+  "stopService": "Stop the local service: {{command}}",
+  "sharedDataHint": "The browser workbench and terminal chat share data. Run {{command}} to open the workbench at any time.",
+  "desktopHint": "Open the installed AgentDesk app to use desktop mode. The app uses a separate data directory.",
+  "chooseWorkspace": "Where would you like to use AgentDesk?",
+  "openWorkbench": "Open the browser workbench",
+  "openWorkbenchHint": "View coding sessions, projects, tasks, and settings",
+  "openChat": "Continue in terminal chat",
+  "openChatHint": "Work with an agent in this terminal"
+}

@@ -1,0 +1,6 @@
+{
+  "serviceStarting": "服务仍在启动，请稍后重试。",
+  "requestFailed": "请求失败（HTTP {{status}}）",
+  "instanceMismatch": "端口上的服务与本地实例记录不符，已拒绝操作。",
+  "historyExpired": "部分运行记录已按留存策略回收，请查看任务结果与产物。"
+}

@@ -1,0 +1,21 @@
+{
+  "localOnly": "仅允许打开本机工作台地址。",
+  "browserTimeout": "浏览器打开超时",
+  "browserUnavailable": "无法打开默认浏览器",
+  "connectionFailed": "无法打开工作台：{{detail}}。如果刚升级 CLI，请先执行 {{command}}。",
+  "invalidConnectionAddress": "工作台返回了无效的连接地址。",
+  "title": "浏览器工作台",
+  "sharedData": "与当前 CLI 共用模型、对话和任务，关闭此终端后仍可使用。",
+  "openManually": "未能自动打开浏览器，请复制下面的连接地址。",
+  "opened": "已打开工作台：{{origin}}",
+  "linkExpiry": "此连接地址 2 分钟内有效且只能使用一次，请勿分享。",
+  "openAgain": "重新打开：{{command}}",
+  "stopService": "停止本机服务：{{command}}",
+  "sharedDataHint": "浏览器工作台与终端对话共用数据。随时运行 {{command}} 打开工作台。",
+  "desktopHint": "桌面模式请打开已安装的 AgentDesk 应用，桌面端使用独立数据目录。",
+  "chooseWorkspace": "接下来在哪里使用 AgentDesk？",
+  "openWorkbench": "打开浏览器工作台",
+  "openWorkbenchHint": "查看编码现场、项目、任务与设置",
+  "openChat": "继续终端对话",
+  "openChatHint": "在当前终端与 Agent 协作"
+}

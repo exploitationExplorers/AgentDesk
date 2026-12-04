@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { apiRequest } from "../src/client.js";
+import { cliTranslation } from "../src/i18n/i18n.js";
 import { runningState, serviceStatus, startService, stopService } from "../src/lifecycle.js";
 import { claimState, processAlive, readState } from "../src/state.js";
 
@@ -19,10 +20,13 @@ test("后台启动、重复启动和认证关闭管理同一真实子进程", as
     const first = await startService(home, { workerPath, port: 0 });
     assert.equal(first.status, "running");
     assert.notEqual(first.state.pid, process.pid);
-    await assert.rejects(
-      startService(home, { workerPath, port: first.state.port === 1 ? 2 : 1 }),
-      /指定端口/,
-    );
+    const requestedPort = first.state.port === 1 ? 2 : 1;
+    await assert.rejects(startService(home, { workerPath, port: requestedPort }), {
+      message: cliTranslation("local-engine").translate("portConflict", {
+        currentPort: first.state.port,
+        requestedPort,
+      }),
+    });
     const second = await startService(home, { workerPath });
     assert.ok(second.state);
     assert.equal(second.existing, true);
@@ -135,8 +139,11 @@ test("失联记录指向仍存活进程时不强杀也不覆盖", async () => {
     version: "fixture",
     startedAt: new Date().toISOString(),
   });
-  await assert.rejects(stopService(home), /拒绝/);
-  await assert.rejects(startService(home, { workerPath }), /已有 CLI 进程/);
+  const { catalog, translate } = cliTranslation("local-engine");
+  await assert.rejects(stopService(home), { message: catalog.identityUnverified });
+  await assert.rejects(startService(home, { workerPath }), {
+    message: translate("instanceUnavailable", { pid: process.pid }),
+  });
   assert.equal(readState(home)?.instanceId, instanceId);
 });
 

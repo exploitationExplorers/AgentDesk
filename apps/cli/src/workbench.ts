@@ -1,13 +1,15 @@
 import { spawn } from "node:child_process";
-import { apiRequest } from "./client.js";
+import { apiRequest, type ApiState } from "./client.js";
+import { cliTranslation } from "./i18n/i18n.js";
 import { runningState } from "./lifecycle.js";
 import { select } from "./terminal.js";
 import { createUi, nextCommand } from "./ui.js";
 
 export async function openBrowser(url: string): Promise<void> {
+  const { catalog } = cliTranslation("browser-workbench");
   const parsed = new URL(url);
   if (parsed.protocol !== "http:" || parsed.hostname !== "127.0.0.1") {
-    throw new Error("仅允许打开本机工作台地址。");
+    throw new Error(catalog.localOnly);
   }
   const [command, args] =
     process.platform === "win32"
@@ -19,7 +21,7 @@ export async function openBrowser(url: string): Promise<void> {
     const child = spawn(command, args, { stdio: "ignore", windowsHide: true });
     const timeout = setTimeout(() => {
       child.unref();
-      reject(new Error("浏览器打开超时"));
+      reject(new Error(catalog.browserTimeout));
     }, 5000);
     child.once("error", (error) => {
       clearTimeout(timeout);
@@ -28,17 +30,13 @@ export async function openBrowser(url: string): Promise<void> {
     child.once("exit", (code) => {
       clearTimeout(timeout);
       if (code === 0) resolve();
-      else reject(new Error("无法打开默认浏览器"));
+      else reject(new Error(catalog.browserUnavailable));
     });
   });
 }
 
-export async function openWorkbench(
-  home: string,
-  workerPath: string,
-  { noOpen = false, json = false, launch = openBrowser } = {},
-): Promise<void> {
-  const state = await runningState(home, workerPath);
+async function requestWorkbenchLink(home: string, state: ApiState) {
+  const { catalog, translate } = cliTranslation("browser-workbench");
   let link: { path: string; expiresAt: number };
   try {
     link = await (
@@ -49,7 +47,10 @@ export async function openWorkbench(
     ).json();
   } catch (error) {
     throw new Error(
-      `无法打开工作台：${error instanceof Error ? error.message : String(error)}。如果刚升级 CLI，请先执行 ${nextCommand("restart", home)}。`,
+      translate("connectionFailed", {
+        detail: error instanceof Error ? error.message : String(error),
+        command: nextCommand("restart", home),
+      }),
     );
   }
   const origin = `http://127.0.0.1:${state.port}`;
@@ -59,41 +60,52 @@ export async function openWorkbench(
     url.pathname !== "/connect" ||
     !/^#ticket=[a-f0-9]{64}$/.test(url.hash)
   )
-    throw new Error("工作台返回了无效的连接地址。");
-  // 自动化输出保持单个 JSON，不启动桌面程序。
+    throw new Error(catalog.invalidConnectionAddress);
+  return { url, expiresAt: link.expiresAt };
+}
+
+export async function openWorkbench(
+  home: string,
+  workerPath: string,
+  { noOpen = false, json = false, launch = openBrowser } = {},
+): Promise<void> {
+  const state = await runningState(home, workerPath);
+  const { url, expiresAt } = await requestWorkbenchLink(home, state);
+  // JSON mode provides the connection URL without launching a browser.
   if (json) {
-    console.info(JSON.stringify({ url: url.href, expiresAt: link.expiresAt }));
+    console.info(JSON.stringify({ url: url.href, expiresAt }));
     return;
   }
+  const { catalog, translate } = cliTranslation("browser-workbench");
   const ui = createUi();
-  ui.header("浏览器工作台");
-  ui.note("与当前 CLI 共用模型、对话和任务，关闭此终端后仍可使用。");
+  ui.header(catalog.title);
+  ui.note(catalog.sharedData);
   let opened = false;
   if (!noOpen) {
     try {
       await launch(url.href);
       opened = true;
     } catch {
-      ui.note("未能自动打开浏览器，请复制下面的连接地址。");
+      ui.note(catalog.openManually);
     }
   }
-  if (opened) ui.success(`已打开工作台：${origin}`);
+  if (opened) ui.success(translate("opened", { origin: url.origin }));
   else {
     console.info(url.href);
-    ui.note("此连接地址 2 分钟内有效且只能使用一次，请勿分享。");
+    ui.note(catalog.linkExpiry);
   }
-  ui.note(`重新打开：${nextCommand("web", home)}`);
-  ui.note(`停止本机服务：${nextCommand("stop", home)}`);
+  ui.note(translate("openAgain", { command: nextCommand("web", home) }));
+  ui.note(translate("stopService", { command: nextCommand("stop", home) }));
 }
 
-/** 初始化完成后提供产品入口，显式 chat 命令仍直接进入对话。 */
 export async function chooseWorkspace(home: string, workerPath: string): Promise<"chat" | "web"> {
+  const { catalog, translate } = cliTranslation("browser-workbench");
   const ui = createUi();
-  ui.note(`浏览器工作台与终端对话共用数据。随时运行 ${nextCommand("web", home)} 打开工作台。`);
-  ui.note("桌面模式请打开已安装的 AgentDesk 应用，桌面端使用独立数据目录。");
-  const mode = await select("接下来在哪里使用 AgentDesk？", [
-    { value: "web", label: "打开浏览器工作台", hint: "查看编码现场、项目、任务与设置" },
-    { value: "chat", label: "继续终端对话", hint: "在当前终端与 Agent 协作" },
+  ui.note(translate("sharedDataHint", { command: nextCommand("web", home) }));
+  ui.note(catalog.desktopHint);
+  const mode = await select(catalog.chooseWorkspace, [
+    { value: "web", label: catalog.openWorkbench, hint: catalog.openWorkbenchHint },
+    { value: "chat", label: catalog.openChat, hint: catalog.openChatHint },
   ]);
   if (mode === "web") {
     await openWorkbench(home, workerPath);

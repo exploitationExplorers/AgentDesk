@@ -1,0 +1,6 @@
+{
+  "serviceStarting": "The service is still starting. Try again shortly.",
+  "requestFailed": "Request failed (HTTP {{status}})",
+  "instanceMismatch": "The service on this port does not match the recorded local instance. The operation was denied.",
+  "historyExpired": "Some run history was removed by the retention policy. Check the task result and artifacts."
+}
