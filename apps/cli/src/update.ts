@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createUi } from "./ui.js";
+import { createUi, TerminalCancelledError } from "./ui.js";
 import { select } from "./terminal.js";
 
 const CHECK_TTL_MS = 60 * 60 * 1000;
@@ -157,7 +157,7 @@ export async function offerCliUpdate({
       { label: "在下一个版本前不再提示", value: "ignore", hint: `忽略 ${latest}` },
     ]);
   } catch (error) {
-    if (error instanceof Error && error.message === "已取消配置。") return false;
+    if (error instanceof TerminalCancelledError) return false;
     throw error;
   }
   if (choice === "ignore") {

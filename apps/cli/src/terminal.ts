@@ -2,7 +2,9 @@ import { emitKeypressEvents } from "node:readline";
 import type { Key } from "node:readline";
 import type { ReadStream, WriteStream } from "node:tty";
 import { createInterface } from "node:readline/promises";
-import { createUi, loadPrompts } from "./ui.js";
+import { cliTranslation } from "./i18n/i18n.js";
+import { cliLocale } from "./i18n/locale.js";
+import { createUi, loadPrompts, TerminalCancelledError } from "./ui.js";
 
 interface TerminalOptions {
   input?: ReadStream;
@@ -16,15 +18,20 @@ interface QuestionOptions extends TerminalOptions {
   validate?: (value: string) => string | undefined;
   signal?: AbortSignal;
 }
-function requireTerminal(input: ReadStream, output: WriteStream) {
+type ResolvedQuestionOptions = QuestionOptions &
+  Required<Pick<QuestionOptions, "secret" | "defaultValue" | "input" | "output" | "env">>;
+
+function requireTerminal(input: ReadStream, output: WriteStream, env: NodeJS.ProcessEnv) {
   if (!input.isTTY || !output.isTTY)
-    throw new Error(
-      "此操作需要交互终端；自动化初始化请提供 --base-url、--model 和 --api-key-env。",
-    );
+    throw new Error(cliTranslation("terminal-ui", cliLocale(env)).catalog.terminalRequired);
 }
 
-function unwrap(prompts: Awaited<ReturnType<typeof loadPrompts>>, value: string | symbol): string {
-  if (prompts.isCancel(value) || typeof value === "symbol") throw new Error("已取消配置。");
+function unwrap(
+  prompts: Awaited<ReturnType<typeof loadPrompts>>,
+  value: string | symbol,
+  env: NodeJS.ProcessEnv,
+): string {
+  if (prompts.isCancel(value) || typeof value === "symbol") throw new TerminalCancelledError(env);
   return value;
 }
 
@@ -42,29 +49,69 @@ export async function question(
   }: QuestionOptions = {},
 ) {
   signal?.throwIfAborted();
-  requireTerminal(input, output);
+  requireTerminal(input, output, env);
   const ui = createUi({ stream: output, env });
-  if (ui.interactive) {
-    const prompts = await loadPrompts();
-    const options = {
-      message: message.trim(),
+  if (ui.interactive)
+    return interactiveQuestion(message, {
+      secret,
+      defaultValue,
+      placeholder,
+      validate,
+      signal,
       input,
       output,
-      withGuide: true,
-      signal,
-      validate: validate ? (value: string | undefined) => validate(value ?? "") : undefined,
-      placeholder: placeholder ?? defaultValue,
-    };
-    const value = secret
-      ? await prompts.password({ ...options, mask: "▪" })
-      : await prompts.text({ ...options, defaultValue });
-    return unwrap(prompts, value).trim();
-  }
+      env,
+    });
+  return plainOrSecretQuestion(message, {
+    secret,
+    defaultValue,
+    validate,
+    signal,
+    input,
+    output,
+    env,
+  });
+}
+
+async function interactiveQuestion(
+  message: string,
+  {
+    secret,
+    defaultValue,
+    placeholder,
+    validate,
+    signal,
+    input,
+    output,
+    env,
+  }: ResolvedQuestionOptions,
+) {
+  const prompts = await loadPrompts();
+  const options = {
+    message: message.trim(),
+    input,
+    output,
+    withGuide: true,
+    signal,
+    validate: validate ? (value: string | undefined) => validate(value ?? "") : undefined,
+    placeholder: placeholder ?? defaultValue,
+  };
+  const value = secret
+    ? await prompts.password({ ...options, mask: "▪" })
+    : await prompts.text({ ...options, defaultValue });
+  return unwrap(prompts, value, env).trim();
+}
+
+async function plainOrSecretQuestion(
+  message: string,
+  { secret, defaultValue, validate, signal, input, output, env }: ResolvedQuestionOptions,
+) {
+  const { catalog } = cliTranslation("terminal-ui", cliLocale(env));
   while (true) {
-    const prompt = `${message.trim()}${defaultValue ? ` [${defaultValue}]` : ""}：`;
+    const prompt = `${message.trim()}${defaultValue ? ` [${defaultValue}]` : ""}${catalog.promptSuffix}`;
     const value = secret
-      ? await secretQuestion(prompt, input, output, signal)
-      : (await plainQuestion(prompt, input, output, signal)) || defaultValue;
+      ? await secretQuestion(prompt, input, output, env, signal)
+      : (await plainQuestion(prompt, input, output, env, signal)) || defaultValue;
     const error = validate?.(value);
     if (!error) return value;
     output.write(`${error}\n`);
@@ -75,6 +122,7 @@ async function plainQuestion(
   prompt: string,
   input: ReadStream,
   output: WriteStream,
+  env: NodeJS.ProcessEnv,
   signal?: AbortSignal,
 ) {
   const reader = createInterface({ input, output });
@@ -88,7 +136,7 @@ async function plainQuestion(
       })
     ).trim();
   } catch (error) {
-    if (controller.signal.aborted) throw new Error("已取消配置。");
+    if (controller.signal.aborted) throw new TerminalCancelledError(env);
     throw error;
   } finally {
     reader.removeListener("SIGINT", cancel);
@@ -100,6 +148,7 @@ async function secretQuestion(
   prompt: string,
   input: ReadStream,
   output: WriteStream,
+  env: NodeJS.ProcessEnv,
   signal?: AbortSignal,
 ): Promise<string> {
   signal?.throwIfAborted();
@@ -120,7 +169,7 @@ async function secretQuestion(
     };
     const cancel = () => {
       cleanup();
-      reject(new Error("已取消配置。"));
+      reject(new TerminalCancelledError(env));
     };
     const onKey = (text: string | undefined, key: Key = {}) => {
       if ((key.ctrl && ["c", "d"].includes(key.name ?? "")) || key.name === "escape") cancel();
@@ -141,21 +190,28 @@ export async function select(
   options: Array<{ value: string; label: string; hint?: string }>,
   { input = process.stdin, output = process.stderr, env = process.env }: TerminalOptions = {},
 ) {
-  requireTerminal(input, output);
+  requireTerminal(input, output, env);
   const ui = createUi({ stream: output, env });
   if (!ui.interactive) {
+    const { catalog } = cliTranslation("terminal-ui", cliLocale(env));
     output.write(`${message}\n`);
     options.forEach((option, index) => output.write(`  ${index + 1}. ${option.label}\n`));
     while (true) {
-      const answer = await question("请选择", { defaultValue: "1", input, output, env });
+      const answer = await question(catalog.chooseOption, {
+        defaultValue: "1",
+        input,
+        output,
+        env,
+      });
       const selected = options[Number(answer) - 1];
       if (/^\d+$/.test(answer) && selected) return selected.value;
-      output.write("请输入列表中的编号。\n");
+      output.write(`${catalog.invalidOption}\n`);
     }
   }
   const prompts = await loadPrompts();
   return unwrap(
     prompts,
     await prompts.select({ message, options, input, output, withGuide: true }),
+    env,
   );
 }

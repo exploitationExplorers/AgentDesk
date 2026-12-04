@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -92,9 +92,32 @@ test("裸执行（不带任何参数）在非 TTY 环境下行为不变：打印
     encoding: "utf8",
     timeout: 10_000,
     input: "",
-    env: { ...process.env, AGENTDESK_CLI_HOME: home },
+    env: { ...process.env, LC_ALL: "zh_CN.UTF-8", AGENTDESK_CLI_HOME: home },
   });
   assert.equal(result.status, 0, result.stderr);
   assert.ok(result.stdout.includes("用法：agentdesk"));
   assert.equal(existsSync(home), false);
+});
+
+test("English help and validation work through the CLI without starting a service", () => {
+  const root = mkdtempSync(join(tmpdir(), "agentdesk-cli-english-"));
+  const home = join(root, "not-created");
+  const entry = fileURLToPath(new URL("../src/index.ts", import.meta.url));
+  const invoke = (args: string[]) =>
+    spawnSync(process.execPath, ["--import", import.meta.resolve("tsx"), entry, ...args], {
+      encoding: "utf8",
+      timeout: 10_000,
+      env: { ...process.env, LC_ALL: "en_US.UTF-8", AGENTDESK_CLI_HOME: home },
+    });
+  try {
+    const help = invoke(["--help"]);
+    assert.equal(help.status, 0, help.stderr);
+    assert.match(help.stdout, /Usage: agentdesk <command> \[options\]/);
+    const invalid = invoke(["doctor", "--port", "17891"]);
+    assert.equal(invalid.status, 1, invalid.stderr);
+    assert.match(invalid.stderr, /AgentDesk: doctor does not support --port\./);
+    assert.equal(existsSync(home), false);
+  } finally {
+    rmSync(root, { recursive: true });
+  }
 });

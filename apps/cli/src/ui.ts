@@ -1,6 +1,8 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { CliValues } from "./args.js";
 import type * as Prompts from "@voidzero-dev/vite-plus-prompts";
+import { cliTranslation } from "./i18n/i18n.js";
+import { cliLocale } from "./i18n/locale.js";
 import {
   SPINNER_FRAMES,
   STATUS_MARKS,
@@ -19,6 +21,13 @@ export interface OutputStream {
 let preferences: UiSettings = {};
 let promptModule: Promise<typeof Prompts> | undefined;
 
+export class TerminalCancelledError extends Error {
+  constructor(env = process.env) {
+    super(cliTranslation("terminal-ui", cliLocale(env)).catalog.cancelled);
+    this.name = "TerminalCancelledError";
+  }
+}
+
 export function configureUi(values: UiSettings = {}) {
   preferences = values;
   if (values["no-color"] || values.plain) process.env.NO_COLOR = "1";
@@ -26,12 +35,13 @@ export function configureUi(values: UiSettings = {}) {
 
 export async function loadPrompts() {
   promptModule ??= import("@voidzero-dev/vite-plus-prompts").then((prompts) => {
+    const { catalog } = cliTranslation("terminal-ui");
     prompts.SELECT_INSTRUCTIONS.splice(
       0,
       prompts.SELECT_INSTRUCTIONS.length,
-      "↑/↓ 选择",
-      "Enter 确认",
-      "Esc 取消",
+      catalog.promptChoose,
+      catalog.promptConfirm,
+      catalog.promptCancel,
     );
     return prompts;
   });
@@ -44,6 +54,7 @@ export function createUi({
   ...options
 }: UiSettings & { stream?: OutputStream; env?: NodeJS.ProcessEnv } = {}) {
   const settings = { ...preferences, ...options };
+  const { catalog } = cliTranslation("terminal-ui", cliLocale(env));
   const { interactive, color, motion, emoji } = resolveAccessibility({
     tty: stream.isTTY,
     env,
@@ -69,7 +80,7 @@ export function createUi({
         await delay(28, undefined, { signal: controller.signal });
       }
     } catch (error) {
-      if (controller.signal.aborted) throw new Error("已取消配置。");
+      if (controller.signal.aborted) throw new TerminalCancelledError(env);
       throw error;
     } finally {
       stream.write("\r\x1b[2K");
@@ -92,9 +103,9 @@ export function createUi({
         `   ${paint("95", "✦")}  ${wordmark()}  ${paint("90", version ? `v${version}` : "CLI")}`,
       );
       write();
-      write(`   ${icon("👋")}${paint("1", "欢迎使用 AgentDesk")}`);
-      write(`   ${paint("90", "把想法交给 Agent，让灵感变成行动。")}`);
-      write(`   ${paint("90", "你的模型 · 你的工作台 · 你的节奏")}`);
+      write(`   ${icon("👋")}${paint("1", catalog.welcomeTitle)}`);
+      write(`   ${paint("90", catalog.welcomeTagline)}`);
+      write(`   ${paint("90", catalog.welcomeSummary)}`);
       write();
       write(`${paint("90", "┌")}  ${icon("🚀")}${paint("1", subtitle)}`);
     },
@@ -144,7 +155,7 @@ export function createUi({
     card(title: string, rows: ReadonlyArray<readonly [string, string]>) {
       write(`${paint("90", "│")}`);
       write(`${paint("32", "◇")}  ${paint("1", title)}`);
-      // 不依赖字符宽度补齐边框，窄终端和中文路径可以自然换行。
+      // Let the terminal wrap long values without relying on character widths.
       for (const [label, value] of rows)
         write(`${paint("90", "│")}  ${paint("90", label)}  ${value}`);
     },
@@ -171,7 +182,7 @@ export function createUi({
   };
 }
 
-// 示例命令按当前平台的 shell 引用路径，避免空格、$ 等改变参数含义。
+// Quote the path for the current shell to preserve spaces and special characters.
 export function nextCommand(
   command: string,
   home: string,

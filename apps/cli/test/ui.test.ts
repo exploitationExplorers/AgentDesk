@@ -7,7 +7,13 @@ import { PassThrough } from "node:stream";
 import type { ReadStream, WriteStream } from "node:tty";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { configureUi, createUi, loadPrompts, nextCommand } from "../src/ui.js";
+import {
+  configureUi,
+  createUi,
+  loadPrompts,
+  nextCommand,
+  TerminalCancelledError,
+} from "../src/ui.js";
 import { question, select } from "../src/terminal.js";
 
 /** 只模拟交互组件实际使用的 TTY 属性，其余读写行为沿用真实 Node stream。 */
@@ -243,9 +249,13 @@ test("欢迎动画被 Ctrl+C 中断后清除临时行与信号监听器", async 
         }
       },
     },
-    env: {},
+    env: { LC_ALL: "en_US.UTF-8" },
   });
-  await assert.rejects(ui.welcome("预览"), /已取消配置/);
+  await assert.rejects(ui.welcome("Preview"), (error: unknown) => {
+    assert.ok(error instanceof TerminalCancelledError);
+    assert.equal(error.message, "Setup cancelled.");
+    return true;
+  });
   assert.equal(process.listenerCount("SIGINT"), listeners);
   assert.ok(output.endsWith("\r\x1b[2K"));
 });

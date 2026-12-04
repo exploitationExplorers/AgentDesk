@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { HELP, parseCommand } from "./args.js";
+import { parseCommand } from "./args.js";
 import { doctor } from "./doctor-command.js";
 import { logs } from "./log-command.js";
 import { cancelTaskCommand, listTasks } from "./task-commands.js";
@@ -19,7 +19,8 @@ import { cliHome } from "./state.js";
 import { connectCommand } from "./connect/commands.js";
 import { teamCommand } from "./team/commands.js";
 import { offerCliUpdate } from "./update.js";
-import { configureUi, createUi } from "./ui.js";
+import { cliTranslation } from "./i18n/i18n.js";
+import { configureUi, createUi, TerminalCancelledError } from "./ui.js";
 import { openWorkbench } from "./workbench.js";
 
 const manifest = z
@@ -33,6 +34,7 @@ async function main() {
   configureUi(values);
   const ui = createUi({ stream: process.stdout });
   const { name, version } = manifest;
+  const { catalog, translate } = cliTranslation("command-line");
   if (command === "version") {
     console.info(version);
     return;
@@ -46,15 +48,15 @@ async function main() {
   if (bare) return launchWorkspace(context, "bare");
   if (values.help || command === "help") {
     if (ui.interactive) {
-      if (process.argv.length === 2) await ui.welcome("从一个想法开始", version);
-      else ui.header("你的本地 Agent 工作台", version);
+      if (process.argv.length === 2) await ui.welcome(catalog.startFromIdea, version);
+      else ui.header(catalog.workbenchTitle, version);
     }
-    process.stdout.write(HELP);
+    process.stdout.write(catalog.help);
     return;
   }
-  function argument(label: string) {
+  function argument(errorKey: "taskId" | "approvalId") {
     const value = positionals[0];
-    if (!value) throw new Error(`${command} 需要一个${label} ID。`);
+    if (!value) throw new Error(translate(errorKey, { command }));
     return value;
   }
   const commands = {
@@ -73,19 +75,23 @@ async function main() {
     chat: () => chatCommand(context, positionals.join(" ").trim()),
     run: () => runCommand(context, positionals.join(" ").trim()),
     tasks: () => listTasks(home, workerPath, values),
-    inspect: () => inspectCommand(context, argument("任务")),
-    cancel: () => cancelTaskCommand(home, workerPath, argument("任务"), values),
-    resume: () => resumeCommand(context, argument("任务")),
+    inspect: () => inspectCommand(context, argument("taskId")),
+    cancel: () => cancelTaskCommand(home, workerPath, argument("taskId"), values),
+    resume: () => resumeCommand(context, argument("taskId")),
     approvals: () => listApprovals(home, workerPath, values.json),
-    approve: () => approvalCommand(home, workerPath, argument("审批"), true),
-    reject: () => approvalCommand(home, workerPath, argument("审批"), false),
+    approve: () => approvalCommand(home, workerPath, argument("approvalId"), true),
+    reject: () => approvalCommand(home, workerPath, argument("approvalId"), false),
   } satisfies Record<Exclude<Command, "help" | "version">, () => Promise<unknown>>;
   await commands[command]();
 }
 
 await main().catch((error) => {
-  if (error instanceof Error && error.message === "已取消配置。")
-    createUi().outro("已退出向导，已保存的配置会保留。", { cancelled: true });
-  else createUi().error(`AgentDesk：${error instanceof Error ? error.message : String(error)}`);
+  const { catalog, translate } = cliTranslation("command-line");
+  const ui = createUi();
+  if (error instanceof TerminalCancelledError) ui.outro(catalog.exitedPrompt, { cancelled: true });
+  else
+    ui.error(
+      translate("error", { detail: error instanceof Error ? error.message : String(error) }),
+    );
   process.exitCode = 1;
 });

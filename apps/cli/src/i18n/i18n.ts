@@ -1,6 +1,7 @@
 import { createInstance } from "i18next";
 import { cliLocale } from "./locale.js";
 import englishChatCommand from "./locales/en/chat-command.json" with { type: "json" };
+import englishCommandLine from "./locales/en/command-line.json" with { type: "json" };
 import englishDiagnostics from "./locales/en/diagnostics.json" with { type: "json" };
 import englishModelSetup from "./locales/en/model-setup.json" with { type: "json" };
 import englishModel from "./locales/en/model-messages.json" with { type: "json" };
@@ -11,6 +12,7 @@ import englishTerminalUi from "./locales/en/terminal-ui.json" with { type: "json
 import englishToolApprovals from "./locales/en/tool-approvals.json" with { type: "json" };
 import englishWorkbenchCommands from "./locales/en/workbench-command-messages.json" with { type: "json" };
 import chineseChatCommand from "./locales/zh-CN/chat-command.json" with { type: "json" };
+import chineseCommandLine from "./locales/zh-CN/command-line.json" with { type: "json" };
 import chineseDiagnostics from "./locales/zh-CN/diagnostics.json" with { type: "json" };
 import chineseModelSetup from "./locales/zh-CN/model-setup.json" with { type: "json" };
 import chineseModel from "./locales/zh-CN/model-messages.json" with { type: "json" };
@@ -23,6 +25,7 @@ import chineseWorkbenchCommands from "./locales/zh-CN/workbench-command-messages
 
 const english = {
   "chat-command": englishChatCommand,
+  "command-line": englishCommandLine,
   diagnostics: englishDiagnostics,
   "model-setup": englishModelSetup,
   "model-messages": englishModel,
@@ -38,6 +41,7 @@ const resources = {
   en: english,
   "zh-CN": {
     "chat-command": chineseChatCommand,
+    "command-line": chineseCommandLine,
     diagnostics: chineseDiagnostics,
     "model-setup": chineseModelSetup,
     "model-messages": chineseModel,

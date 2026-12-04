@@ -25,5 +25,16 @@
   "diffLines": " lines",
   "diffUnchanged": " lines · No changes",
   "diffNoFinalNewline": "No newline at end of file",
-  "diffTruncated": "Only part of the diff is shown. The counts include all changes."
+  "diffTruncated": "Only part of the diff is shown. The counts include all changes.",
+  "welcomeTitle": "Welcome to AgentDesk",
+  "welcomeTagline": "Give your idea to an agent and put it into action.",
+  "welcomeSummary": "Your models · Your workbench · Your pace",
+  "promptChoose": "↑/↓ Select",
+  "promptConfirm": "Enter Confirm",
+  "promptCancel": "Esc Cancel",
+  "terminalRequired": "This action needs an interactive terminal. For unattended setup, pass --base-url, --model, and --api-key-env.",
+  "promptSuffix": ": ",
+  "chooseOption": "Choose an option",
+  "invalidOption": "Enter a number from the list.",
+  "cancelled": "Setup cancelled."
 }

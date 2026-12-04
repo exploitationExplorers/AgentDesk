@@ -25,5 +25,16 @@
   "diffLines": " 行",
   "diffUnchanged": " 行 · 内容未变化",
   "diffNoFinalNewline": "文件末尾无换行",
-  "diffTruncated": "差异较长，以上显示部分内容；增删统计包含全部改动。"
+  "diffTruncated": "差异较长，以上显示部分内容；增删统计包含全部改动。",
+  "welcomeTitle": "欢迎使用 AgentDesk",
+  "welcomeTagline": "把想法交给 Agent，让灵感变成行动。",
+  "welcomeSummary": "你的模型 · 你的工作台 · 你的节奏",
+  "promptChoose": "↑/↓ 选择",
+  "promptConfirm": "Enter 确认",
+  "promptCancel": "Esc 取消",
+  "terminalRequired": "此操作需要交互终端；自动化初始化请提供 --base-url、--model 和 --api-key-env。",
+  "promptSuffix": "：",
+  "chooseOption": "请选择",
+  "invalidOption": "请输入列表中的编号。",
+  "cancelled": "已取消配置。"
 }
