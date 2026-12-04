@@ -68,6 +68,7 @@ export default tseslint.config(
       "apps/desktop/src/features/approvals/**/*.ts",
       "apps/desktop/src/features/chat/ActionPrompt.tsx",
       "apps/desktop/src/features/code/CodeApprovalCard.tsx",
+      "apps/desktop/src/features/team/**/*.{ts,tsx}",
       "apps/desktop/src/components/PaginatedGrid.tsx",
       "apps/desktop/src/features/projects/ProjectsPage.tsx",
       "apps/desktop/src/features/projects/ProjectInsights.tsx",

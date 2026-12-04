@@ -1,17 +1,12 @@
 import type { TeamMember, TeamTask } from "@agentdesk/shared";
 import { Bot, UserRound } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import claude from "../session-hub/assets/claude-desktop.png";
 import codex from "../session-hub/assets/codex.png";
 import cursor from "../session-hub/assets/cursor.png";
-import { assignmentStatusLabel, isTeamWorkerOnline } from "./team-task-display";
+import { assignmentStatus, isTeamWorkerOnline } from "./team-task-display";
 
 const executorIcons = { claude, codex, cursor };
-
-function connectionLabel(member: TeamMember) {
-  if (member.revoked) return "权限已撤销";
-  if (!member.connectedAt) return "尚未配对";
-  return isTeamWorkerOnline(member) ? "在线" : "离线";
-}
 
 type TeamMemberSeatProps = {
   member: TeamMember;
@@ -26,6 +21,14 @@ export function TeamMemberSeat({
   isSelected,
   onSelect,
 }: TeamMemberSeatProps) {
+  const { t } = useTranslation("team");
+  const connectionLabel = member.revoked
+    ? t("member.revoked")
+    : !member.connectedAt
+      ? t("member.notPaired")
+      : isTeamWorkerOnline(member)
+        ? t("member.online")
+        : t("member.offline");
   const executorName = member.executor?.toLowerCase();
   const iconSource = Object.entries(executorIcons).find(([providerName]) =>
     executorName?.includes(providerName),
@@ -52,16 +55,17 @@ export function TeamMemberSeat({
         <span>
           <strong>{member.name}</strong>
           <small className="mt-1 block text-xs text-muted">
-            {member.role === "owner" ? "负责人" : "成员"} · {member.executor || "未指定执行器"}
+            {member.role === "owner" ? t("member.owner") : t("member.member")} ·{" "}
+            {member.executor || t("member.unspecifiedRunner")}
           </small>
         </span>
       </span>
       <span className="mt-2.5 ml-5 block border-l border-border-strong pl-4">
         <small className="text-xs text-muted">
-          {connectionLabel(member)}
-          {primaryAssignment && ` · ${assignmentStatusLabel(primaryAssignment)}`}
+          {connectionLabel}
+          {primaryAssignment && ` · ${t(`taskCard.status.${assignmentStatus(primaryAssignment)}`)}`}
         </small>
-        <b className="mt-1 block text-sm">{primaryAssignment?.title ?? "暂无分配任务"}</b>
+        <b className="mt-1 block text-sm">{primaryAssignment?.title ?? t("member.noTask")}</b>
       </span>
     </button>
   );

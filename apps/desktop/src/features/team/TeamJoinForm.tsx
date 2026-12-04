@@ -1,3 +1,4 @@
+import { teamErrorMessage } from "./team-api";
 import { useTranslation } from "react-i18next";
 
 type TeamJoinFormProps = {
@@ -48,7 +49,7 @@ export function TeamJoinForm({
         />
       </label>
       <p className="cc-modal-note">{t("note")}</p>
-      {error ? <p role="alert">{error instanceof Error ? error.message : t("error")}</p> : null}
+      {error ? <p role="alert">{teamErrorMessage(error, t("error"))}</p> : null}
       <button className="cc-primary" disabled={busy}>
         {t("submit")}
       </button>

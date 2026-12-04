@@ -23,9 +23,9 @@ export async function readExecutionStream(
   }).finally(() => clearTimeout(timeout));
   if (!response.ok || !response.headers.get("content-type")?.startsWith("text/event-stream")) {
     await response.body?.cancel();
-    throw new TeamHttpError(response.ok ? 404 : response.status, "执行记录订阅不可用");
+    throw new TeamHttpError(response.ok ? 404 : response.status);
   }
-  if (!response.body) throw new Error("执行记录订阅无响应内容");
+  if (!response.body) throw new Error("Execution stream returned no body.");
 
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -47,11 +47,11 @@ export async function readExecutionStream(
           .map((line) => line.slice(5).replace(/^ /, ""))
           .join("\n");
         if (!data) continue;
-        if (data.length > maxFrameChars) throw new Error("执行记录事件过大");
+        if (data.length > maxFrameChars) throw new Error("Execution event is too large.");
         const parsed: unknown = JSON.parse(data);
         onPage(TeamExecutionPage.parse(parsed));
       }
-      if (pending.length > maxFrameChars) throw new Error("执行记录事件过大");
+      if (pending.length > maxFrameChars) throw new Error("Execution event is too large.");
     }
   } finally {
     clearTimeout(timer);

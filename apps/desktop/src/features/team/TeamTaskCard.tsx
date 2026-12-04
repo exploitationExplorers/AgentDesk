@@ -12,7 +12,7 @@ import { TeamOperationsHandoffSummary } from "./TeamOperationsHandoffSummary";
 import { TeamTaskDelivery } from "./TeamTaskDelivery";
 import { TeamTaskReview } from "./TeamTaskReview";
 import { isTeamHost } from "./team-api";
-import { isTeamWorkerOnline, teamTaskWorkerStatus } from "./team-task-display";
+import { assignmentStatus, isTeamWorkerOnline, teamTaskWorkerStatus } from "./team-task-display";
 
 type TeamTaskCardProps = {
   task: TeamTask;
@@ -39,7 +39,8 @@ export function TeamTaskCard({
   const assignee = detail.members.find((member) => member.id === task.assigneeId);
   const repositoryId = task.repositoryId ?? PrimaryTeamRepositoryId;
   const online = isTeamWorkerOnline(assignee, repositoryId);
-  const waiting = task.status === "queued" && !!task.executionRequestedAt;
+  const status = assignmentStatus(task);
+  const waiting = status === "waiting";
   const repository = teamRepositories(detail.room).find((binding) => binding.id === repositoryId);
   const workerStatus = teamTaskWorkerStatus(assignee, repository);
 
@@ -47,9 +48,7 @@ export function TeamTaskCard({
     <article className={`team-task team-task-${task.status}`} data-testid="team-task">
       <div className="team-task-heading">
         <h3>{task.title}</h3>
-        <span role="status">
-          {waiting ? t("taskCard.status.waiting") : t(`taskCard.status.${task.status}`)}
-        </span>
+        <span role="status">{t(`taskCard.status.${status}`)}</span>
       </div>
       <p className="team-muted">
         {task.kind === "integrate" ? t("taskCard.kind.integrate") : t("taskCard.kind.develop")} ·{" "}

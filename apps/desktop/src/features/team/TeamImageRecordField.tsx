@@ -1,8 +1,8 @@
 import { TeamImageRecordSearchName, TeamImageRecordSearchResult } from "@agentdesk/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { teamRequest } from "./team-api";
-import { errorText } from "./team-task-display";
+import { useTranslation } from "react-i18next";
+import { teamErrorMessage, teamRequest } from "./team-api";
 
 export function TeamImageRecordField({
   roomId,
@@ -21,6 +21,7 @@ export function TeamImageRecordField({
   disabled: boolean;
   onChange: (id: string) => void;
 }) {
+  const { t } = useTranslation("team");
   const [mode, setMode] = useState("name");
   const [draft, setDraft] = useState("");
   const [submitted, setSubmitted] = useState("");
@@ -56,7 +57,7 @@ export function TeamImageRecordField({
     <>
       {searchByName ? (
         <label className="cc-field">
-          查找方式
+          {t("imageRecords.lookupMethod")}
           <select
             value={mode}
             disabled={disabled}
@@ -66,15 +67,15 @@ export function TeamImageRecordField({
               onChange("");
             }}
           >
-            <option value="name">按名称查询</option>
-            <option value="id">输入记录 ID</option>
+            <option value="name">{t("imageRecords.searchByName")}</option>
+            <option value="id">{t("imageRecords.enterId")}</option>
           </select>
         </label>
       ) : null}
       {byName ? (
         <>
           <label className="cc-field">
-            记录名称
+            {t("imageRecords.recordName")}
             <input
               type="search"
               maxLength={100}
@@ -97,18 +98,18 @@ export function TeamImageRecordField({
             disabled={disabled || lookup.isFetching || !name.success}
             onClick={search}
           >
-            查询记录
+            {t("imageRecords.search")}
           </button>
-          {lookup.isFetching ? <p role="status">正在查询记录…</p> : null}
+          {lookup.isFetching ? <p role="status">{t("imageRecords.searching")}</p> : null}
           {submitted && lookup.isError && !lookup.isFetching ? (
-            <p role="alert">{errorText(lookup.error)}</p>
+            <p role="alert">{teamErrorMessage(lookup.error, t("error"))}</p>
           ) : null}
           {submitted && lookup.isSuccess && !lookup.isFetching && !items.length ? (
-            <p role="status">未找到符合名称的授权记录。</p>
+            <p role="status">{t("imageRecords.notFound")}</p>
           ) : null}
           {items.length ? (
             <label className="cc-field">
-              选择记录（名称和 ID）
+              {t("imageRecords.select")}
               <select
                 required
                 value={value}
@@ -116,7 +117,7 @@ export function TeamImageRecordField({
                 onChange={(event) => onChange(event.currentTarget.value)}
               >
                 <option value="" disabled>
-                  请选择一条记录
+                  {t("imageRecords.selectPlaceholder")}
                 </option>
                 {items.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -129,7 +130,7 @@ export function TeamImageRecordField({
         </>
       ) : (
         <label className="cc-field">
-          记录 ID
+          {t("imageRecords.recordId")}
           <input
             required
             maxLength={128}

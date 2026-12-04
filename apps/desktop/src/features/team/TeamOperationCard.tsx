@@ -1,16 +1,6 @@
 import type { TeamDetail, TeamOperation, TeamOperationAction } from "@agentdesk/shared";
+import { useTranslation } from "react-i18next";
 import { TeamOperationsHandoffSummary } from "./TeamOperationsHandoffSummary";
-
-const statusText: Record<TeamOperation["status"], string> = {
-  pending: "待审批",
-  approved: "已批准 · 待执行",
-  rejected: "已拒绝",
-  revoked: "已撤回批准",
-  executing: "执行中 · 等待回执",
-  needs_review: "结果待核对",
-  completed: "已完成 · 读回一致",
-  conflicted: "目标已变化 · 未写入",
-};
 
 export function TeamOperationCard({
   operation,
@@ -27,9 +17,10 @@ export function TeamOperationCard({
   restore?: () => void;
   onLocateSource: (messageId: string) => void;
 }) {
+  const { t, i18n } = useTranslation("team");
   const name = (memberId: string) =>
-    detail.members.find((member) => member.id === memberId)?.name ?? "项目成员";
-  const time = (at: string) => new Date(at).toLocaleString("zh-CN");
+    detail.members.find((member) => member.id === memberId)?.name ?? t("operations.projectMember");
+  const time = (at: string) => new Date(at).toLocaleString(i18n.language);
   const source = detail.messages.find((message) => message.id === operation.sourceMessageId);
   const owner = detail.me.role === "owner";
   const { connector, handoff, restoresOperationId } = operation.preview;
@@ -38,46 +29,63 @@ export function TeamOperationCard({
     <article className="team-task team-operation">
       <div className="team-task-heading">
         <h3>
-          {restoresOperationId ? "恢复记录图片" : connector ? "更新记录图片" : "修改项目目标"}
+          {t(
+            restoresOperationId
+              ? "operations.title.restoreImage"
+              : connector
+                ? "operations.title.updateImage"
+                : "operations.title.updateGoal",
+          )}
         </h3>
-        <span role="status">{statusText[operation.status]}</span>
+        <span role="status">{t(`operations.status.${operation.status}`)}</span>
       </div>
       <p className="team-muted">
         {detail.room.name} · {name(operation.requester.memberId)}
-        {operation.requester.kind === "agent" ? "的 Agent" : ""} · {time(operation.requester.at)}
+        {operation.requester.kind === "agent" ? ` ${t("operations.agentSuffix")}` : ""} ·{" "}
+        {time(operation.requester.at)}
       </p>
       {source ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <p className="team-muted [overflow-wrap:anywhere]">
-            来源消息 · {source.content.slice(0, 120)}
+            {t("operations.sourceMessage", { content: source.content.slice(0, 120) })}
           </p>
           <button
             className="cc-text-button"
             type="button"
             onClick={() => onLocateSource(source.id)}
           >
-            查看群聊原消息
+            {t("operations.viewSource")}
           </button>
         </div>
       ) : null}
       {connector ? (
         <p className="team-muted">
-          {connector.name} · 测试环境 · {connector.targetName}（{operation.preview.targetId}）
+          {t("operations.connectorTarget", {
+            name: connector.name,
+            environment: t("operations.testEnvironment"),
+            target: connector.targetName,
+            id: operation.preview.targetId,
+          })}
         </p>
       ) : null}
       {restoresOperationId ? (
         <p className="team-muted [overflow-wrap:anywhere]">
-          原操作编号 · <code>{restoresOperationId}</code>
+          {t("operations.originalOperation")} · <code>{restoresOperationId}</code>
         </p>
       ) : null}
       {handoff ? (
         <details className="space-y-2 rounded-lg border border-border p-3 text-sm" open>
-          <summary className="cursor-pointer font-medium">联调交接 · {handoff.taskTitle}</summary>
+          <summary className="cursor-pointer font-medium">
+            {t("operations.handoff", { title: handoff.taskTitle })}
+          </summary>
           <TeamOperationsHandoffSummary handoff={handoff} />
           <p className="[overflow-wrap:anywhere]">
-            交付提交 · <code>{handoff.delivery.revision}</code>
+            {t("operations.deliveryRevision")} · <code>{handoff.delivery.revision}</code>
           </p>
-          <ul className="space-y-1 [overflow-wrap:anywhere]" aria-label="联调检查结果">
+          <ul
+            className="space-y-1 [overflow-wrap:anywhere]"
+            aria-label={t("operations.integrationChecks")}
+          >
             {handoff.delivery.checks.map((check, index) => (
               <li key={index}>
                 {check.name} · exit {check.exitCode}
@@ -88,40 +96,51 @@ export function TeamOperationCard({
       ) : null}
       <dl className="team-operation-preview">
         <div>
-          <dt>修改前</dt>
-          <dd>{operation.preview.before.value || "未设置"}</dd>
+          <dt>{t("operations.before")}</dt>
+          <dd>{operation.preview.before.value || t("operations.unset")}</dd>
         </div>
         <div>
-          <dt>拟修改为</dt>
-          <dd>{operation.preview.after || "未设置"}</dd>
+          <dt>{t("operations.after")}</dt>
+          <dd>{operation.preview.after || t("operations.unset")}</dd>
         </div>
       </dl>
       {"approval" in operation ? (
         <p className="team-muted">
-          {name(operation.approval.memberId)}批准于 {time(operation.approval.at)}
+          {t("operations.approvedAt", {
+            name: name(operation.approval.memberId),
+            date: time(operation.approval.at),
+          })}
         </p>
       ) : null}
       {"decision" in operation ? (
         <p className="team-muted">
-          {name(operation.decision.memberId)}处理于 {time(operation.decision.at)}
+          {t("operations.decidedAt", {
+            name: name(operation.decision.memberId),
+            date: time(operation.decision.at),
+          })}
         </p>
       ) : null}
       {"execution" in operation ? (
         <div className="team-operation-readback">
           <p className="team-muted">
-            {name(operation.execution.memberId)}执行于 {time(operation.execution.at)}
+            {t("operations.executedAt", {
+              name: name(operation.execution.memberId),
+              date: time(operation.execution.at),
+            })}
           </p>
           {"verified" in operation.execution && operation.execution.verified ? (
             <p className="team-muted">
-              {name(operation.execution.verified.memberId)}核对于{" "}
-              {time(operation.execution.verified.at)}
+              {t("operations.verifiedAt", {
+                name: name(operation.execution.verified.memberId),
+                date: time(operation.execution.verified.at),
+              })}
             </p>
           ) : null}
           {"observed" in operation.execution ? (
             <dl className="team-operation-preview">
               <div>
-                <dt>读回结果</dt>
-                <dd>{operation.execution.observed.value || "未设置"}</dd>
+                <dt>{t("operations.readback")}</dt>
+                <dd>{operation.execution.observed.value || t("operations.unset")}</dd>
               </div>
             </dl>
           ) : null}
@@ -130,34 +149,34 @@ export function TeamOperationCard({
       {owner && operation.status === "pending" ? (
         <div className="team-task-controls">
           <button className="cc-primary" disabled={busy} onClick={() => act("approve")}>
-            批准预览
+            {t("operations.approvePreview")}
           </button>
           <button disabled={busy} onClick={() => act("reject")}>
-            拒绝
+            {t("operations.reject")}
           </button>
         </div>
       ) : null}
       {owner && operation.status === "approved" ? (
         <div className="team-task-controls">
           <button className="cc-primary" disabled={busy} onClick={() => act("execute")}>
-            执行修改
+            {t("operations.execute")}
           </button>
           <button disabled={busy} onClick={() => act("revoke")}>
-            撤回批准
+            {t("operations.revoke")}
           </button>
         </div>
       ) : null}
       {owner && canVerify ? (
         <div className="team-task-controls">
           <button disabled={busy} onClick={() => act("verify")}>
-            重新查询回执
+            {t("operations.verify")}
           </button>
         </div>
       ) : null}
       {restore ? (
         <div className="team-task-controls">
           <button disabled={busy} onClick={restore}>
-            发起恢复预览
+            {t("operations.restore")}
           </button>
         </div>
       ) : null}

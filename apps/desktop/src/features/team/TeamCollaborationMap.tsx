@@ -1,14 +1,16 @@
 import { useMemo, useRef, useState, useLayoutEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { PrimaryTeamRepositoryId, type TeamDetail } from "@agentdesk/shared";
 import { GitBranch } from "lucide-react";
 import { indexTeamAssignments } from "./team-assignment-index";
-import { assignmentStatusLabel, isTeamWorkerOnline } from "./team-task-display";
+import { assignmentStatus, isTeamWorkerOnline } from "./team-task-display";
 import { TeamExecutionPanel } from "./TeamExecutionPanel";
 import { TeamMemberSeat } from "./TeamMemberSeat";
 
 type TeamCollaborationMapProps = { team: TeamDetail; sessionToken: string };
 
 export function TeamCollaborationMap({ team, sessionToken }: TeamCollaborationMapProps) {
+  const { t } = useTranslation("team");
   const [selectedMemberId, setSelectedMemberId] = useState(team.me.id);
   const [pendingTaskId, setPendingTaskId] = useState<string>();
   const targetHeading = useRef<HTMLHeadingElement>(null);
@@ -32,14 +34,14 @@ export function TeamCollaborationMap({ team, sessionToken }: TeamCollaborationMa
 
   return (
     <section
-      aria-label="成员协作图"
+      aria-label={t("collaboration.map")}
       className="min-h-0 overflow-auto bg-bg p-3.5 text-fg wrap-anywhere md:p-5"
     >
       <header className="flex flex-wrap items-center gap-2.5">
         <GitBranch size={19} aria-hidden="true" />
-        <h2 className="text-lg font-semibold">项目协作图</h2>
+        <h2 className="text-lg font-semibold">{t("collaboration.title")}</h2>
         <small className="text-xs text-muted">
-          {team.members.length} 位成员 · {team.tasks.length} 项任务
+          {t("collaboration.summary", { members: team.members.length, tasks: team.tasks.length })}
         </small>
       </header>
       <div className="mt-4 mb-6 grid grid-cols-[repeat(auto-fill,minmax(min(205px,100%),1fr))] gap-3">
@@ -55,19 +57,25 @@ export function TeamCollaborationMap({ team, sessionToken }: TeamCollaborationMa
       </div>
       {selectedMember && (
         <section
-          aria-label={`${selectedMember.name}的任务`}
+          aria-label={t("collaboration.memberTasks", { name: selectedMember.name })}
           className="border-t border-border pt-4"
         >
           <header className="flex flex-wrap items-center gap-2.5">
-            <h3 className="text-base font-semibold">{selectedMember.name}的任务</h3>
-            <small className="text-xs text-muted">{selectedAssignments.length} 项</small>
+            <h3 className="text-base font-semibold">
+              {t("collaboration.memberTasks", { name: selectedMember.name })}
+            </h3>
+            <small className="text-xs text-muted">
+              {t("collaboration.count", { count: selectedAssignments.length })}
+            </small>
           </header>
           {!selectedAssignments.length && (
-            <p className="my-1 text-sm text-muted">尚无分配给该成员的任务。</p>
+            <p className="my-1 text-sm text-muted">{t("collaboration.empty")}</p>
           )}
           {selectedAssignments.map((task) => (
             <article key={task.id} className="border-b border-border py-3.5">
-              <small className="text-xs text-muted">{assignmentStatusLabel(task)}</small>
+              <small className="text-xs text-muted">
+                {t(`taskCard.status.${assignmentStatus(task)}`)}
+              </small>
               <h4
                 ref={pendingTaskId === task.id ? targetHeading : undefined}
                 tabIndex={-1}
@@ -80,8 +88,8 @@ export function TeamCollaborationMap({ team, sessionToken }: TeamCollaborationMa
               </p>
               {(
                 [
-                  ["前置任务", task.dependsOn],
-                  ["后续任务", dependentIdsByTaskId.get(task.id) ?? []],
+                  ["prerequisite", task.dependsOn],
+                  ["followUp", dependentIdsByTaskId.get(task.id) ?? []],
                 ] as const
               ).flatMap(([relationLabel, relatedTaskIds]) =>
                 relatedTaskIds.map((relatedTaskId) => {
@@ -101,9 +109,14 @@ export function TeamCollaborationMap({ team, sessionToken }: TeamCollaborationMa
                       className="inline-flex items-center gap-1 py-1.5 pr-1.5 text-left text-brand disabled:text-muted"
                     >
                       <GitBranch size={13} />
-                      {relationLabel}：{relatedTask?.title ?? "不可用"}
-                      {assignee && ` · ${assignee.name}`}{" "}
-                      {relatedTask && `（${assignmentStatusLabel(relatedTask)}）`}
+                      {t(`collaboration.${relationLabel}`, {
+                        title: relatedTask?.title ?? t("collaboration.unavailable"),
+                      })}
+                      {assignee && ` · ${assignee.name}`}
+                      {relatedTask &&
+                        t("collaboration.relatedStatus", {
+                          status: t(`taskCard.status.${assignmentStatus(relatedTask)}`),
+                        })}
                     </button>
                   );
                 }),

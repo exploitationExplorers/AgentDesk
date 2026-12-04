@@ -6,11 +6,11 @@ import {
   type TeamOperationInput,
 } from "@agentdesk/shared";
 import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { TeamOperationCard } from "./TeamOperationCard";
 import { TeamOperationsHandoffSummary } from "./TeamOperationsHandoffSummary";
 import { TeamImageRecordField } from "./TeamImageRecordField";
-import { teamRequest } from "./team-api";
-import { errorText } from "./team-task-display";
+import { teamErrorMessage, teamRequest } from "./team-api";
 
 export function TeamOperationsPanel({
   detail,
@@ -27,6 +27,7 @@ export function TeamOperationsPanel({
   onLocateSource: (messageId: string) => void;
   onChanged: () => void;
 }) {
+  const { t } = useTranslation("team");
   const client = useQueryClient();
   const [cursor, setCursor] = useState<{ before: string; sourceMessageId?: string }>();
   const sourceMessageId = source?.id;
@@ -95,12 +96,14 @@ export function TeamOperationsPanel({
   const selectedHandoff = handoffTasks.find((task) => task.id === sourceTaskId)?.operationsHandoff;
   const handoffTaskId = selectedHandoff ? sourceTaskId : undefined;
   return (
-    <section className="team-operations team-tasks" aria-label="运营操作">
+    <section className="team-operations team-tasks" aria-label={t("operations.ariaLabel")}>
       {source ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
           <div className="min-w-0 [overflow-wrap:anywhere]">
-            <h3 className="text-sm font-medium">此消息的运营记录</h3>
-            <p className="team-muted">来源消息 · {source.content.slice(0, 120)}</p>
+            <h3 className="text-sm font-medium">{t("operations.sourceRecords")}</h3>
+            <p className="team-muted">
+              {t("operations.sourceMessage", { content: source.content.slice(0, 120) })}
+            </p>
           </div>
           <button
             className="cc-text-button"
@@ -111,7 +114,7 @@ export function TeamOperationsPanel({
             }}
             disabled={request.isPending}
           >
-            查看全部运营记录
+            {t("operations.viewAll")}
           </button>
         </div>
       ) : null}
@@ -146,7 +149,7 @@ export function TeamOperationsPanel({
       >
         {imageConnector ? (
           <label className="cc-field">
-            操作类型
+            {t("operations.operationType")}
             <select
               value={tool}
               disabled={request.isPending}
@@ -161,9 +164,9 @@ export function TeamOperationsPanel({
                 setSourceTaskId("");
               }}
             >
-              <option value="project.goal.update">修改项目目标</option>
+              <option value="project.goal.update">{t("operations.updateGoal")}</option>
               <option value="record.image.update">
-                更新记录图片 · {imageConnector.name}（测试）
+                {t("operations.updateImage", { name: imageConnector.name })}
               </option>
             </select>
           </label>
@@ -172,13 +175,13 @@ export function TeamOperationsPanel({
           <>
             {handoffTasks.length > 0 ? (
               <label className="cc-field">
-                联调来源
+                {t("operations.handoffSource")}
                 <select
                   value={handoffTaskId ?? ""}
                   disabled={request.isPending}
                   onChange={(event) => setSourceTaskId(event.currentTarget.value)}
                 >
-                  <option value="">独立运营操作</option>
+                  <option value="">{t("operations.standalone")}</option>
                   {handoffTasks.map((task) => (
                     <option key={task.id} value={task.id}>
                       {task.title}
@@ -198,7 +201,7 @@ export function TeamOperationsPanel({
               onChange={setRecordId}
             />
             <label className="cc-field">
-              新图片 HTTPS 地址
+              {t("operations.newImageUrl")}
               <input
                 type="url"
                 required
@@ -211,7 +214,7 @@ export function TeamOperationsPanel({
           </>
         ) : (
           <label className="cc-field">
-            新的项目目标
+            {t("operations.newGoal")}
             <textarea
               required
               rows={3}
@@ -228,13 +231,13 @@ export function TeamOperationsPanel({
             request.isPending || !value.trim() || (isImage && (!recordId.trim() || !imageConnector))
           }
         >
-          提交修改预览
+          {t("operations.submitPreview")}
         </button>
       </form>
-      {error ? <p role="alert">{errorText(error)}</p> : null}
+      {error ? <p role="alert">{teamErrorMessage(error, t("error"))}</p> : null}
       {operations?.length === 0 ? (
         <p className="team-muted">
-          {source ? "此页没有与这条消息关联的运营操作。" : "暂无运营操作。"}
+          {source ? t("operations.emptyForMessage") : t("operations.empty")}
         </p>
       ) : null}
       {operations?.map((operation) => (
@@ -253,11 +256,13 @@ export function TeamOperationsPanel({
         />
       ))}
       {before || nextBefore ? (
-        <nav className="team-task-controls" aria-label="运营记录分页">
-          {before ? <button onClick={() => setCursor(undefined)}>返回最新</button> : null}
+        <nav className="team-task-controls" aria-label={t("operations.pagination")}>
+          {before ? (
+            <button onClick={() => setCursor(undefined)}>{t("operations.latest")}</button>
+          ) : null}
           {nextBefore ? (
             <button onClick={() => setCursor({ before: nextBefore, sourceMessageId })}>
-              更早记录
+              {t("operations.earlier")}
             </button>
           ) : null}
         </nav>

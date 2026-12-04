@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { TeamExecutionEntry, TeamTask } from "@agentdesk/shared";
 import {
   RunningLightBorder,
   useExecutionLights,
 } from "../../components/execution-light/ExecutionLight";
 
-/** 光线仅由新增的本机上报驱动，历史重载与任务等待不产生飞行。 */
+/** Only fresh local reports drive lights; history reloads and waiting tasks stay still. */
 export function TeamExecutionFlow({
   task,
   entries,
@@ -15,6 +16,7 @@ export function TeamExecutionFlow({
   entries: TeamExecutionEntry[];
   online: boolean;
 }) {
+  const { t } = useTranslation("team");
   const host = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
   const current = useMemo(
@@ -34,35 +36,38 @@ export function TeamExecutionFlow({
   useExecutionLights(host, events, paused);
   const running = task.status === "running" && online;
   return (
-    <div className="team-flow" ref={host} aria-label="本机执行流向">
+    <div className="team-flow" ref={host} aria-label={t("execution.flow")}>
       <div className="team-flow-heading">
-        <span>本机执行流向</span>
+        <span>{t("execution.flow")}</span>
         <button type="button" onClick={() => setPaused(!paused)} aria-pressed={paused}>
-          {paused ? "继续光线" : "暂停光线"}
+          {paused ? t("execution.resumeLights") : t("execution.pauseLights")}
         </button>
       </div>
       <div className="team-flow-nodes">
         <div className="team-flow-node" data-light-anchor="agent">
           <span>01</span>
-          <strong>成员本机</strong>
-          <small>{online ? "执行器在线" : "等待连接"}</small>
+          <strong>{t("execution.memberMachine")}</strong>
+          <small>{online ? t("execution.runnerOnline") : t("execution.waitingConnection")}</small>
         </div>
         <span className="team-flow-link" aria-hidden="true" />
         <div className="team-flow-node" data-light-anchor="task">
           <RunningLightBorder active={running} color="#9b87c8" />
           <span>02</span>
-          <strong>当前任务</strong>
+          <strong>{t("execution.currentTask")}</strong>
           <small>
-            {running ? "正在执行" : "执行记录"} · 第 {task.attempt} 次
+            {running ? t("execution.running") : t("execution.record")} ·{" "}
+            {t("execution.attempt", { count: task.attempt })}
           </small>
         </div>
         <span className="team-flow-link" aria-hidden="true" />
         <div className="team-flow-node" data-light-anchor="delivery">
           <span>03</span>
-          <strong>文件与检查</strong>
+          <strong>{t("execution.filesAndChecks")}</strong>
           <small>
-            {current.filter((entry) => entry.kind === "files" || entry.kind === "check").length}{" "}
-            条上报
+            {t("execution.reports", {
+              count: current.filter((entry) => entry.kind === "files" || entry.kind === "check")
+                .length,
+            })}
           </small>
         </div>
       </div>

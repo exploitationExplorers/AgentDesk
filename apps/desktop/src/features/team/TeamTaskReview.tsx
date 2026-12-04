@@ -1,5 +1,6 @@
 import type { TeamOperationsHandoff, TeamReviewInput, TeamTask } from "@agentdesk/shared";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 
 export function TeamTaskReview({
   task,
@@ -10,6 +11,7 @@ export function TeamTaskReview({
   busy: boolean;
   onReview: (input: TeamReviewInput) => void;
 }) {
+  const { t } = useTranslation("team");
   const [note, setNote] = useState("");
   const [includeHandoff, setIncludeHandoff] = useState(false);
   const [interfaceVersion, setInterfaceVersion] = useState("");
@@ -36,12 +38,12 @@ export function TeamTaskReview({
   return (
     <div className="team-review">
       <label className="cc-field">
-        验收或处理意见
+        {t("taskReview.note")}
         <input
-          aria-label={`处理意见：${task.title}`}
+          aria-label={t("taskReview.noteAria", { title: task.title })}
           value={note}
           onChange={(event) => setNote(event.currentTarget.value)}
-          placeholder="填写通过依据、修改要求或取消原因"
+          placeholder={t("taskReview.notePlaceholder")}
           maxLength={4000}
         />
       </label>
@@ -57,13 +59,13 @@ export function TeamTaskReview({
               checked={includeHandoff}
               onChange={(event) => setIncludeHandoff(event.currentTarget.checked)}
             />
-            登记运营交接
+            {t("taskReview.registerHandoff")}
           </label>
           {handoffSelected ? (
             <>
-              <p className="text-muted">目标环境 · 测试</p>
+              <p className="text-muted">{t("taskReview.targetEnvironment")}</p>
               <label className="cc-field">
-                接口版本
+                {t("taskReview.interfaceVersion")}
                 <input
                   value={interfaceVersion}
                   onChange={(event) => setInterfaceVersion(event.currentTarget.value)}
@@ -71,7 +73,7 @@ export function TeamTaskReview({
                 />
               </label>
               <label className="cc-field">
-                配置要求
+                {t("taskReview.requirements")}
                 <textarea
                   rows={3}
                   value={instructions}
@@ -91,7 +93,7 @@ export function TeamTaskReview({
           review={review}
         />
         <button disabled={disabled} onClick={() => review("cancel")}>
-          取消任务
+          {t("taskReview.cancel")}
         </button>
       </div>
     </div>
@@ -109,10 +111,11 @@ function TeamTaskReviewActions({
   operationsHandoff?: TeamOperationsHandoff;
   review: (action: TeamReviewInput["action"]) => void;
 }) {
+  const { t } = useTranslation("team");
   if (task.status === "blocked") {
     return (
       <button disabled={disabled} onClick={() => review("retry")}>
-        明确重试
+        {t("taskReview.retry")}
       </button>
     );
   }
@@ -125,10 +128,10 @@ function TeamTaskReviewActions({
   return (
     <>
       <button disabled={approvalBlocked} onClick={() => review("approve")}>
-        {operationsHandoff ? "验收并登记交接" : "验收通过"}
+        {operationsHandoff ? t("taskReview.approveAndHandoff") : t("taskReview.approve")}
       </button>
       <button disabled={disabled} onClick={() => review("revise")}>
-        退回修改
+        {t("taskReview.return")}
       </button>
     </>
   );

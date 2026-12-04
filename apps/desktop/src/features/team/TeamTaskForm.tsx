@@ -1,4 +1,6 @@
+import { teamErrorMessage } from "./team-api";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   PrimaryTeamRepositoryId,
   teamRepositories,
@@ -6,7 +8,6 @@ import {
   type TeamMessage,
   type TeamTaskInput,
 } from "@agentdesk/shared";
-import { errorText, teamTaskStatus } from "./team-task-display";
 
 export function TeamTaskForm({
   detail,
@@ -14,7 +15,7 @@ export function TeamTaskForm({
   save,
   busy,
   error,
-  submitLabel = "分配任务",
+  submitLabel,
 }: {
   detail: TeamDetail;
   sourceMessage?: TeamMessage;
@@ -23,6 +24,7 @@ export function TeamTaskForm({
   error: unknown;
   submitLabel?: string;
 }) {
+  const { t } = useTranslation("team");
   const repositories = teamRepositories(detail.room);
   const [repositoryId, setRepositoryId] = useState<string>(PrimaryTeamRepositoryId);
   const [kind, setKind] = useState<TeamTaskInput["kind"]>("develop");
@@ -53,23 +55,23 @@ export function TeamTaskForm({
       }}
     >
       <label className="cc-field">
-        任务名称
+        {t("taskForm.title")}
         <input name="title" required maxLength={200} />
       </label>
       <label className="cc-field">
-        任务类型
+        {t("taskForm.kind")}
         <select
           value={kind}
           onChange={(event) =>
             setKind(event.currentTarget.value === "integrate" ? "integrate" : "develop")
           }
         >
-          <option value="develop">功能开发</option>
-          <option value="integrate">汇总集成与回归</option>
+          <option value="develop">{t("taskForm.develop")}</option>
+          <option value="integrate">{t("taskForm.integrate")}</option>
         </select>
       </label>
       <label className="cc-field">
-        任务仓库
+        {t("taskForm.repository")}
         <select
           value={repositoryId}
           onChange={(event) => setRepositoryId(event.currentTarget.value)}
@@ -82,20 +84,20 @@ export function TeamTaskForm({
         </select>
       </label>
       <label className="cc-field">
-        分配给
+        {t("taskForm.assignee")}
         <select name="assignee">
           {detail.members
             .filter((member) => !member.revoked)
             .map((member) => (
               <option value={member.id} key={member.id}>
                 {member.name}
-                {member.executor ? ` · ${member.executor}` : " · 尚未连接 Agent"}
+                {member.executor ? ` · ${member.executor}` : ` · ${t("taskForm.notConnected")}`}
               </option>
             ))}
         </select>
       </label>
       <label className="cc-field">
-        开发要求与范围
+        {t("taskForm.instructions")}
         <textarea
           name="instructions"
           defaultValue={sourceMessage?.content}
@@ -105,24 +107,22 @@ export function TeamTaskForm({
         />
       </label>
       <label className="cc-field">
-        验收标准（每行一项）
+        {t("taskForm.acceptance")}
         <textarea name="acceptance" required rows={3} maxLength={12000} />
       </label>
       <fieldset className="team-dependencies">
-        <legend>依赖任务（验收后才能领取）</legend>
+        <legend>{t("taskForm.dependencies")}</legend>
         {dependencies.map((task) => (
           <label key={task.id}>
             <input type="checkbox" name="depends" value={task.id} />
-            {task.title} · {teamTaskStatus[task.status]}
+            {task.title} · {t(`taskCard.status.${task.status}`)}
           </label>
         ))}
       </fieldset>
-      <p className="cc-modal-note">
-        集成任务只能选择同仓库的交付。开发任务可等待其他仓库的任务验收。测试命令由执行成员在本机配置。
-      </p>
-      {error ? <p role="alert">{errorText(error)}</p> : null}
+      <p className="cc-modal-note">{t("taskForm.integrationRule")}</p>
+      {error ? <p role="alert">{teamErrorMessage(error, t("error"))}</p> : null}
       <button className="cc-primary" disabled={busy}>
-        {submitLabel}
+        {submitLabel ?? t("taskForm.assign")}
       </button>
     </form>
   );

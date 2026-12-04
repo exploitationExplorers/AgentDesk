@@ -4,6 +4,7 @@ import {
   type TeamRepositoryBinding,
   type TeamTask,
 } from "@agentdesk/shared";
+import { useTranslation } from "react-i18next";
 
 function githubComparison(repository: string | undefined, baseRevision: string, revision: string) {
   const parsed = TeamRepository.safeParse(repository);
@@ -22,6 +23,7 @@ export function TeamTaskDelivery({
   task: TeamTask;
   repository?: TeamRepositoryBinding;
 }) {
+  const { t } = useTranslation("team");
   const { delivery } = task;
   if (!delivery) return null;
   const comparison = githubComparison(repository?.repository, task.baseRevision, delivery.revision);
@@ -29,7 +31,9 @@ export function TeamTaskDelivery({
     <div className="team-delivery">
       <p>{delivery.summary}</p>
       <code>{delivery.revision}</code>
-      <p className="team-muted">分支：{task.branch}</p>
+      <p className="team-muted">
+        {t("taskCard.branch")}: {task.branch}
+      </p>
       {comparison ? (
         <a
           href={comparison}
@@ -37,7 +41,7 @@ export function TeamTaskDelivery({
           rel="noreferrer"
           className="text-sm text-brand underline"
         >
-          查看提交差异
+          {t("taskCard.diff")}
         </a>
       ) : null}
       <ul>
@@ -47,7 +51,7 @@ export function TeamTaskDelivery({
           </li>
         ))}
       </ul>
-      <small>检查由该成员的连接端执行并上报，负责人仍需复核。</small>
+      <small>{t("taskCard.checksNote")}</small>
     </div>
   );
 }

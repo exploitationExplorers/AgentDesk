@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus, Users, ClipboardList, ArrowUp, CornerUpLeft, X, ChevronRight } from "lucide-react";
 import type { TeamDetail, TeamRoomInput, TeamSession, TeamTaskInput } from "@agentdesk/shared";
@@ -11,6 +11,7 @@ import {
   readTeamSessions,
   storeTeamSessions,
   TeamHttpError,
+  teamErrorMessage,
   teamRequest,
 } from "./team-api";
 import "../collaboration/collaboration.css";
@@ -25,44 +26,11 @@ import { TeamMobileDevices } from "./TeamMobileDevices";
 import { TeamTaskCard } from "./TeamTaskCard";
 import { TeamProjectForm } from "./TeamProjectForm";
 import { TeamJoinForm } from "./TeamJoinForm";
-import { errorText, isTeamWorkerOnline } from "./team-task-display";
+import { TeamModal } from "./TeamModal";
+import { isTeamWorkerOnline } from "./team-task-display";
 
-function Modal({
-  title,
-  close,
-  children,
-}: {
-  title: string;
-  close: () => void;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null),
-    id = useId();
-  useEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
-  return (
-    <dialog
-      className="collaboration-dialog team-dialog"
-      ref={ref}
-      aria-labelledby={id}
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
-    >
-      <button type="button" aria-label="关闭" className="cc-modal-close" onClick={close}>
-        <X size={18} />
-      </button>
-      <h2 id={id}>{title}</h2>
-      {children}
-    </dialog>
-  );
-}
 export function TeamPage() {
-  const { t } = useTranslation("team");
+  const { t, i18n } = useTranslation("team");
   const search = useSearch({ strict: false }) as { invite?: string };
   const navigate = useNavigate(),
     client = useQueryClient();
@@ -74,7 +42,11 @@ export function TeamPage() {
   );
   const [code, setCode] = useState(search.invite ?? ""),
     [name, setName] = useState("");
-  const [shared, setShared] = useState({ title: "", text: "", expiresAt: "" });
+  const [shared, setShared] = useState<{
+    kind: "invite" | "pair";
+    text: string;
+    expiresAt: string;
+  }>();
   const [tab, setTab] = useState<"chat" | "map" | "tasks" | "operations" | "members">("chat");
   const [operationSource, setOperationSource] = useState<string>();
   const [taskSourceId, setTaskSourceId] = useState<string>();
@@ -146,7 +118,7 @@ export function TeamPage() {
         {},
       );
       return {
-        title: kind === "invite" ? "邀请团队成员" : "连接我的 Agent",
+        kind,
         expiresAt: value.expiresAt,
         text:
           kind === "invite"
@@ -188,48 +160,48 @@ export function TeamPage() {
           <span>AgentDesk</span>
         </Link>
         <div className="cc-nav-right">
-          <span className="team-nav-label">团队开发</span>
+          <span className="team-nav-label">{t("page.teamDevelopment")}</span>
           {!isTeamHost() ? (
             <Link to="/collaboration" className="cc-workbench-link">
-              本地群聊
+              {t("page.localChat")}
               <ChevronRight size={13} />
             </Link>
           ) : null}
           <button
             className="cc-owner-avatar"
-            title={data?.me.name ?? "团队成员"}
+            title={data?.me.name ?? t("page.teamMember")}
             onClick={() => setTab("members")}
           >
-            {data?.me.name.slice(0, 1) ?? "你"}
+            {data?.me.name.slice(0, 1) ?? t("page.teamMember").slice(0, 1)}
           </button>
         </div>
       </header>
       <div className="cc-workspace team-workspace">
-        <aside className="cc-rail" aria-label="团队导航">
+        <aside className="cc-rail" aria-label={t("page.teamNavigation")}>
           <button className="cc-rail-item" onClick={() => setTab("chat")}>
             <Users />
-            <span>讨论</span>
+            <span>{t("page.discussion")}</span>
           </button>
           <button className="cc-rail-item" onClick={() => setTab("tasks")}>
             <ClipboardList />
-            <span>任务</span>
+            <span>{t("page.tasks")}</span>
           </button>
           <button className="cc-rail-item" onClick={() => setModal("create")}>
             <Plus />
-            <span>新项目</span>
+            <span>{t("page.newProject")}</span>
           </button>
         </aside>
         <aside className="cc-sidebar team-sidebar">
           <div className="cc-sidebar-heading">
-            <h1>项目群</h1>
+            <h1>{t("page.projectRooms")}</h1>
           </div>
           <div className="team-sidebar-actions">
             <button className="cc-outline-button" onClick={() => setModal("create")}>
               <Plus size={16} />
-              创建项目
+              {t("page.createProject")}
             </button>
             <button className="cc-text-button" onClick={() => setModal("join")}>
-              使用邀请加入
+              {t("page.joinWithInvite")}
             </button>
           </div>
           <div className="cc-sidebar-scroll">
@@ -248,12 +220,14 @@ export function TeamPage() {
                 </span>
                 <span>
                   <b>{item.room.name}</b>
-                  <small>{item.member.name} · 团队项目</small>
+                  <small>
+                    {item.member.name} · {t("page.teamProject")}
+                  </small>
                 </span>
               </button>
             ))}
             {!sessions.length ? (
-              <p className="team-muted team-pad">把团队和不同的 Agent，放进同一个项目。</p>
+              <p className="team-muted team-pad">{t("page.emptyRooms")}</p>
             ) : null}
           </div>
         </aside>
@@ -272,7 +246,7 @@ export function TeamPage() {
                       disabled={share.isPending}
                       onClick={() => share.mutate("invite")}
                     >
-                      邀请成员
+                      {t("page.inviteMembers")}
                     </button>
                   ) : null}
                   <button
@@ -280,11 +254,11 @@ export function TeamPage() {
                     disabled={share.isPending}
                     onClick={() => share.mutate("pair")}
                   >
-                    连接我的 Agent
+                    {t("page.connectAgent")}
                   </button>
                 </div>
               </header>
-              <nav className="team-tabs max-[760px]:flex-wrap" aria-label="项目视图">
+              <nav className="team-tabs max-[760px]:flex-wrap" aria-label={t("page.projectViews")}>
                 {(["chat", "map", "tasks", "operations", "members"] as const).map((item) => (
                   <button
                     key={item}
@@ -294,23 +268,15 @@ export function TeamPage() {
                       setTab(item);
                     }}
                   >
-                    {
-                      {
-                        chat: "群聊讨论",
-                        map: "协作图",
-                        tasks: "任务与进度",
-                        operations: "运营操作",
-                        members: "成员与连接",
-                      }[item]
-                    }
+                    {t(`page.tabs.${item}`)}
                   </button>
                 ))}
               </nav>
               {error ? (
                 <div role="alert" className="cc-action-error">
-                  <span>{errorText(error)}</span>
-                  <button onClick={() => void detail.refetch()}>刷新</button>
-                  <button onClick={exit}>移除此浏览器记录</button>
+                  <span>{teamErrorMessage(error, t("error"))}</span>
+                  <button onClick={() => void detail.refetch()}>{t("page.refresh")}</button>
+                  <button onClick={exit}>{t("page.removeBrowserSession")}</button>
                 </div>
               ) : null}
               {data && tab === "map" && (
@@ -318,11 +284,9 @@ export function TeamPage() {
               )}
               {data && tab === "chat" ? (
                 <>
-                  <div className="team-messages" aria-label="项目消息">
+                  <div className="team-messages" aria-label={t("page.projectMessages")}>
                     {!data.messages.length ? (
-                      <p className="team-muted">
-                        先讨论需求和接口，再分配开发任务。成员可以在网页或通过自己的 Agent 发言。
-                      </p>
+                      <p className="team-muted">{t("page.emptyMessages")}</p>
                     ) : null}
                     {data.messages.map((message) => (
                       <article
@@ -342,13 +306,13 @@ export function TeamPage() {
                           <div className="cc-who">
                             <b>
                               {message.authorKind === "system"
-                                ? "项目动态"
+                                ? t("page.systemActivity")
                                 : data.members.find((member) => member.id === message.authorId)
                                     ?.name}
-                              {message.authorKind === "agent" ? "的 Agent" : ""}
+                              {message.authorKind === "agent" ? ` ${t("page.agentSuffix")}` : ""}
                             </b>
                             <span>
-                              {new Date(message.createdAt).toLocaleTimeString("zh-CN", {
+                              {new Date(message.createdAt).toLocaleTimeString(i18n.language, {
                                 hour: "2-digit",
                                 minute: "2-digit",
                               })}
@@ -366,7 +330,7 @@ export function TeamPage() {
                                     ?.scrollIntoView({ block: "center" });
                                 }}
                               >
-                                引用：
+                                {t("page.quote")}
                                 {data.messages
                                   .find((item) => item.id === message.replyToId)
                                   ?.content.slice(0, 120)}
@@ -392,7 +356,7 @@ export function TeamPage() {
                                   }}
                                 >
                                   <ClipboardList size={12} />
-                                  分配为任务
+                                  {t("page.assignFromMessage")}
                                 </button>
                               )}
                               {owner && (
@@ -404,7 +368,7 @@ export function TeamPage() {
                                     setModal("plan");
                                   }}
                                 >
-                                  拟定任务计划
+                                  {t("page.draftPlan")}
                                 </button>
                               )}
                               <button
@@ -412,7 +376,7 @@ export function TeamPage() {
                                 onClick={() => setReply(message.id)}
                               >
                                 <CornerUpLeft size={12} />
-                                引用
+                                {t("page.quoteAction")}
                               </button>
                               <button
                                 className="cc-reply-button"
@@ -421,7 +385,7 @@ export function TeamPage() {
                                   setTab("operations");
                                 }}
                               >
-                                关联运营操作
+                                {t("page.linkOperation")}
                               </button>
                             </div>
                           ) : null}
@@ -440,12 +404,12 @@ export function TeamPage() {
                   >
                     {reply ? (
                       <div className="cc-composer-reply">
-                        引用：
+                        {t("page.quote")}
                         {data.messages
                           .find((message) => message.id === reply)
                           ?.content.slice(0, 80)}
                         <button
-                          aria-label="取消引用"
+                          aria-label={t("page.cancelQuote")}
                           type="button"
                           onClick={() => setReply(undefined)}
                         >
@@ -454,11 +418,11 @@ export function TeamPage() {
                       </div>
                     ) : null}
                     <label className="team-sr" htmlFor="team-draft">
-                      发送到项目群
+                      {t("page.sendToProject")}
                     </label>
                     <textarea
                       id="team-draft"
-                      placeholder="讨论需求、核对接口，或给团队补充信息…"
+                      placeholder={t("page.messagePlaceholder")}
                       value={draft}
                       maxLength={12000}
                       onChange={(event) => setDraft(event.target.value)}
@@ -466,14 +430,14 @@ export function TeamPage() {
                     />
                     <div className="team-compose-bottom">
                       <select
-                        aria-label="点名成员"
+                        aria-label={t("page.mentionMember")}
                         value=""
                         onChange={(event) => {
                           if (event.target.value && !mentions.includes(event.target.value))
                             setMentions([...mentions, event.target.value]);
                         }}
                       >
-                        <option value="">@ 点名成员</option>
+                        <option value="">@ {t("page.mentionMember")}</option>
                         {data.members
                           .filter((member) => !member.revoked)
                           .map((member) => (
@@ -493,7 +457,10 @@ export function TeamPage() {
                           </button>
                         ))}
                       </span>
-                      <button aria-label="发送群消息" disabled={send.isPending || !draft.trim()}>
+                      <button
+                        aria-label={t("page.sendMessage")}
+                        disabled={send.isPending || !draft.trim()}
+                      >
                         <ArrowUp size={19} />
                       </button>
                     </div>
@@ -503,10 +470,7 @@ export function TeamPage() {
               {data && tab === "tasks" ? (
                 <section className="team-tasks">
                   <div className="team-task-top">
-                    <p>
-                      成员网页领取 → 本机终端确认 → 执行与交付 →
-                      负责人验收；各功能通过后再集成回归。
-                    </p>
+                    <p>{t("page.taskFlow")}</p>
                     {owner ? (
                       <button
                         className="cc-primary"
@@ -516,13 +480,11 @@ export function TeamPage() {
                         }}
                       >
                         <Plus size={16} />
-                        分配任务
+                        {t("page.assignTask")}
                       </button>
                     ) : null}
                   </div>
-                  {!data.tasks.length ? (
-                    <p className="team-muted">还没有任务。先明确开发范围、负责人和验收标准。</p>
-                  ) : null}
+                  {!data.tasks.length ? <p className="team-muted">{t("page.emptyTasks")}</p> : null}
                   {data.tasks.map((item) => (
                     <TeamTaskCard
                       onLocateSource={locateMessage}
@@ -568,28 +530,27 @@ export function TeamPage() {
                       token={session.token}
                     />
                   )}
-                  <p className="team-muted">
-                    Agent
-                    通过成员本机主动连接。离线时不会代为运行；撤权后连接程序在下次心跳时停止，最长一个租约周期。
-                  </p>
+                  <p className="team-muted">{t("page.membersDescription")}</p>
                   {data.members.map((member) => (
                     <article key={member.id}>
                       <div>
                         <b>
                           {member.name}
-                          {member.role === "owner" ? " · 负责人" : ""}
+                          {member.role === "owner" ? t("page.ownerSuffix") : ""}
                         </b>
                         <p>
-                          {member.revoked ? "权限已撤销" : (member.executor ?? "尚未配对 Agent")}{" "}
+                          {member.revoked
+                            ? t("page.permissionRevoked")
+                            : (member.executor ?? t("page.notPairedAgent"))}{" "}
                           {member.connectedAt
-                            ? `· 最近连接 ${new Date(member.connectedAt).toLocaleString("zh-CN")}`
+                            ? `· ${t("page.recentConnection", { date: new Date(member.connectedAt).toLocaleString(i18n.language) })}`
                             : ""}
                         </p>
                         {member.connectedAt && !member.revoked ? (
                           <p className="team-muted">
                             {isTeamWorkerOnline(member)
-                              ? "本机执行器在线"
-                              : "已配对 · 本机执行器未在线"}
+                              ? t("page.workerOnline")
+                              : t("page.workerOffline")}
                           </p>
                         ) : null}
                       </div>
@@ -599,28 +560,28 @@ export function TeamPage() {
                             <button
                               disabled={action.isPending}
                               onClick={() => {
-                                if (confirm(`撤销 ${member.name} 的 Agent 连接并停止未完成任务？`))
+                                if (confirm(t("page.revokeAgentConfirm", { name: member.name })))
                                   action.mutate({
                                     path: `/members/${member.id}/revoke`,
                                     body: { connectionOnly: true },
                                   });
                               }}
                             >
-                              撤销 Agent
+                              {t("page.revokeAgent")}
                             </button>
                           ) : null}
                           {owner && member.role !== "owner" ? (
                             <button
                               disabled={action.isPending}
                               onClick={() => {
-                                if (confirm(`移除 ${member.name} 的项目访问权限？`))
+                                if (confirm(t("page.removeMemberConfirm", { name: member.name })))
                                   action.mutate({
                                     path: `/members/${member.id}/revoke`,
                                     body: { connectionOnly: false },
                                   });
                               }}
                             >
-                              移除成员
+                              {t("page.removeMember")}
                             </button>
                           ) : null}
                         </div>
@@ -632,15 +593,15 @@ export function TeamPage() {
                       className="cc-text-button"
                       disabled={action.isPending}
                       onClick={() => {
-                        if (confirm("让所有尚未使用的邀请链接立即失效？"))
+                        if (confirm(t("page.revokeInvitesConfirm")))
                           action.mutate({ path: "/invites/revoke", body: {} });
                       }}
                     >
-                      撤销未使用的邀请
+                      {t("page.revokeInvites")}
                     </button>
                   ) : null}
                   <button className="cc-text-button" onClick={exit}>
-                    退出此浏览器的项目会话
+                    {t("page.leaveSession")}
                   </button>
                   <TeamRepositories
                     key={data.room.id}
@@ -656,18 +617,15 @@ export function TeamPage() {
             </>
           ) : (
             <div className="cc-empty-state">
-              <h1>一起把项目做完。</h1>
+              <h1>{t("page.emptyTitle")}</h1>
               <div className="cc-pair-card">
-                <h2>你的团队，各自的 Agent。</h2>
-                <p>
-                  邀请成员，用 Claude Code、Codex 或其他 Agent
-                  分工开发；进度和交付回到同一个项目群。
-                </p>
+                <h2>{t("page.emptyHeading")}</h2>
+                <p>{t("page.emptyDescription")}</p>
                 <button className="cc-primary" onClick={() => setModal("create")}>
-                  创建项目群
+                  {t("page.createRoom")}
                 </button>
                 <button className="cc-text-button" onClick={() => setModal("join")}>
-                  我有邀请链接
+                  {t("page.haveInvite")}
                 </button>
               </div>
             </div>
@@ -675,16 +633,16 @@ export function TeamPage() {
         </main>
       </div>
       {modal === "create" ? (
-        <Modal title={t("dialogs.createProject")} close={() => setModal(null)}>
+        <TeamModal title={t("dialogs.createProject")} close={() => setModal(null)}>
           <TeamProjectForm
             busy={create.isPending}
             error={create.error}
             save={(input, adminKey) => create.mutate({ input, adminKey })}
           />
-        </Modal>
+        </TeamModal>
       ) : null}
       {modal === "join" ? (
-        <Modal title={t("dialogs.joinProject")} close={() => setModal(null)}>
+        <TeamModal title={t("dialogs.joinProject")} close={() => setModal(null)}>
           <TeamJoinForm
             name={name}
             code={code}
@@ -694,13 +652,13 @@ export function TeamPage() {
             onCodeChange={setCode}
             onSubmit={() => join.mutate()}
           />
-        </Modal>
+        </TeamModal>
       ) : null}
       {modal === "plan" &&
         data &&
         session &&
         data.messages.find((message) => message.id === taskSourceId) && (
-          <Modal title="确认任务计划" close={() => setModal(null)}>
+          <TeamModal title={t("dialogs.taskPlan")} close={() => setModal(null)}>
             <TeamTaskPlanEditor
               team={data}
               token={session.token}
@@ -711,10 +669,10 @@ export function TeamPage() {
                 void detail.refetch();
               }}
             />
-          </Modal>
+          </TeamModal>
         )}
       {modal === "task" && data ? (
-        <Modal title="分配开发任务" close={() => setModal(null)}>
+        <TeamModal title={t("dialogs.assignTask")} close={() => setModal(null)}>
           <TeamTaskForm
             sourceMessage={data.messages.find((message) => message.id === taskSourceId)}
             detail={data}
@@ -722,51 +680,50 @@ export function TeamPage() {
             busy={task.isPending}
             error={task.error}
           />
-        </Modal>
+        </TeamModal>
       ) : null}
-      {modal === "share" ? (
-        <Modal
-          title={shared.title}
+      {modal === "share" && shared ? (
+        <TeamModal
+          title={t(shared.kind === "pair" ? "page.connectAgent" : "page.inviteDialogTitle")}
           close={() => {
-            setShared({ title: "", text: "", expiresAt: "" });
+            setShared(undefined);
             setModal(null);
           }}
         >
           <p className="cc-modal-note">
-            单次有效，截止 {new Date(shared.expiresAt).toLocaleString("zh-CN")}。请只发给对应成员。
+            {t("page.shareSingleUse", {
+              date: new Date(shared.expiresAt).toLocaleString(i18n.language),
+            })}
           </p>
           <textarea
-            aria-label={shared.title === "连接我的 Agent" ? "Agent 配对码" : "项目邀请链接"}
+            aria-label={
+              shared.kind === "pair" ? t("page.agentPairingCode") : t("page.projectInviteLink")
+            }
             className="team-share"
             readOnly
             value={shared.text}
             onFocus={(event) => event.target.select()}
           />
-          {shared.title === "连接我的 Agent" ? (
+          {shared.kind === "pair" ? (
             <>
-              <p>在自己的终端执行：</p>
+              <p>{t("page.runOnTerminal")}</p>
               <code className="team-command">
                 {isTeamHost() ? "agentdesk-team pair --server " : "agentdesk team pair --server "}
-                {isTeamHost() ? window.location.origin : "https://团队服务地址"}
+                {isTeamHost() ? window.location.origin : t("page.teamServerPlaceholder")}
               </code>
-              <p className="cc-modal-note">
-                按提示输入上方配对码。模型登录和 API Key 留在本机；随后运行连接端的 work
-                命令领取任务。
-              </p>
+              <p className="cc-modal-note">{t("page.pairingInstructions")}</p>
               {isTeamHost() ? (
                 <p>
                   <a href="/downloads/TEAM-GUIDE.txt" target="_blank" rel="noreferrer">
-                    查看连接端安装与团队接入说明
+                    {t("page.connectorGuide")}
                   </a>
                 </p>
               ) : null}
             </>
           ) : (
-            <p className="cc-modal-note">
-              当前页面必须部署为团队可访问的 HTTPS 地址后，邀请链接才能供异地成员使用。
-            </p>
+            <p className="cc-modal-note">{t("page.httpsRequired")}</p>
           )}
-        </Modal>
+        </TeamModal>
       ) : null}
     </div>
   );

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { TeamRoomInput } from "@agentdesk/shared";
-import { isTeamHost } from "./team-api";
+import { isTeamHost, teamErrorMessage } from "./team-api";
 
 type TeamProjectFormProps = {
   save: (input: TeamRoomInput, adminKey: string) => void;
@@ -62,7 +62,7 @@ export function TeamProjectForm({ save, busy, error }: TeamProjectFormProps) {
         </label>
       ) : null}
       <p className="cc-modal-note">{t("note")}</p>
-      {error ? <p role="alert">{error instanceof Error ? error.message : t("error")}</p> : null}
+      {error ? <p role="alert">{teamErrorMessage(error, t("error"))}</p> : null}
       <button className="cc-primary" disabled={busy}>
         {t("submit")}
       </button>

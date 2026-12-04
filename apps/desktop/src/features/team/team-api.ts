@@ -1,3 +1,4 @@
+import { ApiError } from "../../lib/http";
 import { getSidecarInfo } from "../../lib/tauri";
 import { TeamSession } from "@agentdesk/shared";
 import { z } from "zod";
@@ -8,10 +9,16 @@ const TeamRequestError = z.object({ error: z.object({ message: z.string() }) });
 export class TeamHttpError extends Error {
   constructor(
     readonly status: number,
-    message: string,
+    readonly serverMessage?: string,
   ) {
-    super(message);
+    super(serverMessage ?? `Team request failed (${status}).`);
   }
+}
+
+export function teamErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof TeamHttpError) return error.serverMessage || fallback;
+  if (error instanceof ApiError && error.code !== "HTTP_ERROR") return error.message;
+  return fallback;
 }
 
 export async function teamApiUrl(path: string): Promise<string> {
@@ -40,7 +47,7 @@ export async function teamRequest<T>(
     const result = TeamRequestError.safeParse(value);
     throw new TeamHttpError(
       response.status,
-      result.success ? result.data.error.message : "团队请求未完成",
+      result.success ? result.data.error.message : undefined,
     );
   }
   const value: unknown = await response.json();

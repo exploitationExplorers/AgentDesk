@@ -1,6 +1,7 @@
+import { teamErrorMessage } from "./team-api";
 import { useMutation } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { teamRepositories, type TeamRepositoryInput, type TeamRoom } from "@agentdesk/shared";
-import { errorText } from "./team-task-display";
 
 export function TeamRepositories({
   room,
@@ -11,18 +12,20 @@ export function TeamRepositories({
   owner: boolean;
   addRepository: (input: TeamRepositoryInput) => Promise<void>;
 }) {
+  const { t } = useTranslation("team");
   const add = useMutation({ mutationFn: addRepository });
   return (
-    <section className="team-repositories" aria-label="项目仓库">
-      <h3>项目仓库</h3>
-      <p className="team-muted">启动本机执行器时，使用任务仓库对应的本地目录作为 --repo。</p>
+    <section className="team-repositories" aria-label={t("repositories.title")}>
+      <h3>{t("repositories.title")}</h3>
+      <p className="team-muted">{t("repositories.description")}</p>
       {teamRepositories(room).map((binding) => (
         <article key={binding.id}>
           <div>
             <strong>{binding.name}</strong>
             <p className="team-repository-address">{binding.repository}</p>
             <p>
-              起始提交 <code title={binding.baseRevision}>{binding.baseRevision.slice(0, 12)}</code>
+              {t("repositories.baseRevision")}{" "}
+              <code title={binding.baseRevision}>{binding.baseRevision.slice(0, 12)}</code>
             </p>
           </div>
         </article>
@@ -45,20 +48,20 @@ export function TeamRepositories({
           }}
         >
           <label className="cc-field">
-            仓库名称
+            {t("repositories.name")}
             <input name="name" required maxLength={100} />
           </label>
           <label className="cc-field">
-            仓库 HTTPS 地址
+            {t("repositories.url")}
             <input name="repository" type="url" required maxLength={500} />
           </label>
           <label className="cc-field">
-            起始提交 SHA
+            {t("repositories.sha")}
             <input name="revision" required pattern="[a-f0-9]{40}" />
           </label>
-          {add.error ? <p role="alert">{errorText(add.error)}</p> : null}
+          {add.error ? <p role="alert">{teamErrorMessage(add.error, t("error"))}</p> : null}
           <button className="cc-primary" disabled={add.isPending}>
-            添加仓库
+            {t("repositories.add")}
           </button>
         </form>
       ) : null}

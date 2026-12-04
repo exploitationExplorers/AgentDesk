@@ -15,7 +15,7 @@ export function readPlanDraft(storageKey: string, sourceMessageId: string): Team
   const saved = sessionStorage.getItem(storageKey);
   if (saved !== null) {
     const draft = planDraft.parse(JSON.parse(saved));
-    if (draft.sourceMessageId !== sourceMessageId) throw new Error("计划来源不一致");
+    if (draft.sourceMessageId !== sourceMessageId) throw new Error("Plan source does not match.");
     return draft;
   }
   return { sourceMessageId, requestId: crypto.randomUUID(), assignments: [], submitted: false };

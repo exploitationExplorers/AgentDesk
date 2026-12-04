@@ -1,10 +1,10 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useMutation } from "@tanstack/react-query";
 import type { TeamDetail, TeamMessage, TeamTaskInput, TeamTaskPlanInput } from "@agentdesk/shared";
 import { PrimaryTeamRepositoryId, teamRepositories } from "@agentdesk/shared";
 import { TeamTaskForm } from "./TeamTaskForm";
-import { TeamHttpError, teamRequest } from "./team-api";
-import { errorText } from "./team-task-display";
+import { TeamHttpError, teamErrorMessage, teamRequest } from "./team-api";
 import { planDraftKey, readPlanDraft, savePlanDraft, type TeamPlanDraft } from "./team-plan-draft";
 
 type PlanAssignment = TeamTaskPlanInput["assignments"][number];
@@ -20,6 +20,7 @@ export function TeamTaskPlanEditor({
   token: string;
   onConfirmed: () => void;
 }) {
+  const { t } = useTranslation("team");
   const storageKey = planDraftKey(team.room.id, team.me.id, source.id);
   const [restored] = useState(() => {
     try {
@@ -70,7 +71,7 @@ export function TeamTaskPlanEditor({
   function appendAssignment(task: TeamTaskInput) {
     editAssignments([...assignments, { ...task, prerequisitePositions }]);
   }
-  if (!draft) return <p role="alert">无法恢复此计划，请先在任务列表核对是否已分配。</p>;
+  if (!draft) return <p role="alert">{t("plan.restoreFailed")}</p>;
   return (
     <section className="space-y-3">
       <blockquote className="border-l-2 border-border pl-3 text-sm text-muted">
@@ -89,9 +90,13 @@ export function TeamTaskPlanEditor({
               }
             </p>
             <p className="text-sm whitespace-pre-wrap">{task.instructions}</p>
-            <p className="text-sm text-muted">验收：{task.acceptance.join("；")}</p>
+            <p className="text-sm text-muted">
+              {t("plan.acceptance")}: {task.acceptance.join("; ")}
+            </p>
             {task.prerequisitePositions.map((index) => (
-              <small key={index}>前置：{assignments[index]?.title} </small>
+              <small key={index}>
+                {t("plan.prerequisite")}: {assignments[index]?.title}{" "}
+              </small>
             ))}
           </li>
         ))}
@@ -105,7 +110,7 @@ export function TeamTaskPlanEditor({
               editAssignments(assignments.slice(0, -1));
             }}
           >
-            移除末项
+            {t("plan.removeLast")}
           </button>
           <button
             className="cc-primary"
@@ -115,16 +120,16 @@ export function TeamTaskPlanEditor({
               if (persist({ ...draft, submitted: true })) confirm.mutate(draft);
             }}
           >
-            {draft.submitted ? "核对并重试原计划" : `确认分配 ${assignments.length} 项任务`}
+            {draft.submitted ? t("plan.retry") : t("plan.confirm", { count: assignments.length })}
           </button>
         </div>
       )}
-      {confirm.isError && <p role="alert">{errorText(confirm.error)}</p>}
-      {storageError && <p role="alert">无法保存计划，更改未提交。</p>}
+      {confirm.isError && <p role="alert">{teamErrorMessage(confirm.error, t("error"))}</p>}
+      {storageError && <p role="alert">{t("plan.saveFailed")}</p>}
       {!draft.submitted && assignments.length < 20 && (
         <>
           <fieldset className="space-x-2">
-            <legend>计划内前置任务</legend>
+            <legend>{t("plan.plannedPrerequisites")}</legend>
             {assignments.map((task, index) => (
               <label key={index}>
                 <input
@@ -148,7 +153,7 @@ export function TeamTaskPlanEditor({
             save={appendAssignment}
             busy={false}
             error={null}
-            submitLabel="加入计划"
+            submitLabel={t("taskForm.addToPlan")}
           />
         </>
       )}

@@ -31,18 +31,6 @@ export function teamTaskWorkerStatus(
   return { key: "online", repositoryName: repository.name };
 }
 
-export const teamTaskStatus: Record<TeamTask["status"], string> = {
-  queued: "待领取",
-  running: "执行中",
-  blocked: "已阻塞",
-  submitted: "待验收",
-  approved: "已验收",
-  cancelled: "已取消",
-};
-export function assignmentStatusLabel(task: TeamTask): string {
-  return task.status === "queued" && task.executionRequestedAt
-    ? "等待本机"
-    : teamTaskStatus[task.status];
+export function assignmentStatus(task: TeamTask): TeamTask["status"] | "waiting" {
+  return task.status === "queued" && task.executionRequestedAt ? "waiting" : task.status;
 }
-export const errorText = (error: unknown) =>
-  error instanceof Error ? error.message : "操作未完成";
