@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -109,4 +109,26 @@ test("一小时内复用上次结果，不再请求 registry", async () => {
   });
   assert.equal(again, "0.2.0");
   assert.equal(calls, 1);
+});
+
+test("an invalid cached version cannot break offline startup", async () => {
+  const directory = home();
+  try {
+    writeFileSync(
+      join(directory, "update-check.json"),
+      JSON.stringify({ latest: 2, checkedAt: 1 }),
+    );
+    assert.equal(
+      await pendingUpdate({
+        current: "0.1.1",
+        name: "chuxin-agentdesk",
+        home: directory,
+        fetchImpl: fakeFetch("0.1.2", 503),
+        now: () => 2,
+      }),
+      null,
+    );
+  } finally {
+    rmSync(directory, { recursive: true });
+  }
 });

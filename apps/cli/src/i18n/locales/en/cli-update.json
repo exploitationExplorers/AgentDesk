@@ -1,0 +1,12 @@
+{
+  "available": "Update available: {{current}} → {{latest}}",
+  "releaseNotes": "Release notes: {{url}}",
+  "prompt": "Update AgentDesk CLI?",
+  "install": "Update now",
+  "skip": "Skip this time",
+  "skipHint": "Ask again on the next launch",
+  "ignore": "Skip until the next release",
+  "ignoreHint": "Skip version {{latest}}",
+  "installing": "Installing {{packageVersion}}",
+  "failed": "Update did not complete. Continuing with the current version."
+}

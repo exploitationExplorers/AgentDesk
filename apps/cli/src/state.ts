@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { rename, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -155,8 +155,4 @@ export async function publishState(
     }
   }
   if (failure) throw failure.error;
-}
-
-export function runtimeFileExists(path: string) {
-  if (!existsSync(path)) throw new Error("CLI 运行文件尚未生成，请先执行 pnpm build:cli。");
 }

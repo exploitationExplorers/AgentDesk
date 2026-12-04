@@ -1,5 +1,8 @@
 import { createInstance } from "i18next";
 import { cliLocale } from "./locale.js";
+import englishApprovalCommand from "./locales/en/approval-command.json" with { type: "json" };
+import englishCliUpdate from "./locales/en/cli-update.json" with { type: "json" };
+import englishLocalEngine from "./locales/en/local-engine.json" with { type: "json" };
 import englishChatCommand from "./locales/en/chat-command.json" with { type: "json" };
 import englishCommandLine from "./locales/en/command-line.json" with { type: "json" };
 import englishDiagnostics from "./locales/en/diagnostics.json" with { type: "json" };
@@ -11,6 +14,9 @@ import englishTaskEvents from "./locales/en/task-event-messages.json" with { typ
 import englishTerminalUi from "./locales/en/terminal-ui.json" with { type: "json" };
 import englishToolApprovals from "./locales/en/tool-approvals.json" with { type: "json" };
 import englishWorkbenchCommands from "./locales/en/workbench-command-messages.json" with { type: "json" };
+import chineseApprovalCommand from "./locales/zh-CN/approval-command.json" with { type: "json" };
+import chineseCliUpdate from "./locales/zh-CN/cli-update.json" with { type: "json" };
+import chineseLocalEngine from "./locales/zh-CN/local-engine.json" with { type: "json" };
 import chineseChatCommand from "./locales/zh-CN/chat-command.json" with { type: "json" };
 import chineseCommandLine from "./locales/zh-CN/command-line.json" with { type: "json" };
 import chineseDiagnostics from "./locales/zh-CN/diagnostics.json" with { type: "json" };
@@ -25,6 +31,9 @@ import chineseWorkbenchCommands from "./locales/zh-CN/workbench-command-messages
 
 const english = {
   "chat-command": englishChatCommand,
+  "approval-command": englishApprovalCommand,
+  "cli-update": englishCliUpdate,
+  "local-engine": englishLocalEngine,
   "command-line": englishCommandLine,
   diagnostics: englishDiagnostics,
   "model-setup": englishModelSetup,
@@ -41,6 +50,9 @@ const resources = {
   en: english,
   "zh-CN": {
     "chat-command": chineseChatCommand,
+    "approval-command": chineseApprovalCommand,
+    "cli-update": chineseCliUpdate,
+    "local-engine": chineseLocalEngine,
     "command-line": chineseCommandLine,
     diagnostics: chineseDiagnostics,
     "model-setup": chineseModelSetup,

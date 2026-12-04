@@ -1,6 +1,9 @@
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
+import { cliTranslation } from "./i18n/i18n.js";
+import { cliLocale } from "./i18n/locale.js";
 import { createUi, TerminalCancelledError } from "./ui.js";
 import { select } from "./terminal.js";
 
@@ -37,7 +40,56 @@ function remember(home: string, file: string, text: string) {
   writeFileSync(join(home, file), text, "utf8");
 }
 
-/** 有可提示的新版本时返回该版本号；网络失败、已是最新或用户选择忽略时返回 null。 */
+const UpdateCache = z.object({
+  latest: z.string().optional().catch(undefined),
+  checkedAt: z.number().optional().catch(undefined),
+});
+
+function readUpdateCache(home: string): z.infer<typeof UpdateCache> {
+  try {
+    const contents: unknown = JSON.parse(readText(join(home, "update-check.json")) || "{}");
+    const parsed = UpdateCache.safeParse(contents);
+    return parsed.success ? parsed.data : {};
+  } catch {
+    return {};
+  }
+}
+
+async function fetchLatestVersion(name: string, fetchImpl: typeof fetch): Promise<string | null> {
+  const response = await fetchImpl(`${REGISTRY}/${encodeURIComponent(name)}/latest`, {
+    signal: AbortSignal.timeout(3000),
+    headers: { accept: "application/json" },
+  });
+  if (!response.ok) throw new Error(`registry ${response.status}`);
+  const result = z
+    .object({ version: z.string().regex(/^\d+\.\d+\.\d+/) })
+    .safeParse(await response.json());
+  return result.success ? result.data.version : null;
+}
+
+async function latestVersion(
+  home: string,
+  name: string,
+  fetchImpl: typeof fetch,
+  now: () => number,
+) {
+  const cached = readUpdateCache(home);
+  if (
+    cached.latest !== undefined &&
+    cached.checkedAt !== undefined &&
+    now() - cached.checkedAt < CHECK_TTL_MS
+  )
+    return cached.latest;
+  try {
+    const latest = await fetchLatestVersion(name, fetchImpl);
+    if (latest === null) return null;
+    remember(home, "update-check.json", JSON.stringify({ latest, checkedAt: now() }));
+    return latest;
+  } catch {
+    return cached.latest;
+  }
+}
+
 export async function pendingUpdate({
   current,
   name,
@@ -52,33 +104,7 @@ export async function pendingUpdate({
   now?: () => number;
 }) {
   const skipped = readText(join(home, "update-skip"));
-  const cacheFile = join(home, "update-check.json");
-  let cached: { latest?: string; checkedAt?: number } = {};
-  try {
-    cached = JSON.parse(readText(cacheFile) || "{}") as typeof cached;
-  } catch {
-    cached = {};
-  }
-  const fresh =
-    typeof cached.latest === "string" &&
-    typeof cached.checkedAt === "number" &&
-    now() - cached.checkedAt < CHECK_TTL_MS;
-  let latest = fresh ? cached.latest : undefined;
-  if (!fresh) {
-    try {
-      const response = await fetchImpl(`${REGISTRY}/${encodeURIComponent(name)}/latest`, {
-        signal: AbortSignal.timeout(3000),
-        headers: { accept: "application/json" },
-      });
-      if (!response.ok) throw new Error(`registry ${response.status}`);
-      const body = (await response.json()) as { version?: unknown };
-      if (typeof body.version !== "string" || !/^\d+\.\d+\.\d+/.test(body.version)) return null;
-      latest = body.version;
-      remember(home, "update-check.json", JSON.stringify({ latest, checkedAt: now() }));
-    } catch {
-      latest = cached.latest;
-    }
-  }
+  const latest = await latestVersion(home, name, fetchImpl, now);
   if (!latest || !isNewerVersion(latest, current) || latest === skipped) return null;
   return latest;
 }
@@ -114,7 +140,47 @@ function relaunch() {
   });
 }
 
-/** 交互启动时提示更新。返回 true 表示已经拉起新版本进程，当前进程应结束。 */
+function shouldOfferUpdate(
+  command: string,
+  bare: boolean,
+  json: boolean | undefined,
+  env: NodeJS.ProcessEnv,
+) {
+  const interactive = process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY;
+  const watched = bare || ["init", "chat", "run"].includes(command);
+  return (
+    interactive &&
+    watched &&
+    !json &&
+    !env.CI &&
+    !env.AGENTDESK_SKIP_UPDATE &&
+    !env.AGENTDESK_NO_UPDATE
+  );
+}
+
+async function chooseUpdate(
+  name: string,
+  latest: string,
+  env: NodeJS.ProcessEnv,
+  { catalog, translate }: ReturnType<typeof cliTranslation<"cli-update">>,
+) {
+  try {
+    return await select(
+      catalog.prompt,
+      [
+        { label: catalog.install, value: "update", hint: `npm install -g ${name}` },
+        { label: catalog.skip, value: "skip", hint: catalog.skipHint },
+        { label: catalog.ignore, value: "ignore", hint: translate("ignoreHint", { latest }) },
+      ],
+      { env },
+    );
+  } catch (error) {
+    if (error instanceof TerminalCancelledError) return "skip";
+    throw error;
+  }
+}
+
+// A successful update relaunches the CLI and makes the original invocation return.
 export async function offerCliUpdate({
   current,
   name,
@@ -132,42 +198,20 @@ export async function offerCliUpdate({
   json?: boolean;
   env?: NodeJS.ProcessEnv;
 }) {
-  const interactive =
-    Boolean(process.stdin.isTTY) && Boolean(process.stdout.isTTY) && Boolean(process.stderr.isTTY);
-  const watched = bare || command === "init" || command === "chat" || command === "run";
-  if (
-    !interactive ||
-    !watched ||
-    json ||
-    env.CI ||
-    env.AGENTDESK_SKIP_UPDATE ||
-    env.AGENTDESK_NO_UPDATE
-  )
-    return false;
+  if (!shouldOfferUpdate(command, bare, json, env)) return false;
   const latest = await pendingUpdate({ current, name, home });
   if (!latest) return false;
-  const ui = createUi();
-  ui.note(`发现新版本 ${current} → ${latest}`);
-  ui.note(`更新说明：https://www.npmjs.com/package/${name}/v/${latest}`);
-  let choice = "skip";
-  try {
-    choice = await select("要更新 CLI 吗？", [
-      { label: "立即更新", value: "update", hint: `npm install -g ${name}` },
-      { label: "本次跳过", value: "skip", hint: "下次启动再提示" },
-      { label: "在下一个版本前不再提示", value: "ignore", hint: `忽略 ${latest}` },
-    ]);
-  } catch (error) {
-    if (error instanceof TerminalCancelledError) return false;
-    throw error;
-  }
-  if (choice === "ignore") {
-    remember(home, "update-skip", latest);
-    return false;
-  }
+  const copy = cliTranslation("cli-update", cliLocale(env));
+  const { catalog, translate } = copy;
+  const ui = createUi({ env });
+  ui.note(translate("available", { current, latest }));
+  ui.note(translate("releaseNotes", { url: `https://www.npmjs.com/package/${name}/v/${latest}` }));
+  const choice = await chooseUpdate(name, latest, env, copy);
+  if (choice === "ignore") remember(home, "update-skip", latest);
   if (choice !== "update") return false;
-  ui.note(`正在安装 ${name}@${latest}`);
+  ui.note(translate("installing", { packageVersion: `${name}@${latest}` }));
   if (!installGlobal(name, latest)) {
-    ui.error("更新没有完成，继续使用当前版本。");
+    ui.error(catalog.failed);
     return false;
   }
   await relaunch();

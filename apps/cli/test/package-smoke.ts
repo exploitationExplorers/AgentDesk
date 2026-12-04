@@ -107,10 +107,23 @@ try {
   await command(["--help"]);
   assert.equal(existsSync(join(home, "service.json")), false);
   await command(["status", "--json"], { expectedCode: 1 });
-  await command(["start", "--port", "0"]);
+  const started = await command(["start", "--port", "0"], { locale: "en_US.UTF-8" });
+  assert.match(started.stdout, /Service started/);
   const initial = readState(home);
   assert.ok(initial);
   assert.ok(initial.port > 0);
+  const englishStatus = await command(["status"], { locale: "en_US.UTF-8" });
+  assert.match(englishStatus.stdout, /Running \(running\)/);
+  const englishStatusJson = await command(["status", "--json"], { locale: "en_US.UTF-8" });
+  const chineseStatusJson = await command(["status", "--json"], { locale: "zh_CN.UTF-8" });
+  assert.equal(englishStatusJson.stdout, chineseStatusJson.stdout);
+  const conflictingPort = initial.port === 17891 ? 17892 : 17891;
+  const conflict = await command(["start", "--port", String(conflictingPort)], {
+    locale: "en_US.UTF-8",
+    expectedCode: 1,
+  });
+  assert.ok(conflict.stderr.includes(`restart --port ${conflictingPort}`));
+  assert.equal(readState(home)?.instanceId, initial.instanceId);
   assert.ok(
     existsSync(join(installedPackage, "dist/web/index.html")),
     "npm 包必须包含工作台页面。",
@@ -187,6 +200,10 @@ try {
   );
   assert.equal(events.at(-1)?.type, "done");
   assert.equal(observations.approvalDenied, true, "非交互审批必须拒绝真实 Agent 工具调用。");
+  const approvals = await command(["approvals"], { locale: "en_US.UTF-8" });
+  assert.equal(approvals.stdout.trim(), "No pending approvals.");
+  const approvalJson = await command(["approvals", "--json"], { locale: "en_US.UTF-8" });
+  assert.deepEqual(JSON.parse(approvalJson.stdout), []);
   const failed = await command(
     ["chat", "intentional-model-failure", "--agent", "project", "--json"],
     { expectedCode: 1 },
@@ -212,7 +229,8 @@ try {
   assert.equal(restarted.port, initial.port);
   await command(["logs"]);
   assert.equal(readFileSync(join(home, "daemon.log"), "utf8").includes(initial.token), false);
-  await command(["stop"]);
+  const stopped = await command(["stop"], { locale: "en_US.UTF-8" });
+  assert.match(stopped.stdout, /Service stopped\./);
   assert.equal(readState(home), null);
   await command(["status"], { expectedCode: 1 });
   const foreground = spawn(

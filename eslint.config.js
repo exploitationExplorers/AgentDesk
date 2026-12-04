@@ -81,7 +81,7 @@ export default tseslint.config(
       "apps/cli/src/interactive/{ApprovalCard,FileDiff,RunView,StepList,TaskView}.tsx",
       "apps/cli/src/interactive/approval/{BashApproval.tsx,FileEditApproval.tsx,payload.ts}",
       "apps/cli/src/task-{commands,output}.ts",
-      "apps/cli/src/{args,chat-command,cli-agent,doctor-command,index,log-command,model-setup,terminal,ui}.ts",
+      "apps/cli/src/{approval-commands,args,chat-command,cli-agent,doctor-command,engine-commands,index,lifecycle,log-command,model-setup,terminal,ui,update}.ts",
       "apps/cli/src/interactive/{session,task-session}.ts",
       "apps/desktop/src/features/settings/**/*.{ts,tsx}",
       "apps/desktop/src/app-shell/**/*.{ts,tsx}",
