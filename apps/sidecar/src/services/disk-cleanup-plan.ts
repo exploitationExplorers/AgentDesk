@@ -15,6 +15,10 @@ function isSelectable(item: DiskScanItem): boolean {
   return item.tier !== "keep" && !item.protected;
 }
 
+export function canCleanDiskCandidate(item: DiskScanItem): boolean {
+  return isSelectable(item) && !item.hasGit;
+}
+
 export function toDiskCandidate(item: DiskScanItem): DiskCandidate {
   return {
     id: item.id,
@@ -44,7 +48,7 @@ export function buildDiskCleanupPlan({
   const skipped: DiskCleanPlan["skipped"] = [];
   for (const id of [...new Set(selectedIds)].sort()) {
     const item = candidates.find((candidate) => candidate.id === id);
-    if (!item || !isSelectable(item) || item.hasGit) {
+    if (!item || !canCleanDiskCandidate(item)) {
       skipped.push({
         id,
         path: item?.path ?? "",
