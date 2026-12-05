@@ -13,6 +13,7 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
   await page.goto("/#/team");
   await page.getByRole("button", { name: "创建项目群", exact: true }).click();
   const create = page.getByRole("dialog", { name: "创建团队项目" });
+  await create.getByRole("button", { name: /手动创建/ }).click();
   await create.getByLabel("项目名称", { exact: true }).fill("IM 团队项目");
   await create.getByLabel("你的名字").fill("项目负责人");
   await create.getByLabel("项目目标").fill("分工开发聊天系统，最后汇总回归");

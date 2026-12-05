@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type MouseEventHandler } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, Plus } from "lucide-react";
-import type { TeamDetail, TeamRoomInput, TeamSession, TeamTaskInput } from "@agentdesk/shared";
-import { http } from "../../lib/http";
+import type { TeamDetail, TeamSession, TeamTaskInput } from "@agentdesk/shared";
 import {
   isTeamHost,
   readTeamSessions,
@@ -21,7 +20,7 @@ import { TeamTaskForm } from "./TeamTaskForm";
 import { TeamTaskPlanEditor } from "./TeamTaskPlanEditor";
 import { TeamOperationsPanel } from "./TeamOperationsPanel";
 import { TeamTaskCard } from "./TeamTaskCard";
-import { TeamProjectForm } from "./TeamProjectForm";
+import { TeamProjectCreationDialog } from "./TeamProjectCreationDialog";
 import { TeamJoinForm } from "./TeamJoinForm";
 import { TeamModal } from "./TeamModal";
 import { TeamDiscussion } from "./TeamDiscussion";
@@ -77,13 +76,11 @@ export function TeamPage() {
     void navigate({ to: "/team", search: {}, replace: true });
     setCode("");
   };
-  const create = useMutation({
-    mutationFn: ({ input, adminKey }: { input: TeamRoomInput; adminKey: string }) =>
-      isTeamHost()
-        ? teamRequest<TeamSession>("/create", adminKey, input)
-        : http.post<TeamSession>("/team/rooms", input),
-    onSuccess: saveSession,
-  });
+  const createTrigger = useRef<HTMLButtonElement>(null);
+  const openProjectCreation: MouseEventHandler<HTMLButtonElement> = (event) => {
+    createTrigger.current = event.currentTarget;
+    setModal("create");
+  };
   const join = useMutation({
     mutationFn: () => teamRequest<TeamSession>("/join", undefined, { code, name }),
     onSuccess: saveSession,
@@ -173,7 +170,7 @@ export function TeamPage() {
           }}
           onOpenDiscussion={() => setTab("chat")}
           onOpenTasks={() => setTab("tasks")}
-          onCreate={() => setModal("create")}
+          onCreate={openProjectCreation}
           onJoin={() => setModal("join")}
         />
         <main className="cc-main team-main">
@@ -327,7 +324,7 @@ export function TeamPage() {
               <div className="cc-pair-card">
                 <h2>{t("page.emptyHeading")}</h2>
                 <p>{t("page.emptyDescription")}</p>
-                <button className="cc-primary" onClick={() => setModal("create")}>
+                <button className="cc-primary" onClick={openProjectCreation}>
                   {t("page.createRoom")}
                 </button>
                 <button className="cc-text-button" onClick={() => setModal("join")}>
@@ -339,13 +336,11 @@ export function TeamPage() {
         </main>
       </div>
       {modal === "create" ? (
-        <TeamModal title={t("dialogs.createProject")} close={() => setModal(null)}>
-          <TeamProjectForm
-            busy={create.isPending}
-            error={create.error}
-            save={(input, adminKey) => create.mutate({ input, adminKey })}
-          />
-        </TeamModal>
+        <TeamProjectCreationDialog
+          onCreated={saveSession}
+          onClose={() => setModal(null)}
+          returnFocus={() => createTrigger.current?.focus()}
+        />
       ) : null}
       {modal === "join" ? (
         <TeamModal title={t("dialogs.joinProject")} close={() => setModal(null)}>

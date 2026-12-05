@@ -13,6 +13,32 @@
     "submit": "Join project"
   },
   "projectForm": {
+    "description": "Set a goal for your team and link the repositories your Agents will work in.",
+    "manual": "Start from scratch",
+    "manualDescription": "Enter your project details and primary repository.",
+    "back": "Back",
+    "steps": {
+      "label": "Project creation progress",
+      "source": "Choose a starting point",
+      "details": "Project details",
+      "complete": "Project created"
+    },
+    "template": {
+      "description": "Fill in project details and repositories from a JSON file.",
+      "drop": "Drop a JSON template here",
+      "fileLimit": "Version 1 JSON, up to 64 KB",
+      "selectFile": "Choose JSON file",
+      "replaceFile": "Replace file",
+      "projectRoom": "Project room",
+      "primaryRepository": "Primary repository",
+      "extraRepository": "Additional repository",
+      "choose": "Import a project template",
+      "reading": "Reading template…",
+      "invalid": "Select a valid version 1 project template under 64 KB.",
+      "apply": "Use this template",
+      "repositories": "Additional repositories to register",
+      "removeRepositories": "Remove additional repositories"
+    },
     "name": "Project name",
     "owner": "Your name",
     "goal": "Project goal",

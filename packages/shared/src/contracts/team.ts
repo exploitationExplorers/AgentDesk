@@ -19,6 +19,7 @@ export const TeamRepository = z
     }
   }, "使用不含凭据的 HTTPS 仓库地址");
 export const PrimaryTeamRepositoryId = "primary";
+export const TeamRoomRepositoryLimit = 20;
 export const TeamRepositoryInput = z.strictObject({
   name: Text.max(100),
   repository: TeamRepository,
@@ -40,6 +41,22 @@ export const TeamRoomInput = z.strictObject({
   baseRevision: TeamRevision,
 });
 export type TeamRoomInput = z.infer<typeof TeamRoomInput>;
+const AdditionalTeamRepositories = TeamRepositoryInput.array().max(TeamRoomRepositoryLimit - 1);
+export const TeamRoomCreationInput = TeamRoomInput.extend({
+  additionalRepositories: AdditionalTeamRepositories.optional(),
+});
+export type TeamRoomCreationInput = z.infer<typeof TeamRoomCreationInput>;
+export const TeamProjectTemplate = TeamRoomCreationInput.omit({ ownerName: true })
+  .extend({ version: z.literal(1) })
+  .refine(({ repository, additionalRepositories }) => {
+    const keys = [
+      repository,
+      ...(additionalRepositories ?? []).map((entry) => entry.repository),
+    ].map(teamRepositoryKey);
+    return new Set(keys).size === keys.length;
+  }, "Each repository must be unique");
+export type TeamProjectTemplate = z.infer<typeof TeamProjectTemplate>;
+export const TeamProjectTemplateFileLimit = 64 * 1024;
 export const TeamRoom = TeamRoomInput.omit({ ownerName: true }).extend({
   id: Id,
   ownerId: Id,

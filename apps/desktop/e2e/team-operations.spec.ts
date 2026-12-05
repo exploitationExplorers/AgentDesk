@@ -15,6 +15,7 @@ async function createRoom(page: Page) {
   await page.goto("/#/team");
   await page.getByRole("button", { name: "创建项目群", exact: true }).click();
   const create = page.getByRole("dialog", { name: "创建团队项目" });
+  await create.getByRole("button", { name: /手动创建/ }).click();
   await create.getByLabel("项目名称", { exact: true }).fill("服务台试用");
   await create.getByLabel("你的名字").fill("项目负责人");
   await create.getByLabel("项目目标").fill("准备内部发布");

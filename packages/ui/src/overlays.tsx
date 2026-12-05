@@ -10,6 +10,8 @@ import { GlassSelection } from "./leibox/glass-tab-menu";
 export function Dialog({
   open,
   onOpenChange,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   title,
   description,
   children,
@@ -20,6 +22,8 @@ export function Dialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onOpenAutoFocus?: (event: Event) => void;
+  onCloseAutoFocus?: (event: Event) => void;
   title: ReactNode;
   description?: ReactNode;
   children: ReactNode;
@@ -42,7 +46,12 @@ export function Dialog({
                 transition={{ duration: 0.15 }}
               />
             </DialogPrimitive.Overlay>
-            <DialogPrimitive.Content asChild forceMount>
+            <DialogPrimitive.Content
+              asChild
+              forceMount
+              onOpenAutoFocus={onOpenAutoFocus}
+              onCloseAutoFocus={onCloseAutoFocus}
+            >
               <motion.div
                 lang={lang}
                 variants={panelVariants}

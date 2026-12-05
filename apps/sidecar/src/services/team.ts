@@ -3,7 +3,7 @@ import type Database from "better-sqlite3";
 import {
   AppError,
   ErrorCode,
-  TeamRoomInput,
+  TeamRoomCreationInput,
   TeamRepositoryInput,
   TeamClaimInput,
   PrimaryTeamRepositoryId,
@@ -37,6 +37,7 @@ import { TeamExecutionHistory } from "./team-execution-history";
 import { TeamMobileDevices, type TeamCredential } from "./team-mobile-devices";
 import { blockAssignedTasks, expireTaskLeases } from "./team-task-lease";
 import { TeamOperations } from "./team-operations";
+import { bindTeamRepository } from "./team-repositories";
 import { applyTeamTaskReview } from "./team-task-review";
 import { operationHandoffEvidence } from "./team-operation-handoff";
 import type { TeamImageConnectorRegistry } from "./team-image-connector";
@@ -231,13 +232,14 @@ export class TeamService {
     await this.records.put(record);
   }
   async create(raw: unknown): Promise<TeamSession> {
-    const input = TeamRoomInput.parse(raw);
+    const input = TeamRoomCreationInput.parse(raw);
     return this.business
       .transaction(async () => {
         const roomId = randomUUID(),
           memberId = randomUUID();
-        const { ownerName, ...data } = input;
+        const { ownerName, additionalRepositories, ...data } = input;
         const room: TeamRoom = { ...data, id: roomId, ownerId: memberId, createdAt: now() };
+        for (const repository of additionalRepositories ?? []) bindTeamRepository(room, repository);
         const member: TeamMember = {
           id: memberId,
           roomId,
@@ -412,13 +414,7 @@ export class TeamService {
     return this.business
       .transaction(async () => {
         const { record } = await this.access(actor, true);
-        const repositories = teamRepositories(record.room);
-        if (repositories.length >= 20) fail("项目仓库达到上限");
-        const key = teamRepositoryKey(input.repository);
-        if (repositories.some(({ repository }) => teamRepositoryKey(repository) === key))
-          fail("此仓库已属于项目");
-        const binding = { ...input, id: randomUUID() };
-        (record.room.additionalRepositories ??= []).push(binding);
+        const binding = bindTeamRepository(record.room, input);
         await this.audit(record, `已添加仓库：${binding.name}。`);
         return binding;
       })

@@ -1,3 +1,4 @@
+import type { MouseEventHandler } from "react";
 import { ClipboardList, Plus, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TeamSession } from "@agentdesk/shared";
@@ -8,7 +9,7 @@ interface TeamProjectNavigationProps {
   onSelectRoom: (roomId: string) => void;
   onOpenDiscussion: () => void;
   onOpenTasks: () => void;
-  onCreate: () => void;
+  onCreate: MouseEventHandler<HTMLButtonElement>;
   onJoin: () => void;
 }
 

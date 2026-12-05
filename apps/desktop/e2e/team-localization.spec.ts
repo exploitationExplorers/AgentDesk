@@ -13,6 +13,7 @@ test("team controls use the selected language and preserve project content", asy
   await page.goto("/#/team");
   await page.getByRole("button", { name: "Create project room", exact: true }).click();
   const create = page.getByRole("dialog", { name: "Create a team project" });
+  await create.getByRole("button", { name: /Start from scratch/ }).click();
   await create.getByLabel("Project name").fill("协作示例");
   await create.getByLabel("Your name").fill("项目负责人");
   await create.getByLabel("Project goal").fill("保留原始项目内容");

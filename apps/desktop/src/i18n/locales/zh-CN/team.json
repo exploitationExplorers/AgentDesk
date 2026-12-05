@@ -13,6 +13,32 @@
     "submit": "确认加入"
   },
   "projectForm": {
+    "description": "设置团队目标，并绑定 Agent 将协作使用的代码仓库。",
+    "manual": "手动创建",
+    "manualDescription": "填写项目详情和主仓库。",
+    "back": "返回",
+    "steps": {
+      "label": "项目创建进度",
+      "source": "选择方式",
+      "details": "项目详情",
+      "complete": "创建完成"
+    },
+    "template": {
+      "description": "从 JSON 文件带入项目详情和仓库。",
+      "drop": "将 JSON 模板拖到这里",
+      "fileLimit": "版本 1 JSON，最大 64 KB",
+      "selectFile": "选择 JSON 文件",
+      "replaceFile": "更换文件",
+      "projectRoom": "项目群",
+      "primaryRepository": "主仓库",
+      "extraRepository": "附加仓库",
+      "choose": "导入项目模板",
+      "reading": "正在读取模板…",
+      "invalid": "请选择有效的版本 1 项目模板，文件不能超过 64 KB。",
+      "apply": "使用此模板",
+      "repositories": "将登记的附加仓库",
+      "removeRepositories": "移除附加仓库"
+    },
     "name": "项目名称",
     "owner": "你的名字",
     "goal": "项目目标",
