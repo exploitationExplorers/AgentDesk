@@ -1,0 +1,13 @@
+{
+  "assigneeOutsideProject": "负责人不属于此项目",
+  "taskLimit": "项目任务达到上限",
+  "sourceOutsideProject": "需求来源不是本项目的讨论消息",
+  "repositoryOutsideProject": "仓库不属于此项目",
+  "dependencyOutsideProject": "依赖任务不属于此项目",
+  "integrationRequiresDependencies": "集成任务必须选择待汇总的任务",
+  "integrationRequiresSameRepository": "集成任务只能合并同一仓库的交付",
+  "waitingForAcceptance": "等待执行成员在网页领取任务",
+  "receiptConflict": "计划确认请求与首次提交不一致",
+  "receiptTaskMissing": "计划回执中的任务不存在",
+  "prerequisiteMustPrecedeAssignment": "计划只能依赖前面列出的任务"
+}

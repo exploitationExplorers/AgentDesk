@@ -38,6 +38,7 @@ import { TeamMobileDevices, type TeamCredential } from "./team-mobile-devices";
 import { blockAssignedTasks, expireTaskLeases } from "./team-task-lease";
 import { TeamOperations } from "./team-operations";
 import { bindTeamRepository } from "./team-repositories";
+import { assignTeamTask, assignTeamTaskPlan } from "./team-task-assignment";
 import { applyTeamTaskReview } from "./team-task-review";
 import { operationHandoffEvidence } from "./team-operation-handoff";
 import type { TeamImageConnectorRegistry } from "./team-image-connector";
@@ -425,7 +426,7 @@ export class TeamService {
     return this.business
       .transaction(async () => {
         const { record } = await this.access(actor, true);
-        const task = this.allocateTask(record, input);
+        const task = assignTeamTask(record, input);
         await this.audit(record, `已分配任务：${task.title}。`);
         return publicTask(task);
       })
@@ -433,86 +434,14 @@ export class TeamService {
   }
   async confirmTaskPlan(actor: TeamActor, raw: unknown): Promise<TeamTask[]> {
     const plan = TeamTaskPlanInput.parse(raw);
-    const fingerprint = digest(JSON.stringify(plan));
     return this.business
       .transaction(async () => {
         const { record } = await this.access(actor, true);
-        const receipt = record.planReceipts?.[plan.requestId];
-        if (receipt) {
-          if (receipt.fingerprint !== fingerprint) fail("计划确认请求与首次提交不一致");
-          return receipt.taskIds.map((taskId) => {
-            const task = record.tasks.find((candidate) => candidate.id === taskId);
-            if (!task) fail("计划回执中的任务不存在");
-            return publicTask(task);
-          });
-        }
-        const assignments: TeamTask[] = [];
-        for (const { prerequisitePositions, ...assignment } of plan.assignments) {
-          const prerequisites = prerequisitePositions.map((position) => {
-            const prerequisite = assignments[position];
-            if (!prerequisite) fail("计划只能依赖前面列出的任务", ErrorCode.BadRequest);
-            return prerequisite.id;
-          });
-          const dependsOn = [...new Set([...assignment.dependsOn, ...prerequisites])];
-          const input = TeamTaskInput.parse({
-            ...assignment,
-            sourceMessageId: plan.sourceMessageId,
-            dependsOn,
-          });
-          assignments.push(this.allocateTask(record, input));
-        }
-        (record.planReceipts ??= {})[plan.requestId] = {
-          fingerprint,
-          taskIds: assignments.map((task) => task.id),
-        };
-        await this.audit(record, `已确认任务计划，共分配 ${assignments.length} 项任务。`);
-        return assignments.map(publicTask);
+        const { tasks, created } = assignTeamTaskPlan(record, plan);
+        if (created) await this.audit(record, `已确认任务计划，共分配 ${tasks.length} 项任务。`);
+        return tasks.map(publicTask);
       })
       .immediate();
-  }
-  private allocateTask(record: RoomRecord, input: TeamTaskInput): StoredTask {
-    if (!record.members.some((member) => member.id === input.assigneeId && !member.revoked))
-      fail("负责人不属于此项目", ErrorCode.BadRequest);
-    if (record.tasks.length >= 200) fail("项目任务达到上限");
-    if (
-      input.sourceMessageId &&
-      !record.messages.some(
-        (message) => message.id === input.sourceMessageId && message.authorKind !== "system",
-      )
-    ) {
-      fail("需求来源不是本项目的讨论消息", ErrorCode.BadRequest);
-    }
-    const repositoryId = input.repositoryId ?? PrimaryTeamRepositoryId;
-    const repository = teamRepositories(record.room).find((binding) => binding.id === repositoryId);
-    if (!repository) fail("仓库不属于此项目", ErrorCode.BadRequest);
-    const ids = [...new Set(input.dependsOn)];
-    const dependencies = ids.map((id) => record.tasks.find((task) => task.id === id));
-    if (dependencies.some((task) => !task)) fail("依赖任务不属于此项目", ErrorCode.BadRequest);
-    if (input.kind === "integrate") {
-      if (!ids.length) fail("集成任务必须选择待汇总的任务", ErrorCode.BadRequest);
-      if (
-        dependencies.some(
-          (task) => (task?.repositoryId ?? PrimaryTeamRepositoryId) !== repositoryId,
-        )
-      )
-        fail("集成任务只能合并同一仓库的交付", ErrorCode.BadRequest);
-    }
-    const id = randomUUID();
-    const task: StoredTask = {
-      ...input,
-      dependsOn: ids,
-      id,
-      roomId: record.id,
-      baseRevision: repository.baseRevision,
-      branch: `agentdesk/${id}-1`,
-      status: "queued",
-      attempt: 0,
-      progress: "等待执行成员在网页领取任务",
-      createdAt: now(),
-      updatedAt: now(),
-    };
-    record.tasks.push(task);
-    return task;
   }
   async claim(actor: TeamActor, raw: unknown = {}): Promise<TeamClaim | null> {
     const { repository } = TeamClaimInput.parse(raw);

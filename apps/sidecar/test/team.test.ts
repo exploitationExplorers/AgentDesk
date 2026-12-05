@@ -80,8 +80,10 @@ it("整份任务计划经负责人确认后原子分配，重试复用回执并�
     }),
   ).rejects.toThrow("前面列出的任务");
   expect((await service.detail(root)).tasks).toHaveLength(0);
-  const first = await service.confirmTaskPlan(root, plan);
-  const repeated = await service.confirmTaskPlan(root, plan);
+  const [first, repeated] = await Promise.all([
+    service.confirmTaskPlan(root, plan),
+    service.confirmTaskPlan(root, plan),
+  ]);
   expect(repeated).toEqual(first);
   expect(first[1]?.dependsOn).toEqual([first[0]?.id]);
   await expect(
