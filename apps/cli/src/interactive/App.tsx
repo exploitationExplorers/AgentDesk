@@ -1,25 +1,25 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { AgentStreamEvent, Conversation } from "@agentdesk/shared";
-import { Box, Static, Text, useApp, useInput, useStdout } from "ink";
+import type { Conversation } from "@agentdesk/shared";
+import { Box, Text, useApp, useInput, useStdout } from "ink";
 import {
   apiRequest as defaultApiRequest,
   consumeSse as defaultConsumeSse,
   type ApiState,
 } from "../client.js";
 import { cliTranslation } from "../i18n/i18n.js";
+import { ChatTranscript } from "./ChatTranscript.js";
 import ConversationPicker from "./ConversationPicker.js";
 import { createInitialSession, sessionReducer } from "./chat-reducer.js";
 import InputBar from "./InputBar.js";
 import LiveTurnView from "./LiveTurnView.js";
 import StatusBar from "./StatusBar.js";
-import { transcriptItems, visibleLiveTurn } from "./transcript.js";
-import Welcome, { type WelcomeProps } from "./Welcome.js";
-import StepRow from "./StepRow.js";
-import ApprovalCard from "./ApprovalCard.js";
-import { approvalOptionsFor } from "./approval/payload.js";
-import { renderMarkdown } from "./markdown.js";
-import type { ApprovalStep, HistoryMessage, Turn } from "./types.js";
-import { useApprovalWaiter } from "./useApprovalWaiter.js";
+import { visibleLiveTurn } from "./transcript.js";
+import type { WelcomeProps } from "./Welcome.js";
+import { useApprovalInput } from "./useApprovalInput.js";
+import { useLiveStepFocus } from "./useLiveStepFocus.js";
+import { useInputHistory } from "./useInputHistory.js";
+import type { HistoryMessage } from "./types.js";
+import { useChatTurn, type ChatEventReader } from "./useChatTurn.js";
 import CommandPanel from "./CommandPanel.js";
 import SuggestionPanels from "./SuggestionPanels.js";
 import {
@@ -33,25 +33,14 @@ import { useSlashCommands } from "./useSlashCommands.js";
 
 export interface AppProps extends WelcomeProps {
   state: ApiState;
-  /** CLI 数据根目录，/theme 持久化偏好时写到这里（见 preferences.ts）。 */
+  /** CLI data directory used to persist theme preferences. */
   home: string;
   conversationId?: string;
   initialMessages?: HistoryMessage[];
   workspace?: string;
   theme: NonNullable<WelcomeProps["theme"]>;
   apiRequest?: typeof defaultApiRequest;
-  consumeSse?: (
-    body: ReadableStream<Uint8Array>,
-    onEvent: (event: AgentStreamEvent) => void | Promise<void>,
-  ) => Promise<void>;
-}
-
-function findPendingApproval(live: Turn | null): ApprovalStep | null {
-  if (!live) return null;
-  return (
-    live.steps.find((step): step is ApprovalStep => step.kind === "approval" && !step.resolved) ??
-    null
-  );
+  consumeSse?: ChatEventReader;
 }
 
 function terminalRows(stdout: NodeJS.WritableStream): number {
@@ -106,37 +95,23 @@ export default function App({
   const [expanded, setExpanded] = useState(false);
   const [transcriptVersion, setTranscriptVersion] = useState(0);
   const [menuIndex, setMenuIndex] = useState(0);
-  const [approvalMenuIndex, setApprovalMenuIndex] = useState(0);
-  const [approvalDebugExpanded, setApprovalDebugExpanded] = useState(false);
   const [dismissedInput, setDismissedInput] = useState<string | null>(null);
-  const [inputHistory, setInputHistory] = useState<string[]>([]);
-  const [historyIndex, setHistoryIndex] = useState<number | null>(null);
+  const inputHistory = useInputHistory();
   const [skills, setSkills] = useState<MentionableSkill[]>([]);
-  const draftRef = useRef("");
   const inputTouched = useRef(false);
-  const controllerRef = useRef<AbortController | null>(null);
-  const { pendingCount, waitForApproval, answerLocally } = useApprovalWaiter(state, apiRequest);
-  useEffect(() => () => controllerRef.current?.abort(), []);
-
-  // CLI-18：显式传入 --conversation 时跳过选择器；否则启动时拉取会话列表，交给用户续接或新建。
+  // An explicit conversation bypasses the startup picker.
   const explicitConversation = conversationId != null;
   const [uiMode, setUiMode] = useState("chat");
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [pickerIndex, setPickerIndex] = useState(0);
 
-  // CLI-19：步骤焦点导航状态，只作用于当前进行中的这一轮。
-  const [stepFocusActive, setStepFocusActive] = useState(false);
-  const [focusedStepIndex, setFocusedStepIndex] = useState(0);
-  const [focusOverrides, setFocusOverrides] = useState(() => new Set<string>());
-
-  const resetConversation = (id?: string, messages?: HistoryMessage[]) => {
-    controllerRef.current?.abort();
-    controllerRef.current = null;
+  function resetConversation(id?: string, messages?: HistoryMessage[]) {
+    cancelRequest();
     dispatch({ type: "RESET", conversationId: id, messages });
     setTranscriptVersion((value) => value + 1);
     setUiMode("chat");
     if ("isTTY" in stdout && stdout.isTTY) stdout.write("\x1b[2J\x1b[H");
-  };
+  }
   const commands = useSlashCommands({
     state,
     home,
@@ -155,15 +130,10 @@ export default function App({
     onExit: exit,
   });
   const { agent, theme } = commands;
-  const slashSuggestions =
-    !commands.panel && !commands.loading && dismissedInput !== input
-      ? commandSuggestions(input)
-      : [];
+  const showSuggestions = !commands.panel && !commands.loading && dismissedInput !== input;
+  const slashSuggestions = showSuggestions ? commandSuggestions(input) : [];
   const skillSuggestions =
-    !commands.panel &&
-    !commands.loading &&
-    dismissedInput !== input &&
-    slashSuggestions.length === 0
+    showSuggestions && slashSuggestions.length === 0
       ? mentionSuggestions(input, skills, agent)
       : [];
   const filteredItems = commands.panel?.items?.filter((item) =>
@@ -197,7 +167,7 @@ export default function App({
     setInput(value);
     setMenuIndex(0);
     setDismissedInput(null);
-    setHistoryIndex(null);
+    inputHistory.reset();
   };
   const closePanel = () => {
     commands.cancel();
@@ -208,83 +178,19 @@ export default function App({
     setMenuIndex(0);
   }, [commands.panel]);
 
-  const busy = session.status !== "idle";
+  const { busy, submit, abortTurn, cancelRequest, pendingCount, answerLocally } = useChatTurn({
+    state,
+    agent,
+    modelSelection: commands.selection,
+    workspace,
+    session,
+    dispatch,
+    apiRequest,
+    consumeSse,
+  });
   const live = session.live ? visibleLiveTurn(session.live) : null;
-  const toolSteps = live ? live.steps.filter((step) => step.kind === "tool") : [];
-  const focusedStepId = toolSteps[focusedStepIndex]?.id ?? null;
-  const liveActive = session.live !== null;
-  const pendingApproval = findPendingApproval(session.live);
-  useEffect(() => {
-    setApprovalMenuIndex(0);
-    setApprovalDebugExpanded(false);
-  }, [pendingApproval?.approvalId]);
-
-  const submit = useCallback(
-    async (message: string) => {
-      const trimmed = message.trim();
-      if (!trimmed || busy) return;
-      dispatch({ type: "SUBMIT", message: trimmed });
-      const controller = new AbortController();
-      controllerRef.current = controller;
-      try {
-        const response = await apiRequest(state, "/chat", {
-          method: "POST",
-          body: JSON.stringify({
-            message: trimmed,
-            agent,
-            modelSelection: commands.selection,
-            workspace,
-            conversationId: session.conversationId ?? undefined,
-          }),
-          signal: controller.signal,
-        });
-        if (!response.body)
-          throw new Error(cliTranslation("terminal-ui").catalog.chatStreamMissing);
-        await consumeSse(response.body, async (event) => {
-          if (controller.signal.aborted || controllerRef.current !== controller) return;
-          dispatch(event);
-          if (event.type === "approval_required") {
-            const decision = await waitForApproval(event.approvalId, controller.signal);
-            if (!decision || controller.signal.aborted) return;
-            if (decision.source === "local") {
-              await apiRequest(state, `/approvals/${encodeURIComponent(event.approvalId)}`, {
-                method: "POST",
-                body: JSON.stringify({ approved: decision.approved, remember: decision.remember }),
-                signal: controller.signal,
-              });
-            }
-            dispatch({
-              type: "APPROVAL_ANSWERED",
-              approvalId: event.approvalId,
-              approved: decision.approved,
-            });
-          }
-        });
-      } catch (error) {
-        if (!controller.signal.aborted)
-          dispatch({
-            type: "error",
-            message: error instanceof Error ? error.message : String(error),
-          });
-      } finally {
-        if (controllerRef.current === controller) {
-          controllerRef.current = null;
-          dispatch({ type: "TURN_SETTLED" });
-        }
-      }
-    },
-    [
-      state,
-      agent,
-      commands.selection,
-      workspace,
-      session.conversationId,
-      busy,
-      apiRequest,
-      consumeSse,
-      waitForApproval,
-    ],
-  );
+  const stepFocus = useLiveStepFocus(live);
+  const approval = useApprovalInput(session.live, answerLocally, abortTurn);
 
   // Load recent conversations without blocking startup when the list is empty or unavailable.
   useEffect(() => {
@@ -310,15 +216,6 @@ export default function App({
     };
   }, [explicitConversation, state, apiRequest]);
 
-  // 新一轮开始时重置上一轮遗留的步骤焦点状态，历史轮次本身不支持焦点导航。
-  useEffect(() => {
-    if (!liveActive) {
-      setStepFocusActive(false);
-      setFocusedStepIndex(0);
-      setFocusOverrides(new Set());
-    }
-  }, [liveActive]);
-
   const selectNewConversation = useCallback(() => setUiMode("chat"), []);
 
   const selectExistingConversation = useCallback(
@@ -342,11 +239,6 @@ export default function App({
     },
     [state, apiRequest],
   );
-
-  const abortTurn = () => {
-    controllerRef.current?.abort();
-    dispatch({ type: "ABORT_TURN", message: translate("turnAborted") });
-  };
 
   // Keep keyboard subscriptions stable across focus changes so input is never dropped.
   useInput((character, key) => {
@@ -372,40 +264,21 @@ export default function App({
       } else if (key.escape || (key.ctrl && character === "c")) exit();
       return;
     }
-    if (key.ctrl && character === "c" && pendingApproval) {
-      abortTurn();
-      return;
-    }
-    if (pendingApproval) {
-      if (key.ctrl && character === "d") setApprovalDebugExpanded((value) => !value);
-      else if (key.upArrow) setApprovalMenuIndex((index) => Math.max(0, index - 1));
-      else if (key.downArrow) {
-        const count = approvalOptionsFor(pendingApproval.payload).length;
-        setApprovalMenuIndex((index) => Math.min(count - 1, index + 1));
-      } else if (key.return) {
-        const options = approvalOptionsFor(pendingApproval.payload);
-        const choice = options[approvalMenuIndex] ?? options[0] ?? { id: "no" as const };
-        const approved = choice.id === "yes" || choice.id === "yes_remember";
-        const remember = choice.id === "yes_remember" || choice.id === "no_remember";
-        answerLocally(approved, remember);
-      } else if (/^y$/i.test(character)) answerLocally(true);
-      else if (/^n$/i.test(character) || key.escape) answerLocally(false);
-      return;
-    }
+    if (approval.handleInput(character, key)) return;
     if (key.ctrl && character === "c") {
       if (busy) abortTurn();
       else if (input) changeInput("");
       else exit();
       return;
     }
-    if (key.escape && !stepFocusActive) {
+    if (key.escape && !stepFocus.active) {
       if (busy) abortTurn();
       else if (slashSuggestions.length || skillSuggestions.length) setDismissedInput(input);
       return;
     }
     if (key.ctrl && character === "o") {
       setExpanded((value) => !value);
-      setFocusOverrides(new Set());
+      stepFocus.resetOverrides();
       return;
     }
     if (key.tab) {
@@ -419,96 +292,35 @@ export default function App({
         if (selected) insertSkillMention(selected);
         return;
       }
-      if (stepFocusActive) setStepFocusActive(false);
-      else if (toolSteps.length > 0) {
-        setStepFocusActive(true);
-        setFocusedStepIndex(0);
-      }
+      stepFocus.toggle();
       return;
     }
-    if (!busy && !stepFocusActive && (key.upArrow || key.downArrow)) {
+    if (!busy && !stepFocus.active && (key.upArrow || key.downArrow)) {
       const pickerCount = slashSuggestions.length || skillSuggestions.length;
       if (pickerCount) {
         setMenuIndex((activeMenuIndex + (key.upArrow ? -1 : 1) + pickerCount) % pickerCount);
-      } else if (inputHistory.length) {
-        if (historyIndex === null) draftRef.current = input;
-        const next = key.upArrow
-          ? Math.max(0, (historyIndex ?? inputHistory.length) - 1)
-          : Math.min(inputHistory.length, (historyIndex ?? inputHistory.length) + 1);
-        setHistoryIndex(next === inputHistory.length ? null : next);
-        setInput(next === inputHistory.length ? draftRef.current : (inputHistory[next] ?? ""));
-        setDismissedInput(
-          next === inputHistory.length ? draftRef.current : (inputHistory[next] ?? ""),
-        );
+      } else {
+        const recalled = inputHistory.recall(key.upArrow ? -1 : 1, input);
+        if (recalled !== null) {
+          setInput(recalled);
+          setDismissedInput(recalled);
+        }
       }
       return;
     }
-    if (stepFocusActive) {
-      if (key.escape) {
-        setStepFocusActive(false);
-        return;
-      }
-      if (key.upArrow || character === "k") {
-        setFocusedStepIndex((index) => Math.max(0, index - 1));
-        return;
-      }
-      if (key.downArrow || character === "j") {
-        setFocusedStepIndex((index) => Math.min(toolSteps.length - 1, index + 1));
-        return;
-      }
-      if (key.return || character === " ") {
-        const id = toolSteps[focusedStepIndex]?.id;
-        if (id !== undefined)
-          setFocusOverrides((previous) => {
-            const next = new Set(previous);
-            if (next.has(id)) next.delete(id);
-            else next.add(id);
-            return next;
-          });
-      }
-    }
+    stepFocus.handleInput(character, key);
   });
 
-  const history = transcriptItems(session.turns, session.live);
   return (
     <Box flexDirection="column">
-      <Static key={transcriptVersion} items={history}>
-        {(item, index) => {
-          if (item.kind === "welcome")
-            return (
-              <Welcome
-                key="welcome"
-                {...{ agent, version, cwd, theme, workbenchCommand }}
-                model={commands.modelLabel}
-              />
-            );
-          if (item.kind === "user")
-            return (
-              <Text key={index} color="blue">
-                {"› "}
-                {item.text}
-              </Text>
-            );
-          if (item.kind === "step")
-            return <StepRow key={index} step={item.step} expanded={expanded} theme={theme} />;
-          if (item.kind === "approval")
-            return <ApprovalCard key={index} {...item.step} theme={theme} />;
-          if (item.kind === "note")
-            return (
-              <Text key={index} dimColor>
-                {item.step.source === "classifier" ? "✦ " : "· "}
-                {item.step.text}
-              </Text>
-            );
-          if (item.kind === "answer")
-            return <Text key={index}>{renderMarkdown(item.text, theme)}</Text>;
-          return (
-            <Text key={index} color="red">
-              {item.text}
-            </Text>
-          );
-        }}
-      </Static>
+      <ChatTranscript
+        key={transcriptVersion}
+        turns={session.turns}
+        live={session.live}
+        expanded={expanded}
+        theme={theme}
+        welcome={{ agent, version, cwd, workbenchCommand, model: commands.modelLabel }}
+      />
       {uiMode === "picker" ? (
         <ConversationPicker
           conversations={conversations}
@@ -528,12 +340,12 @@ export default function App({
               live={live}
               expanded={expanded}
               theme={theme}
-              stepFocusActive={stepFocusActive}
-              focusedStepId={focusedStepId}
-              focusOverrides={focusOverrides}
+              stepFocusActive={stepFocus.active}
+              focusedStepId={stepFocus.focusedStepId}
+              focusOverrides={stepFocus.overrides}
               maxRows={Math.max(6, rows - 7)}
-              approvalFocusedIndex={approvalMenuIndex}
-              approvalDebugExpanded={approvalDebugExpanded}
+              approvalFocusedIndex={approval.focusedIndex}
+              approvalDebugExpanded={approval.debugExpanded}
             />
           ) : null}
           {commands.panel ? (
@@ -578,15 +390,12 @@ export default function App({
               inputTouched.current = true;
               setInput("");
               setMenuIndex(0);
-              setHistoryIndex(null);
-              setInputHistory((items) =>
-                items.at(-1) === message ? items : [...items.slice(-199), message],
-              );
+              inputHistory.record(message);
               if (message.trim().startsWith("/")) void commands.execute(message);
               else void submit(message);
             }}
             disabled={busy || commands.loading}
-            focused={!stepFocusActive && (!commands.panel || Boolean(commands.panel.items))}
+            focused={!stepFocus.active && (!commands.panel || Boolean(commands.panel.items))}
             placeholder={translate(commands.panel?.items ? "filterPrompt" : "chatPrompt")}
             color={theme.color}
           />
@@ -594,7 +403,7 @@ export default function App({
             conversationId={session.conversationId}
             pendingApprovals={pendingCount}
             busy={busy}
-            stepFocusActive={stepFocusActive}
+            stepFocusActive={stepFocus.active}
             model={commands.modelLabel}
             agent={commands.agent}
           />

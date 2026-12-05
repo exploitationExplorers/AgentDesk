@@ -228,6 +228,35 @@ test("输入→提交→流式文本→落入历史", async () => {
   instance.unmount();
 });
 
+test("recalling a sent message preserves the unsent draft", async () => {
+  const sent: unknown[] = [];
+  const base = makeApiRequest();
+  const instance = render(
+    createElement(App, {
+      state: testState,
+      home: "test-home",
+      conversationId: "history-conversation",
+      theme,
+      apiRequest: mockApi(async (state, path, options) => {
+        if (path === "/chat") sent.push(readBody(options).message);
+        return base(state, path, options);
+      }),
+      consumeSse: makeConsumeSse([{ type: "done", messageId: "history-answer" }]),
+    }),
+  );
+  await typeAndSubmit(instance, "sent question");
+  await waitFor(instance, (frame) => sent.length === 1 && frame.includes("空闲"));
+  instance.stdin.write("unsent draft");
+  await waitFor(instance, (frame) => frame.includes("unsent draft"));
+  instance.stdin.write("\x1b[A");
+  await waitFor(instance, (frame) => !frame.includes("unsent draft"));
+  instance.stdin.write("\x1b[B");
+  await waitFor(instance, (frame) => frame.includes("unsent draft"));
+  instance.stdin.write("\r");
+  await waitFor(instance, () => sent.length === 2);
+  assert.deepEqual(sent, ["sent question", "unsent draft"]);
+});
+
 test("工具调用卡片与审批卡片：批准后继续流式输出并落入历史", async () => {
   let approved: boolean | undefined;
   const events: AgentStreamEvent[] = [
