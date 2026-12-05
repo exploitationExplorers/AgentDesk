@@ -13,7 +13,7 @@ const localeRestrictions = [
 ];
 const visibleAsciiText = "/[A-Za-z]/";
 const uiCopyAttribute =
-  "JSXAttribute[name.name=/^(alt|aria-label|aria-description|aria-valuetext|placeholder|title)$/]";
+  "JSXAttribute[name.name=/^(alt|aria-label|aria-description|aria-valuetext|accessibilityLabel|accessibilityHint|placeholder|title)$/]";
 
 function requireLocaleCatalog(selectors) {
   return [
@@ -93,7 +93,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["apps/desktop/src/features/team/**/*.{ts,tsx}"],
+    files: ["apps/desktop/src/features/team/**/*.{ts,tsx}", "apps/mobile/{app,src}/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-syntax": requireLocaleCatalog([
         ...localeRestrictions,

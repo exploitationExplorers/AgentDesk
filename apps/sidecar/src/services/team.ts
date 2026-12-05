@@ -10,6 +10,7 @@ import {
   teamRepositories,
   teamRepositoryKey,
   TeamMessageInput,
+  TeamTaskFollowUpInput,
   TeamTaskInput,
   TeamTaskPlanInput,
   TeamCredentialInput,
@@ -31,6 +32,7 @@ import type { Db } from "../db/client";
 import { businessDatabase, type BusinessDatabase } from "../db/business-database";
 import { sqliteDocuments } from "./storage/async-documents";
 import type { AsyncDocumentRepository, TaskPersistence } from "./storage/async-ports";
+import { appendTeamMessage, postTeamMessage } from "./team-discussion";
 import { TeamExecutionHistory } from "./team-execution-history";
 import { TeamMobileDevices, type TeamCredential } from "./team-mobile-devices";
 import { blockAssignedTasks, expireTaskLeases } from "./team-task-lease";
@@ -225,29 +227,8 @@ export class TeamService {
     return { record, me };
   }
   private async audit(record: RoomRecord, content: string) {
-    this.append(record, "system", record.room.ownerId, content);
+    appendTeamMessage(record, "system", record.room.ownerId, content);
     await this.records.put(record);
-  }
-  private append(
-    record: RoomRecord,
-    kind: TeamMessage["authorKind"],
-    authorId: string,
-    content: string,
-    extra: { replyToId?: string; mentionIds?: string[] } = {},
-  ) {
-    const message: TeamMessage = {
-      id: randomUUID(),
-      roomId: record.id,
-      seq: (record.messages.at(-1)?.seq ?? 0) + 1,
-      authorId,
-      authorKind: kind,
-      content,
-      mentionIds: extra.mentionIds ?? [],
-      replyToId: extra.replyToId,
-      createdAt: now(),
-    };
-    record.messages.push(message);
-    return message;
   }
   async create(raw: unknown): Promise<TeamSession> {
     const input = TeamRoomInput.parse(raw);
@@ -407,30 +388,21 @@ export class TeamService {
       .immediate();
   }
   async message(actor: TeamActor, raw: unknown) {
-    const input = TeamMessageInput.parse(raw);
+    return this.postMessage(actor, TeamMessageInput.parse(raw));
+  }
+  async followUp(actor: TeamActor, taskId: string, raw: unknown) {
+    if (actor.kind !== "human") {
+      throw new AppError(ErrorCode.Forbidden, "Task follow-ups require a member session");
+    }
+    const input = TeamTaskFollowUpInput.parse(raw);
+    return this.postMessage(actor, { ...input, mentionIds: [] }, taskId);
+  }
+  private postMessage(actor: TeamActor, input: TeamMessageInput, taskId?: string) {
     return this.business
       .transaction(async () => {
         const { record } = await this.access(actor);
-        const key = `${actor.memberId}:${actor.kind}:${input.requestId}`;
-        const fingerprint = digest(JSON.stringify(input));
-        const receipt = record.receipts[key];
-        if (receipt) {
-          if (receipt.fingerprint !== fingerprint) fail("请求 ID 已用于另一条消息");
-          return record.messages.find((message) => message.id === receipt.messageId)!;
-        }
-        if (input.replyToId && !record.messages.some((message) => message.id === input.replyToId))
-          fail("引用不属于当前项目", ErrorCode.BadRequest);
-        if (
-          input.mentionIds.some(
-            (id) => !record.members.some((member) => member.id === id && !member.revoked),
-          )
-        )
-          fail("点名成员不属于当前项目", ErrorCode.BadRequest);
-        // 聊天限额不能阻断撤权、停止任务等必要的系统审计记录。
-        if (record.messages.length >= 2000) fail("项目消息达到上限，请备份记录后新建项目");
-        const message = this.append(record, actor.kind, actor.memberId, input.content, input);
-        record.receipts[key] = { fingerprint, messageId: message.id };
-        await this.records.put(record);
+        const { message, created } = postTeamMessage(record, actor, input, taskId);
+        if (created) await this.records.put(record);
         return message;
       })
       .immediate();

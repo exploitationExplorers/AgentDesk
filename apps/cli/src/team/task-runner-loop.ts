@@ -98,13 +98,16 @@ async function runTeamClaim(
       repo,
       config,
       signal,
-      discussion: context.messages.slice(-30).map((message) => ({
-        author:
-          context.members.find((member) => member.id === message.authorId)?.name ??
-          catalog.discussionFallback,
-        kind: message.authorKind,
-        content: message.content.slice(0, 2000),
-      })),
+      discussion: context.messages
+        .filter((message) => !message.taskId || message.taskId === claim.task.id)
+        .slice(-30)
+        .map((message) => ({
+          author:
+            context.members.find((member) => member.id === message.authorId)?.name ??
+            catalog.discussionFallback,
+          kind: message.authorKind,
+          content: message.content.slice(0, 2000),
+        })),
       confirm: async (message) =>
         (await question(translate("confirmPrompt", { message }), { signal })) === "yes",
       summarize: () => question(catalog.summaryPrompt, { signal }),

@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
-import { TeamMobileSession, TeamOperation } from "@agentdesk/shared";
+import {
+  TeamDetail,
+  TeamMessage,
+  TeamMobileSession,
+  TeamOperation,
+  TeamSession,
+} from "@agentdesk/shared";
 import { openDatabase } from "../src/db/client";
 import { TeamService } from "../src/services/team";
 import { createTeamApp } from "../src/team-app";
@@ -54,6 +60,45 @@ it("pairs once, isolates projects, restricts writes and closes only the revoked 
       assigneeId: owner.member.id,
       acceptance: ["A single device can be disconnected"],
     });
+    const foreignTask = await service.createTask(await service.authenticate(other.token), {
+      title: "Foreign task",
+      instructions: "This task belongs to a separate project",
+      assigneeId: other.member.id,
+      acceptance: ["Project tasks remain isolated"],
+    });
+    const followUpPath = `/tasks/${task.id}/follow-ups`;
+    const agentPairing = await request("/pairing-code", owner.token, {});
+    const { code: agentCode } = await agentPairing.json();
+    const pairedAgent = await request("/pair", undefined, { code: agentCode, name: "Agent" });
+    const agent = TeamSession.parse(await pairedAgent.json());
+    const followUp = { requestId: randomUUID(), content: "What did the latest check find?" };
+    expect((await request("/messages", mobile.token, followUp)).status).toBe(403);
+    expect((await request(followUpPath, agent.token, followUp)).status).toBe(403);
+    expect(
+      (await request(`/tasks/${foreignTask.id}/follow-ups`, mobile.token, followUp)).status,
+    ).toBe(404);
+    expect(
+      (await request(followUpPath, mobile.token, { ...followUp, taskId: foreignTask.id })).status,
+    ).toBe(400);
+    const submissions = await Promise.all([
+      request(followUpPath, mobile.token, followUp),
+      request(followUpPath, owner.token, followUp),
+    ]);
+    expect(submissions.map((response) => response.status)).toEqual([201, 201]);
+    const [first, retry] = await Promise.all(
+      submissions.map(async (response) => TeamMessage.parse(await response.json())),
+    );
+    expect(first).toMatchObject({
+      taskId: task.id,
+      authorId: owner.member.id,
+      content: followUp.content,
+    });
+    expect(retry).toEqual(first);
+    expect(
+      (await request(followUpPath, mobile.token, { ...followUp, content: "Changed message" })).ok,
+    ).toBe(false);
+    const discussion = TeamDetail.parse(await (await request("/room", owner.token)).json());
+    expect(discussion.messages.filter((message) => message.taskId === task.id)).toEqual([first]);
     for (const token of [mobile.token, owner.token]) {
       const response = await request(`/tasks/${task.id}/events/stream`, token);
       expect(response.status).toBe(200);
@@ -65,6 +110,7 @@ it("pairs once, isolates projects, restricts writes and closes only the revoked 
     expect((await request(revokePath, owner.token, {})).status).toBe(200);
     expect((await readers[0]?.read())?.done).toBe(true);
     expect((await request("/room", mobile.token)).status).toBe(401);
+    expect((await request(followUpPath, mobile.token, followUp)).status).toBe(401);
     expect((await request("/room", owner.token)).status).toBe(200);
   } finally {
     controller.abort();

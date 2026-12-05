@@ -85,6 +85,7 @@
     "error": "无法更新移动设备，请重试。"
   },
   "page": {
+    "taskFollowUp": "任务追问 · {{task}}",
     "close": "关闭",
     "teamDevelopment": "团队开发",
     "localChat": "本地群聊",

@@ -85,6 +85,7 @@
     "error": "Could not update mobile devices. Try again."
   },
   "page": {
+    "taskFollowUp": "Task follow-up · {{task}}",
     "close": "Close",
     "teamDevelopment": "Team development",
     "localChat": "Local chat",

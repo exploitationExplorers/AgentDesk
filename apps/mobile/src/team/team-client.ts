@@ -2,20 +2,34 @@ import {
   TeamCredentialInput,
   TeamDetail,
   TeamExecutionPage,
+  TeamMessage,
   TeamMobileDeviceCode,
   TeamMobileSession,
   TeamOperation,
   TeamSession,
   TeamTask,
   type TeamMobileApprovalInput,
+  type TeamTaskFollowUpInput,
 } from "@agentdesk/shared";
-import type { ZodType } from "zod";
 import type { TeamMobileNotificationRegistration } from "@agentdesk/shared";
 import { z } from "zod";
 import { emptyExecutionHistory, mergeExecutionPage } from "./team-execution-history";
 import { readExecutionStream } from "./team-execution-stream";
+import { createTeamRequest, teamOrigin, TeamClientError, type TeamFetch } from "./team-http";
+
+export { teamOrigin, TeamClientError, type TeamIssue } from "./team-http";
 
 const TeamProjectSnapshot = TeamDetail.pick({ room: true, me: true }).extend({
+  messages: z.preprocess(
+    (value) =>
+      Array.isArray(value)
+        ? value.filter(
+            (message: unknown) =>
+              typeof message === "object" && message !== null && "taskId" in message,
+          )
+        : value,
+    TeamMessage.array().default([]),
+  ),
   tasks: z.array(
     TeamTask.pick({
       id: true,
@@ -29,14 +43,6 @@ const TeamProjectSnapshot = TeamDetail.pick({ room: true, me: true }).extend({
 });
 export type TeamProjectSnapshot = z.infer<typeof TeamProjectSnapshot>;
 
-export type TeamIssue = "invalidAddress" | "invalidInvite" | "sessionExpired" | "unavailable";
-
-export class TeamClientError extends Error {
-  constructor(readonly issue: TeamIssue) {
-    super(issue);
-  }
-}
-
 export interface TeamConnection {
   origin: string;
   token: string;
@@ -46,72 +52,8 @@ export interface TeamConnection {
   deviceId?: string;
 }
 
-type TeamFetch = (
-  url: string,
-  options: {
-    method: "GET" | "POST";
-    redirect: "error";
-    credentials: "omit";
-    headers: Record<string, string>;
-    body?: string;
-    signal?: AbortSignal;
-  },
-) => Promise<{
-  ok: boolean;
-  status: number;
-  json(): Promise<unknown>;
-  headers?: Pick<Headers, "get">;
-  body?: ReadableStream<Uint8Array> | null;
-}>;
-
-export function teamOrigin(address: string): string {
-  let url: URL;
-  try {
-    url = new URL(address.trim());
-  } catch {
-    throw new TeamClientError("invalidAddress");
-  }
-  if (
-    url.protocol !== "https:" ||
-    url.username ||
-    url.password ||
-    url.pathname !== "/" ||
-    url.search ||
-    url.hash ||
-    url.origin.length > 300
-  ) {
-    throw new TeamClientError("invalidAddress");
-  }
-  return url.origin;
-}
-
 export function createTeamClient(fetchTeam: TeamFetch) {
-  async function request<T>(
-    origin: string,
-    path: string,
-    schema: ZodType<T>,
-    options: { token?: string; body?: unknown; signal?: AbortSignal },
-  ): Promise<T> {
-    const response = await fetchTeam(`${teamOrigin(origin)}/team-api/v1${path}`, {
-      method: options.body === undefined ? "GET" : "POST",
-      redirect: "error",
-      credentials: "omit",
-      headers: {
-        Accept: "application/json",
-        ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
-        ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
-      },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      signal: options.signal,
-    });
-    if (response.status === 401 || response.status === 403) {
-      throw new TeamClientError(options.token ? "sessionExpired" : "invalidInvite");
-    }
-    if (!response.ok) throw new TeamClientError("unavailable");
-    const result = schema.safeParse(await response.json());
-    if (!result.success) throw new TeamClientError("unavailable");
-    return result.data;
-  }
+  const request = createTeamRequest(fetchTeam);
 
   return {
     async join(address: string, name: string, code: string, signal?: AbortSignal) {
@@ -221,6 +163,35 @@ export function createTeamClient(fetchTeam: TeamFetch) {
         },
       );
     },
+    async postFollowUp(
+      connection: TeamConnection,
+      taskId: string,
+      body: TeamTaskFollowUpInput,
+      signal: AbortSignal,
+    ) {
+      const message = await request(
+        connection.origin,
+        `/tasks/${encodeURIComponent(taskId)}/follow-ups`,
+        TeamMessage,
+        {
+          token: connection.token,
+          body,
+          signal,
+          // Older services forbid this device route while the project session is still valid.
+          forbiddenMeansUnavailable: true,
+        },
+      );
+      if (
+        message.roomId !== connection.roomId ||
+        message.taskId !== taskId ||
+        message.authorId !== connection.memberId ||
+        message.authorKind !== "human" ||
+        message.content !== body.content
+      ) {
+        throw new TeamClientError("unavailable");
+      }
+      return message;
+    },
     async room(connection: TeamConnection, signal?: AbortSignal) {
       const { origin, token, roomId, memberId } = connection;
       const detail = await request(origin, "/room", TeamProjectSnapshot, { token, signal });
@@ -229,7 +200,8 @@ export function createTeamClient(fetchTeam: TeamFetch) {
         detail.me.id !== memberId ||
         detail.me.roomId !== roomId ||
         detail.room.id !== roomId ||
-        detail.tasks.some((task) => task.roomId !== roomId)
+        detail.tasks.some((task) => task.roomId !== roomId) ||
+        detail.messages.some((message) => message.roomId !== roomId)
       ) {
         throw new TeamClientError("sessionExpired");
       }

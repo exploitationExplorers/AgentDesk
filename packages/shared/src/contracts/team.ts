@@ -73,15 +73,20 @@ export const TeamMember = z.object({
 export type TeamMember = z.infer<typeof TeamMember>;
 export const TeamSession = z.object({ token: z.string(), member: TeamMember, room: TeamRoom });
 export type TeamSession = z.infer<typeof TeamSession>;
+export const TeamMessageContentLimit = 12000;
 export const TeamMessageInput = z.strictObject({
   requestId: Id,
-  content: Text.max(12000),
+  content: Text.max(TeamMessageContentLimit),
   replyToId: Id.optional(),
   mentionIds: z.array(Id).max(30).default([]),
 });
+export type TeamMessageInput = z.infer<typeof TeamMessageInput>;
+export const TeamTaskFollowUpInput = TeamMessageInput.pick({ requestId: true, content: true });
+export type TeamTaskFollowUpInput = z.infer<typeof TeamTaskFollowUpInput>;
 export const TeamMessage = TeamMessageInput.omit({ requestId: true }).extend({
   id: Id,
   roomId: Id,
+  taskId: z.uuid().optional(),
   seq: z.number().int().positive(),
   authorId: Id,
   authorKind: z.enum(["human", "agent", "system"]),

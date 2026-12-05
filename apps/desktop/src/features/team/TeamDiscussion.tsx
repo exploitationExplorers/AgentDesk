@@ -15,6 +15,7 @@ interface TeamDiscussionProps {
 export function TeamDiscussion({ data, discussion, onMessageAction }: TeamDiscussionProps) {
   const { t, i18n } = useTranslation("team");
   const owner = data.me.role === "owner";
+  const taskTitles = new Map(data.tasks.map((task) => [task.id, task.title]));
   const { draft, setDraft, reply, setReply, mentions, setMentions, bottom, sending, submitDraft } =
     discussion;
   return (
@@ -49,6 +50,11 @@ export function TeamDiscussion({ data, discussion, onMessageAction }: TeamDiscus
                 </span>
               </div>
               <div className="cc-bubble">
+                {message.taskId && taskTitles.has(message.taskId) ? (
+                  <p className="mb-2 text-xs text-muted">
+                    {t("page.taskFollowUp", { task: taskTitles.get(message.taskId) })}
+                  </p>
+                ) : null}
                 {message.replyToId ? (
                   <a
                     className="cc-quote"

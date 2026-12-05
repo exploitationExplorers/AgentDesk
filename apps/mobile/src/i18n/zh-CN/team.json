@@ -1,4 +1,15 @@
 {
+  "followUp": {
+    "title": "任务追问",
+    "draftLabel": "发到项目讨论的消息",
+    "placeholder": "对这项任务提问",
+    "empty": "这项任务还没有追问。",
+    "send": "发送追问",
+    "sending": "发送中…",
+    "sent": "已发送到项目讨论。",
+    "failed": "暂时无法确认消息已送达。请在连接恢复后重试。",
+    "unavailable": "正在等待任务恢复可访问。草稿仍在这里。"
+  },
   "projects": "团队项目",
   "join": "加入项目",
   "address": "团队服务地址（HTTPS）",

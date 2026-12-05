@@ -25,6 +25,12 @@ After a stream closes, the app hides records until access is confirmed again,
 then resumes from the last successful cursor. Records stay in memory while
 the task is open. Only connection credentials are saved in native secure storage.
 
+Open a task to read and send follow-ups. The project discussion on desktop
+labels each follow-up with its task title. An unsent draft stays in the task
+view during temporary disconnects. If delivery is uncertain, sending the same
+draft again reuses its request ID. The desktop runner reads follow-ups for its
+task when it loads project context at the start of a run.
+
 Device pairing creates a revocable device credential. Owner devices can review
 pending operations and approve or reject them. Approval links contain only the
 room and operation IDs; the app resolves them against saved connections and

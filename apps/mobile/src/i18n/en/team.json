@@ -1,4 +1,15 @@
 {
+  "followUp": {
+    "title": "Task follow-ups",
+    "draftLabel": "Message for the project discussion",
+    "placeholder": "Ask about this task",
+    "empty": "No follow-ups for this task yet.",
+    "send": "Send follow-up",
+    "sending": "Sending…",
+    "sent": "Sent to the project discussion.",
+    "failed": "Could not confirm delivery. Retry when connected.",
+    "unavailable": "Waiting for task access. Your draft is available here."
+  },
   "projects": "Team projects",
   "join": "Join a project",
   "address": "Team server (HTTPS)",

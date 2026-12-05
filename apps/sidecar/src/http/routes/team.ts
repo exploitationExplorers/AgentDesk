@@ -10,6 +10,7 @@ import { streamTeamExecution } from "../team-execution-sse";
 
 const executionCursor = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const mobileReadPath = /^\/team-api\/v1\/(?:room|tasks\/[^/]+\/events(?:\/stream)?)$/;
+const mobileFollowUpPath = /^\/team-api\/v1\/tasks\/[^/]+\/follow-ups$/;
 const mobileApprovalPath = /^\/team-api\/v1\/mobile-approvals(?:\/[^/]+)?$/;
 
 const safeEqual = (left: string, right: string) => {
@@ -68,8 +69,10 @@ export function teamRoutes(
         c.req.path === `/team-api/v1/mobile-devices/${actor.deviceId}/revoke`;
       const canRegisterNotifications =
         c.req.method === "POST" && c.req.path === "/team-api/v1/mobile-notifications";
+      const canFollowUp = c.req.method === "POST" && mobileFollowUpPath.test(c.req.path);
       if (
         !canRead &&
+        !canFollowUp &&
         !canRevokeSelf &&
         !canRegisterNotifications &&
         !mobileApprovalPath.test(c.req.path)
@@ -131,6 +134,12 @@ export function teamRoutes(
   );
   app.post("/repositories", async (c) =>
     c.json(await service.addRepository(c.get("actor"), await c.req.json()), 201),
+  );
+  app.post("/tasks/:id/follow-ups", async (c) =>
+    c.json(
+      await service.followUp(c.get("actor"), z.uuid().parse(c.req.param("id")), await c.req.json()),
+      201,
+    ),
   );
   app.post("/tasks", async (c) =>
     c.json(await service.createTask(c.get("actor"), await c.req.json()), 201),

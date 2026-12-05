@@ -55,6 +55,43 @@ describe("mobile team client", () => {
     );
   });
 
+  it("binds follow-up receipts to the active member and task", async () => {
+    const taskId = "93534c54-0187-41be-8d70-08f01766f8bf";
+    const input = { requestId: "request-1", content: "What changed?" };
+    const receipt = {
+      id: "message-1",
+      roomId: connection.roomId,
+      taskId,
+      seq: 1,
+      authorId: connection.memberId,
+      authorKind: "human",
+      createdAt: room.createdAt,
+      mentionIds: [],
+      content: input.content,
+    };
+    const fetchTeam = vi
+      .fn()
+      .mockResolvedValue({ ok: true, status: 201, json: async () => receipt });
+    const client = createTeamClient(fetchTeam);
+    const signal = new AbortController().signal;
+    await expect(client.postFollowUp(connection, taskId, input, signal)).resolves.toEqual(receipt);
+    await expect(client.postFollowUp(connection, "foreign-task", input, signal)).rejects.toThrow(
+      "unavailable",
+    );
+    expect(fetchTeam).toHaveBeenCalledWith(
+      `${connection.origin}/team-api/v1/tasks/${taskId}/follow-ups`,
+      expect.objectContaining({ method: "POST", body: JSON.stringify(input), signal }),
+    );
+    fetchTeam.mockResolvedValue({ ok: false, status: 403 });
+    await expect(client.postFollowUp(connection, taskId, input, signal)).rejects.toThrow(
+      "unavailable",
+    );
+    fetchTeam.mockResolvedValue({ ok: false, status: 401 });
+    await expect(client.postFollowUp(connection, taskId, input, signal)).rejects.toThrow(
+      "sessionExpired",
+    );
+  });
+
   it("rejects an authenticated response from a different project or member", async () => {
     const fetchTeam = vi.fn().mockResolvedValue({
       ok: true,
@@ -94,6 +131,7 @@ describe("mobile team client", () => {
     await expect(createTeamClient(fetchTeam).room(connection)).resolves.toEqual({
       room,
       me: member,
+      messages: [],
       tasks: [task],
     });
   });

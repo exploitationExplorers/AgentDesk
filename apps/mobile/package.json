@@ -12,6 +12,7 @@
     "@agentdesk/shared": "workspace:*",
     "expo": "55.0.32",
     "expo-constants": "~55.0.17",
+    "expo-crypto": "~55.0.19",
     "expo-linking": "~55.0.17",
     "expo-localization": "~55.0.19",
     "expo-notifications": "~0.32.17",

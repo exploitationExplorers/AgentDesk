@@ -5,6 +5,7 @@ import type { TeamConnection } from "./team-client";
 import { teamLayout } from "./team-layout";
 import { useTeamProject } from "./use-team-project";
 import { TeamApprovals } from "./TeamApprovals";
+import { TaskFollowUp } from "./TaskFollowUp";
 
 export function TeamProject({
   connection,
@@ -100,6 +101,17 @@ export function TeamProject({
           ))}
           <Button onPress={() => setTaskId(null)} title={labels.closeExecution} />
         </View>
+      )}
+      {taskId && (
+        <TaskFollowUp
+          key={taskId}
+          connection={connection}
+          taskId={taskId}
+          messages={project?.detail.messages.filter((message) => message.taskId === taskId) ?? []}
+          available={Boolean(task && project?.taskId === taskId && !busy)}
+          onSent={refresh}
+          onExpired={onExpired}
+        />
       )}
       <Button disabled={busy} onPress={() => onForget(connection.memberId)} title={labels.forget} />
     </>

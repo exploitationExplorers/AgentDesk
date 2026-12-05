@@ -1,0 +1,6 @@
+{
+  "requestConflict": "请求 ID 已用于另一条消息",
+  "foreignReply": "引用不属于当前项目",
+  "foreignMention": "点名成员不属于当前项目",
+  "messageLimit": "项目消息达到上限，请备份记录后新建项目"
+}
