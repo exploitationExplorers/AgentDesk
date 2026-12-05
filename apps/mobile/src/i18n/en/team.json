@@ -18,6 +18,7 @@
   "forget": "Remove from this device",
   "connectionLimit": "Remove a saved project before joining another.",
   "approvalLinkUnavailable": "This approval link does not match a saved project.",
+  "approvalNotificationChannel": "Operations approvals",
   "approvals": {
     "title": "Operations approvals",
     "all": "Pending approvals",

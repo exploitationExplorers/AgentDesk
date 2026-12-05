@@ -18,6 +18,7 @@
   "forget": "从此设备移除",
   "connectionLimit": "请先移除一个已保存的项目，再加入新项目。",
   "approvalLinkUnavailable": "此审批链接与已保存的项目不匹配。",
+  "approvalNotificationChannel": "运营审批",
   "approvals": {
     "title": "运营审批",
     "all": "待审批事项",

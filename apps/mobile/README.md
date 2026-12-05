@@ -32,6 +32,15 @@ reloads the authoritative server state before showing a decision.
 
 Owner devices can register Expo push tokens. The team service sends best-effort
 approval notifications through Expo Push Service, and notification taps reopen
-the approval by its IDs. Configure an EAS project ID and build a native iOS or
-Android app to validate remote push delivery; Web and Expo Go do not provide the
-same production push path.
+the approval by its IDs. Link the app to an EAS project and configure APNs or
+FCM credentials for the platform under test. Build and install the native app
+before testing remote push delivery. On Android, the app creates the operations
+approval channel before asking for permission. Without a project ID, approval
+polling is available and the app skips the notification prompt.
+
+For device acceptance, pair an owner device and allow notifications. Send a new
+approval from a second authenticated session while the app is in the background.
+Tap the notification and check that the app opens the matching approval and
+fetches its current status. Repeat with the app closed before tapping. Deny
+notifications and confirm that pending approvals still appear in the app. Use a
+test project for these checks.
