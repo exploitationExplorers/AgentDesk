@@ -5,6 +5,7 @@ import { rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { cliTranslation } from "../src/i18n/i18n.js";
 import { claimState, publishState, readState, type CliState } from "../src/state.js";
 
 function fixture() {
@@ -126,9 +127,20 @@ test("退避期间实例所有权改变，后续不覆盖其他实例", async ()
         },
       },
     ),
-    /所有权已改变/,
+    (error) =>
+      error instanceof Error &&
+      error.message === cliTranslation("local-state").catalog.ownershipChanged,
   );
   assert.equal(attempts, 1);
   assert.deepEqual(readState(home), other);
   assert.deepEqual(readdirSync(home), ["service.json"]);
+});
+
+test("损坏状态文件使用本地化诊断并保留路径上下文", () => {
+  const home = mkdtempSync(join(tmpdir(), "agentdesk-state-invalid-"));
+  writeFileSync(join(home, "service.json"), "not-json");
+  const expected = cliTranslation("local-state").translate("readFailed", {
+    path: join(home, "service.json"),
+  });
+  assert.throws(() => readState(home), { message: expected });
 });

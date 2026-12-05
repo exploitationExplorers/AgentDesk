@@ -175,5 +175,9 @@ test("runningState 在服务已运行时直接复用，不创建第二个实例"
 test("损坏状态文件明确失败，不静默覆盖", async () => {
   const home = homeDir();
   writeFileSync(join(home, "service.json"), '{"token":"private-value"}');
-  assert.throws(() => readState(home), /格式无效/);
+  assert.throws(() => readState(home), {
+    message: cliTranslation("local-state").translate("invalidFormat", {
+      path: join(home, "service.json"),
+    }),
+  });
 });

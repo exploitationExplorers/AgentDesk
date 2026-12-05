@@ -4,6 +4,7 @@ import { rename, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { cliTranslation } from "./i18n/i18n.js";
 
 export interface CliState {
   schemaVersion: number;
@@ -30,15 +31,16 @@ export function ensureHome(home: string) {
 
 export function readState(home: string): CliState | null {
   const file = join(home, "service.json");
+  const { translate } = cliTranslation("local-state");
   let parsed: unknown;
   try {
     parsed = JSON.parse(readFileSync(file, "utf8"));
   } catch (error) {
     if (hasCode(error, "ENOENT")) return null;
-    throw new Error(`无法读取 CLI 实例状态：${file}。请检查文件权限和 JSON 格式。`);
+    throw new Error(translate("readFailed", { path: file }));
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
-    throw new Error(`CLI 实例状态格式无效：${file}`);
+    throw new Error(translate("invalidFormat", { path: file }));
   const state = parsed as Record<string, unknown>;
   if (
     state.schemaVersion !== 1 ||
@@ -57,7 +59,7 @@ export function readState(home: string): CliState | null {
     typeof state.version !== "string" ||
     typeof state.startedAt !== "string"
   )
-    throw new Error(`CLI 实例状态格式无效：${file}`);
+    throw new Error(translate("invalidFormat", { path: file }));
   return {
     schemaVersion: state.schemaVersion,
     pid: state.pid,
@@ -92,7 +94,7 @@ export function claimState(home: string, state: CliState) {
   const temp = join(home, `claim-${randomUUID()}.tmp`);
   writeFileSync(temp, JSON.stringify(state, null, 2), { flag: "wx", mode: 0o600 });
   try {
-    // 原子建立排他链接，其他进程不会读到尚未写完的实例文件。
+    // Create an exclusive link atomically so readers never observe a partial state file.
     linkSync(temp, file);
   } finally {
     unlinkSync(temp);
@@ -106,8 +108,8 @@ interface PublishStateOperations {
 }
 
 /**
- * 就绪状态仍通过同目录 rename 原子发布。Windows 的读轮询或杀毒软件可能短暂占用目标，
- * 只对共享冲突作有界退避；每次重试前重新核对实例，绝不删除目标绕过原子替换。
+ * Publish ready state with an atomic rename in the same directory. Windows readers or antivirus
+ * software can briefly hold the target, so retry bounded sharing conflicts after rechecking ownership.
  */
 export async function publishState(
   home: string,
@@ -127,7 +129,7 @@ export async function publishState(
         current.pid !== state.pid ||
         current.token !== state.token
       )
-        throw new Error("CLI 实例所有权已改变，拒绝覆盖状态。");
+        throw new Error(cliTranslation("local-state").catalog.ownershipChanged);
       try {
         await operations.rename(temp, file);
         break;
@@ -150,7 +152,10 @@ export async function publishState(
   } catch (error) {
     if (!hasCode(error, "ENOENT")) {
       if (failure)
-        throw new AggregateError([failure.error, error], "状态发布失败，且无法清理临时文件。");
+        throw new AggregateError(
+          [failure.error, error],
+          cliTranslation("local-state").catalog.cleanupFailed,
+        );
       throw error;
     }
   }

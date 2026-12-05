@@ -1,0 +1,6 @@
+{
+  "readFailed": "Unable to read the CLI instance state at {{path}}. Check file permissions and JSON syntax.",
+  "invalidFormat": "The CLI instance state at {{path}} has an invalid format.",
+  "ownershipChanged": "The CLI instance ownership changed; refusing to replace the state.",
+  "cleanupFailed": "State publication failed and the temporary file could not be removed."
+}

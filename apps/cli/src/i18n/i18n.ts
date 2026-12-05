@@ -7,6 +7,7 @@ import englishLocalApi from "./locales/en/local-api.json" with { type: "json" };
 import englishApprovalCommand from "./locales/en/approval-command.json" with { type: "json" };
 import englishCliUpdate from "./locales/en/cli-update.json" with { type: "json" };
 import englishLocalEngine from "./locales/en/local-engine.json" with { type: "json" };
+import englishLocalState from "./locales/en/local-state.json" with { type: "json" };
 import englishChatCommand from "./locales/en/chat-command.json" with { type: "json" };
 import englishCommandLine from "./locales/en/command-line.json" with { type: "json" };
 import englishDiagnostics from "./locales/en/diagnostics.json" with { type: "json" };
@@ -25,6 +26,7 @@ import chineseLocalApi from "./locales/zh-CN/local-api.json" with { type: "json"
 import chineseApprovalCommand from "./locales/zh-CN/approval-command.json" with { type: "json" };
 import chineseCliUpdate from "./locales/zh-CN/cli-update.json" with { type: "json" };
 import chineseLocalEngine from "./locales/zh-CN/local-engine.json" with { type: "json" };
+import chineseLocalState from "./locales/zh-CN/local-state.json" with { type: "json" };
 import chineseChatCommand from "./locales/zh-CN/chat-command.json" with { type: "json" };
 import chineseCommandLine from "./locales/zh-CN/command-line.json" with { type: "json" };
 import chineseDiagnostics from "./locales/zh-CN/diagnostics.json" with { type: "json" };
@@ -46,6 +48,7 @@ const english = {
   "local-api": englishLocalApi,
   "cli-update": englishCliUpdate,
   "local-engine": englishLocalEngine,
+  "local-state": englishLocalState,
   "command-line": englishCommandLine,
   diagnostics: englishDiagnostics,
   "model-setup": englishModelSetup,
@@ -69,6 +72,7 @@ const resources = {
     "local-api": chineseLocalApi,
     "cli-update": chineseCliUpdate,
     "local-engine": chineseLocalEngine,
+    "local-state": chineseLocalState,
     "command-line": chineseCommandLine,
     diagnostics: chineseDiagnostics,
     "model-setup": chineseModelSetup,

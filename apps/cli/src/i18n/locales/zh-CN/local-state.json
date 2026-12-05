@@ -1,0 +1,6 @@
+{
+  "readFailed": "无法读取 {{path}} 中的 CLI 实例状态，请检查文件权限和 JSON 格式。",
+  "invalidFormat": "{{path}} 中的 CLI 实例状态格式无效。",
+  "ownershipChanged": "CLI 实例所有权已改变，拒绝覆盖状态。",
+  "cleanupFailed": "状态发布失败，且无法清理临时文件。"
+}

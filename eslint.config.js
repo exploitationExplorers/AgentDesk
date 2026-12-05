@@ -83,7 +83,7 @@ export default tseslint.config(
       "apps/cli/src/task-{commands,output}.ts",
       "apps/cli/src/connect/{autostart,commands,connector-service,credentials,pairing,protocol}.ts",
       "apps/cli/src/team/{checkout,client,commands,delivery,delivery-security,execution,operation-commands,runner,runner-process,runner-prompts,standalone,task-runner-loop}.ts",
-      "apps/cli/src/{approval-commands,args,chat-command,cli-agent,client,doctor-command,engine-commands,index,lifecycle,log-command,model-setup,terminal,ui,update,workbench}.ts",
+      "apps/cli/src/{approval-commands,args,chat-command,cli-agent,client,doctor-command,engine-commands,index,lifecycle,log-command,model-setup,state,terminal,ui,update,workbench}.ts",
       "apps/cli/src/interactive/{session,task-session}.ts",
       "apps/desktop/src/features/settings/**/*.{ts,tsx}",
       "apps/desktop/src/app-shell/**/*.{ts,tsx}",
