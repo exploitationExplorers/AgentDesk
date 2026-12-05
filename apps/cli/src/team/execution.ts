@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { teamExecutionText, type TeamExecutionInput } from "@agentdesk/shared";
+import { cliTranslation } from "../i18n/i18n.js";
 
 export type ExecutionSink = (entry: Omit<TeamExecutionInput, "id">) => void;
 const object = (value: unknown): Record<string, unknown> =>
@@ -18,7 +19,7 @@ const textContent = (value: unknown): string =>
         .filter(Boolean)
         .join("\n");
 
-/** 只投影可见回复和工具活动，不读取 reasoning / thinking 或用户输入。 */
+/** Project visible replies and tool activity without reading reasoning or user input. */
 export function transcriptEntries(executor: "codex" | "claude", raw: unknown) {
   const row = object(raw),
     entries: Array<Omit<TeamExecutionInput, "id">> = [];
@@ -40,7 +41,7 @@ export function transcriptEntries(executor: "codex" | "claude", raw: unknown) {
       try {
         args = object(JSON.parse(String(p.arguments)));
       } catch {
-        /* 非 JSON 参数只展示工具名。 */
+        /* Show only the tool name when arguments are not valid JSON. */
       }
       add(
         "command",
@@ -75,7 +76,7 @@ function sameDirectory(a: string, b: string) {
     : resolve(a) === resolve(b);
 }
 
-/** 只跟随启动后创建、且元数据 cwd 与本任务 worktree 完全一致的日志。 */
+/** Follow only logs created after launch whose metadata cwd matches this worktree. */
 export function watchTaskTranscript(options: {
   executor: "codex" | "claude";
   cwd: string;
@@ -83,6 +84,7 @@ export function watchTaskTranscript(options: {
   root?: string;
   startedAt?: number;
 }) {
+  const { catalog } = cliTranslation("team-command");
   const startedAt = options.startedAt ?? Date.now();
   const root =
     options.root ??
@@ -154,14 +156,14 @@ export function watchTaskTranscript(options: {
     if (!filename) return;
     const stat = await lstat(filename);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size < offset)
-      throw Error("任务日志已替换");
+      throw Error(catalog.logReplaced);
     const handle = await open(filename, "r");
     try {
       const chunk = Buffer.alloc(Math.min(256 * 1024, stat.size - offset));
       if (!chunk.length) return;
       const { bytesRead } = await handle.read(chunk, 0, chunk.length, offset);
       offset += bytesRead;
-      // 跨读取的 UTF-8 字符通过 Buffer 尾部保留，避免损坏中文输出。
+      // Retain partial UTF-8 characters between reads to avoid corrupting output.
       pending = Buffer.concat([pending, chunk.subarray(0, bytesRead)]);
       let newline: number;
       while ((newline = pending.indexOf(10)) !== -1) {
@@ -172,10 +174,10 @@ export function watchTaskTranscript(options: {
           for (const entry of transcriptEntries(options.executor, JSON.parse(line)))
             options.emit(entry);
         } catch {
-          /* 不把原始坏日志或异常正文上传。 */
+          /* Do not upload malformed log content or exception bodies. */
         }
       }
-      if (pending.length > 512 * 1024) throw Error("任务日志行超过共享上限");
+      if (pending.length > 512 * 1024) throw Error(catalog.logLineTooLarge);
     } finally {
       await handle.close();
     }
@@ -188,7 +190,7 @@ export function watchTaskTranscript(options: {
         if (!reported)
           options.emit({
             kind: "notice",
-            text: "任务详细日志暂不可读取；本机终端继续显示完整过程。",
+            text: catalog.transcriptUnavailable,
           });
         reported = true;
       })
@@ -206,16 +208,17 @@ export function watchTaskTranscript(options: {
     if (!filename)
       options.emit({
         kind: "notice",
-        text: "未发现本任务的兼容会话日志。阶段、文件变更与检查仍会上报；完整工具输出请查看本机终端。",
+        text: catalog.transcriptNotFound,
       });
   };
 }
 
-/** 有界、有序批次；失败重试沿用事件 ID，不重复写入已接收记录。 */
+/** Keep batches bounded and ordered; retries reuse event IDs to avoid duplicates. */
 export function executionReporter(
   send: (entries: TeamExecutionInput[]) => Promise<unknown>,
   secrets: string[] = [],
 ) {
+  const { catalog } = cliTranslation("team-command");
   const pending: TeamExecutionInput[] = [];
   let active: Promise<void> | undefined,
     failure: unknown,
@@ -245,7 +248,7 @@ export function executionReporter(
       }
       if (overflow && pending.length < 128) {
         overflow = false;
-        emit({ kind: "notice", text: "输出过快，部分共享记录已省略；本机终端保留完整输出。" });
+        emit({ kind: "notice", text: catalog.executionOverflow });
       }
     })().finally(() => {
       active = undefined;
@@ -259,7 +262,7 @@ export function executionReporter(
     close: async () => {
       clearInterval(timer);
       await flush();
-      if (failure) console.error("执行记录未能完整同步，请检查网络；本机输出仍可查看。");
+      if (failure) console.error(catalog.executionSyncFailed);
     },
   };
 }

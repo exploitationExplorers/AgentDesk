@@ -5,12 +5,14 @@ import { openDatabase } from "../../sidecar/src/db/client";
 import { TeamService } from "../../sidecar/src/services/team";
 import { createTeamApp } from "../../sidecar/src/team-app";
 import { registerTeamDelivery } from "../src/team/delivery.js";
+import { cliTranslation } from "../src/i18n/i18n.js";
 
 const delivery: TeamDelivery = {
   revision: "b".repeat(40),
   summary: "Add order status",
   checks: [{ name: "Order API tests", exitCode: 0 }],
 };
+const teamText = cliTranslation("team-command");
 
 async function setupDelivery(context: TestContext) {
   const database = openDatabase(":memory:");
@@ -116,7 +118,13 @@ test("delivery recovery cannot claim the same SHA from a newer attempt", async (
   });
   await assert.rejects(
     registerTeamDelivery(connection, claim, delivery, new AbortController().signal),
-    /团队服务尚无法确认此次登记/,
+    (error: Error) =>
+      error.message ===
+      teamText.translate("deliveryReceiptUnknown", {
+        branch: claim.task.branch,
+        revision: delivery.revision,
+        attempt: claim.task.attempt,
+      }),
   );
   assert.equal(sends, 1);
   assert.equal((await service.detail(ownerActor)).tasks[0]?.attempt, claim.task.attempt + 1);
@@ -140,7 +148,13 @@ test("delivery recovery does not replay on cancellation or revoked access", asyn
         });
         await assert.rejects(
           registerTeamDelivery(connection, claim, delivery, controller.signal),
-          /团队服务尚无法确认此次登记/,
+          (error: Error) =>
+            error.message ===
+            teamText.translate("deliveryReceiptUnknown", {
+              branch: claim.task.branch,
+              revision: delivery.revision,
+              attempt: claim.task.attempt,
+            }),
         );
         assert.deepEqual(requestMethods, cancelled ? ["POST"] : ["POST", "GET"]);
         assert.equal((await service.detail(ownerActor)).tasks[0]?.delivery, undefined);

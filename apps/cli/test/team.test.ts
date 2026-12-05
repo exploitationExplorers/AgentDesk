@@ -10,9 +10,11 @@ import { parseCommand } from "../src/args.js";
 import { saveTeamConnection, teamOrigin, teamRequest } from "../src/team/client.js";
 import { teamCommand } from "../src/team/commands.js";
 import { TeamImageRestoreInput, TeamOperationInput, type TeamClaim } from "@agentdesk/shared";
+import { cliTranslation } from "../src/i18n/i18n.js";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8", windowsHide: true }).trim();
+const teamText = cliTranslation("team-command");
 test("team 命令解析与服务器地址不允许凭据或非 TLS 公网", () => {
   assert.equal(
     parseCommand(["team", "work", "--repo", "repo", "--runner-config", "config.json", "--once"])
@@ -374,10 +376,13 @@ if(feature==='secret-history') {
     web.task.baseRevision = webBase;
     web.task.dependsOn = [a.task.id];
     web.dependencies = [{ ...a.task, status: "approved", delivery: first }];
-    await assert.rejects(run(web, "web"), /本地 origin 与任务仓库地址不一致/);
+    await assert.rejects(
+      run(web, "web"),
+      (error: Error) => error.message === teamText.catalog.repositoryMismatch,
+    );
     await assert.rejects(
       run({ ...web, task: { ...web.task, kind: "integrate" } }, "web", secondRepo),
-      /集成任务只能合并同一仓库/,
+      (error: Error) => error.message === teamText.catalog.crossRepositoryIntegration,
     );
     const webDelivery = await run(web, "web", secondRepo);
     assert.equal(git(secondRepo, "rev-parse", `${webDelivery.revision}^`), webBase);
@@ -393,7 +398,7 @@ if(feature==='secret-history') {
       run(changedDuringCheck, "changed-during-check", repo, {
         checkScript: `require('node:child_process').execFileSync('git', ['commit', '--allow-empty', '-m', 'unexpected commit'])`,
       }),
-      /检查期间提交已改变/,
+      (error: Error) => error.message === teamText.catalog.commitChangedDuringCheck,
     );
     assert.equal(
       git(directory, "--git-dir", bare, "branch", "--list", changedDuringCheck.task.branch),
@@ -408,9 +413,13 @@ if(feature==='secret-history') {
     );
     const delivery = await run(changedDuringConfirmation, "reviewed", repo, {
       confirm: async (message) => {
-        if (!message.startsWith("将向团队仓库推送分支")) return true;
+        const confirmationPrefix = teamText
+          .translate("pushConfirmation", { branch: "TEAM_BRANCH" })
+          .split("TEAM_BRANCH")[0]!;
+        if (!message.startsWith(confirmationPrefix)) return true;
         const reviewedRevision = git(deliveryWorktree, "rev-parse", "HEAD");
-        assert.ok(message.includes(`提交 ${reviewedRevision}\n文件：\nreviewed.txt\n`));
+        assert.ok(message.includes(reviewedRevision));
+        assert.ok(message.includes("reviewed.txt"));
         writeFileSync(join(deliveryWorktree, "unreviewed.txt"), "unreviewed");
         git(deliveryWorktree, "add", "unreviewed.txt");
         git(deliveryWorktree, "commit", "-m", "add unreviewed change");
@@ -426,9 +435,14 @@ if(feature==='secret-history') {
     const declinedDelivery = claim("拒绝交付");
     await assert.rejects(
       run(declinedDelivery, "declined-delivery", repo, {
-        confirm: async (message) => !message.startsWith("将向团队仓库推送分支"),
+        confirm: async (message) =>
+          !message.startsWith(
+            teamText
+              .translate("pushConfirmation", { branch: "TEAM_BRANCH" })
+              .split("TEAM_BRANCH")[0]!,
+          ),
       }),
-      /本机成员未批准交付/,
+      (error: Error) => error.message === teamText.catalog.deliveryDenied,
     );
     assert.equal(
       git(directory, "--git-dir", bare, "branch", "--list", declinedDelivery.task.branch),
@@ -436,7 +450,10 @@ if(feature==='secret-history') {
     );
 
     const secretHistory = claim("历史中的秘密也不能推送");
-    await assert.rejects(run(secretHistory, "secret-history"), /疑似密钥/);
+    await assert.rejects(
+      run(secretHistory, "secret-history"),
+      (error: Error) => error.message === teamText.catalog.secretContentBlocked,
+    );
     assert.throws(() =>
       git(directory, "--git-dir", bare, "rev-parse", "--verify", secretHistory.task.branch),
     );

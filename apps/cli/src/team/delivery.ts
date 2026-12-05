@@ -7,6 +7,7 @@ import {
   type TeamDelivery,
 } from "@agentdesk/shared";
 import { teamRequest, type TeamConnection } from "./client.js";
+import { cliTranslation } from "../i18n/i18n.js";
 
 const DeliveryRoom = TeamDetail.pick({ room: true, me: true, tasks: true });
 
@@ -16,10 +17,15 @@ export async function registerTeamDelivery(
   delivery: TeamDelivery,
   signal: AbortSignal,
 ): Promise<void> {
+  const { translate } = cliTranslation("team-command");
   const task = claim.task;
   const input = TeamSubmitInput.safeParse({ lease: claim.lease, delivery });
   const receiptUnknown = new Error(
-    `已推送分支 ${task.branch}（${delivery.revision}），团队服务尚无法确认此次登记。请在团队网页核对任务及第 ${task.attempt} 次执行记录后再决定是否重试。`,
+    translate("deliveryReceiptUnknown", {
+      branch: task.branch,
+      revision: delivery.revision,
+      attempt: task.attempt,
+    }),
   );
   if (!input.success) throw receiptUnknown;
 

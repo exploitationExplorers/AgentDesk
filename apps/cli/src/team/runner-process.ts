@@ -1,5 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
+import { cliTranslation } from "../i18n/i18n.js";
 
 /** Keep the terminal attached for interactive agents and pipe output only when sharing is enabled. */
 export function runTeamProcess(
@@ -9,6 +10,7 @@ export function runTeamProcess(
   signal: AbortSignal,
   output?: (text: string) => void,
 ): Promise<number> {
+  const { catalog } = cliTranslation("team-command");
   signal.throwIfAborted();
   return new Promise((resolveResult, reject) => {
     const child = spawn(command, args, {
@@ -31,7 +33,7 @@ export function runTeamProcess(
           discarding = false;
         const publish = (line: string) => {
           if (/-----BEGIN .*PRIVATE KEY-----/.test(line)) privateKey = true;
-          if (privateKey) output("[已隐藏私钥内容]");
+          if (privateKey) output(catalog.privateKeyRedacted);
           else output(line);
           if (/-----END .*PRIVATE KEY-----/.test(line)) privateKey = false;
         };
@@ -43,7 +45,7 @@ export function runTeamProcess(
             const line = buffer.slice(0, newline);
             buffer = buffer.slice(newline + 1);
             if (!discarding && line.length <= 16000) publish(line);
-            else output("[过长的输出行已省略]");
+            else output(catalog.longOutputOmitted);
             discarding = false;
           }
           if (buffer.length > 16000) {
@@ -105,7 +107,7 @@ export function runTeamProcess(
     signal.addEventListener("abort", stop, { once: true });
     child.once("error", () => {
       signal.removeEventListener("abort", stop);
-      reject(new Error("本机命令启动失败"));
+      reject(new Error(catalog.processLaunchFailed));
     });
     child.once("close", (code) => {
       for (const finish of tails) finish();

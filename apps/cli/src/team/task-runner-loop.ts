@@ -6,12 +6,8 @@ import { question } from "../terminal.js";
 import { teamRequest, type TeamConnection } from "./client.js";
 import { registerTeamDelivery } from "./delivery.js";
 import { executionReporter } from "./execution.js";
-import {
-  executeTeamTask,
-  localTeamConfig,
-  readTeamCheckout,
-  type LocalTeamRunner,
-} from "./runner.js";
+import { executeTeamTask, localTeamConfig, type LocalTeamRunner } from "./runner.js";
+import { gitCommand, readTeamCheckout } from "./checkout.js";
 
 export async function workOnTeamTasks(connection: TeamConnection, values: CliValues) {
   const { catalog, translate } = cliTranslation("team-command");
@@ -22,7 +18,7 @@ export async function workOnTeamTasks(connection: TeamConnection, values: CliVal
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   try {
-    const checkout = await readTeamCheckout(values.repo, shutdown.signal);
+    const checkout = await readTeamCheckout(values.repo, gitCommand, shutdown.signal);
     console.info(translate("runnerOnline", { repository: checkout.origin }));
     while (!shutdown.signal.aborted) {
       const raw = await teamRequest<unknown>(connection.server, connection.token, "/claim", {

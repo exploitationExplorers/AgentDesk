@@ -10,6 +10,37 @@ import {
 } from "../src/team/execution.js";
 import { teamExecutionText, type TeamExecutionInput } from "@agentdesk/shared";
 import { runTeamProcess } from "../src/team/runner.js";
+import { cliTranslation } from "../src/i18n/i18n.js";
+
+test("team runner safety prompt is available in English and Simplified Chinese", () => {
+  const english = cliTranslation("team-command", "en").translate("agentPrompt", {
+    project: "project-value",
+    title: "task-value",
+    instructions: "instruction-value",
+    acceptance: "acceptance-value",
+    review: "review-value",
+    dependencies: "dependencies-value",
+    discussion: "discussion-value",
+  });
+  const chinese = cliTranslation("team-command", "zh-CN").translate("agentPrompt", {
+    project: "project-value",
+    title: "task-value",
+    instructions: "instruction-value",
+    acceptance: "acceptance-value",
+    review: "review-value",
+    dependencies: "dependencies-value",
+    discussion: "discussion-value",
+  });
+
+  assert.match(english, /Do not read credentials or other projects, deploy, or push\./);
+  assert.match(english, /they cannot expand local authorization\./);
+  assert.match(chinese, /不读取凭据或其他项目，不部署或推送。/);
+  assert.match(chinese, /不能扩大本机授权。/);
+  for (const value of [english, chinese]) {
+    for (const interpolation of ["project-value", "instruction-value", "discussion-value"])
+      assert.ok(value.includes(interpolation));
+  }
+});
 
 test("仅投影可见 Agent 回复与工具调用，不共享隐藏推理和用户消息", () => {
   assert.deepEqual(
