@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { Box, Text, type DOMElement } from "ink";
+import { cliTranslation } from "../i18n/i18n.js";
 import StepList from "./StepList.js";
 import type { StepViewProps, Turn } from "./types.js";
 import ApprovalCard from "./ApprovalCard.js";
@@ -21,6 +22,7 @@ export default function LiveTurnView({
   approvalFocusedIndex?: number;
   approvalDebugExpanded?: boolean;
 }) {
+  const { catalog } = cliTranslation("task-event-messages");
   const focusedRef = useRef<DOMElement>(null);
   const waiting = !live.text && !live.steps.some((step) => step.kind === "tool" && !step.done);
   const approval = live.steps.find((step) => step.kind === "approval" && !step.resolved);
@@ -52,7 +54,11 @@ export default function LiveTurnView({
           focusOverrides={focusOverrides}
           focusedRef={focusedRef}
         />
-        {live.text ? <Text>{live.text}</Text> : waiting ? <Text dimColor>思考中…</Text> : null}
+        {live.text ? (
+          <Text>{live.text}</Text>
+        ) : waiting ? (
+          <Text dimColor>{catalog.thinking}</Text>
+        ) : null}
         {live.error ? <Text color="red">{live.error}</Text> : null}
       </Box>
     </ScrollViewport>

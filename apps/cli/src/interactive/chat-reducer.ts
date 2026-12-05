@@ -14,7 +14,8 @@ export type ChatAction =
   | AgentStreamEvent
   | { type: "SUBMIT"; message: string }
   | { type: "APPROVAL_ANSWERED"; approvalId: string; approved: boolean }
-  | { type: "TURN_SETTLED" | "ABORT_TURN" }
+  | { type: "TURN_SETTLED" }
+  | { type: "ABORT_TURN"; message: string }
   | { type: "APPROVALS_POLLED"; approvals: Approval[] }
   | { type: "LOCAL_RESULT"; command: string; text: string }
   | { type: "RESET"; conversationId?: string; messages?: HistoryMessage[] }
@@ -260,7 +261,7 @@ export function sessionReducer(session: ChatSession, action: ChatAction): ChatSe
       return {
         ...session,
         status: "idle",
-        turns: [...session.turns, { ...session.live, error: session.live.error ?? "已中断" }],
+        turns: [...session.turns, { ...session.live, error: session.live.error ?? action.message }],
         live: null,
       };
     }

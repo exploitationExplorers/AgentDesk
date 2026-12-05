@@ -119,14 +119,14 @@ test("ABORT_TURN 中断当前这一轮并标记为已中断，不影响空闲状
   session = reduceAll(session, [
     { type: "SUBMIT", message: "慢任务" },
     { type: "text_delta", agent: "orchestrator", delta: "进行中" },
-    { type: "ABORT_TURN" },
+    { type: "ABORT_TURN", message: "Interrupted" },
   ]);
   assert.equal(session.status, "idle");
   assert.equal(session.live, null);
   assert.equal(required(session.turns[0]).text, "进行中");
-  assert.equal(required(session.turns[0]).error, "已中断");
+  assert.equal(required(session.turns[0]).error, "Interrupted");
 
-  const idle = sessionReducer(session, { type: "ABORT_TURN" });
+  const idle = sessionReducer(session, { type: "ABORT_TURN", message: "Interrupted" });
   assert.equal(idle.status, "idle");
   assert.equal(idle.turns.length, 1);
 });

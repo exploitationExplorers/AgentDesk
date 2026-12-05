@@ -2,18 +2,24 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { toolLabel } from "../src/interactive/tool-label.js";
 
-test("skills.load 显示专属动作名和技能名，而不是通用的「处理」", () => {
-  const label = toolLabel("skills.load", { name: "bt-deploy" });
+test("skills.load displays a localized action and preserves the skill name", () => {
+  const label = toolLabel("skills.load", { name: "bt-deploy" }, "zh-CN");
   assert.equal(label.action, "加载技能");
   assert.equal(label.target, "bt-deploy");
 });
 
-test("未登记的工具名回退到「处理」，不展示内部工具名", () => {
-  const label = toolLabel("some.unmapped_tool", {});
-  assert.equal(label.action, "处理");
+test("tool actions use the requested locale", () => {
+  assert.equal(toolLabel("skills.load", {}, "en").action, "Load skill");
+  assert.equal(toolLabel("skills.load", {}, "zh-CN").action, "加载技能");
 });
 
-test("没有点号的工具名原样展示", () => {
+test("unmapped tool names fall back to localized copy without exposing the tool ID", () => {
+  assert.equal(toolLabel("some.unmapped_tool", {}, "zh-CN").action, "处理");
+  assert.equal(toolLabel("some.unmapped_tool", {}, "en").action, "Working");
+});
+
+test("tool names without a namespace remain visible", () => {
   const label = toolLabel("ping", {});
   assert.equal(label.action, "ping");
+  assert.equal(toolLabel("constructor", {}).action, "constructor");
 });

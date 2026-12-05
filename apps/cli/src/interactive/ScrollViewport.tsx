@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Box, Text, measureElement, useBoxMetrics, useInput, type DOMElement } from "ink";
 
-/** 按终端行数裁剪实时内容，滚动只移动内容，不把整屏推入回滚区。 */
+import { cliTranslation } from "../i18n/i18n.js";
+
+/** Scroll live output within the viewport without pushing it into terminal scrollback. */
 export default function ScrollViewport({
   children,
   maxRows,
@@ -17,6 +19,7 @@ export default function ScrollViewport({
   focusedRef?: RefObject<DOMElement | null>;
   focusKey?: string | null;
 }) {
+  const { translate } = cliTranslation("terminal-ui");
   const content = useRef<DOMElement>(null);
   const emptyRef = useRef<DOMElement>(null);
   const metrics = useBoxMetrics(content);
@@ -62,14 +65,18 @@ export default function ScrollViewport({
         contentOffsetY={offset}
         flexShrink={0}
       >
-        {/* 脱离视口的高度约束，否则短内容增长时 Yoga 会把新工具行压成零高度。 */}
+        {/* Measure content outside the viewport height constraint so new tool rows can grow. */}
         <Box ref={content} position="absolute" flexDirection="column" flexShrink={0} width="100%">
           {children}
         </Box>
       </Box>
       {maxOffset > 0 ? (
         <Text dimColor wrap="truncate-end">
-          {`PgUp/PgDn 翻页 · ${offset + 1}–${Math.min(metrics.height, offset + height)}/${metrics.height} 行`}
+          {translate("viewportRows", {
+            start: offset + 1,
+            end: Math.min(metrics.height, offset + height),
+            total: metrics.height,
+          })}
         </Text>
       ) : null}
     </Box>

@@ -1,5 +1,6 @@
 import { Box, Text } from "ink";
 import type { AgentName } from "@agentdesk/shared";
+import { cliTranslation } from "../i18n/i18n.js";
 import { pick } from "./colors.js";
 import type { AccessibilityTheme } from "./theme.js";
 
@@ -12,7 +13,16 @@ export interface WelcomeProps {
   workbenchCommand?: string;
 }
 
-/** 终端欢迎区保留随时打开浏览器工作台的入口。 */
+const AGENT_LABEL_KEYS = {
+  orchestrator: "agentOrchestrator",
+  project: "agentProject",
+  deploy: "agentDeploy",
+  research: "agentResearch",
+  code: "agentCode",
+  reviewer: "agentReviewer",
+} as const satisfies Record<AgentName, string>;
+
+/** Keep the browser workbench entry visible in the terminal welcome area. */
 export default function Welcome({
   agent = "orchestrator",
   model,
@@ -21,6 +31,7 @@ export default function Welcome({
   theme,
   workbenchCommand,
 }: WelcomeProps) {
+  const { catalog, translate } = cliTranslation("terminal-ui");
   const brand = theme ? pick("brand", theme) : undefined;
   return (
     <Box gap={2} marginTop={1} marginBottom={1} paddingX={1}>
@@ -33,14 +44,18 @@ export default function Welcome({
           <Text dimColor>{`  v${version}`}</Text>
         </Text>
         <Text dimColor wrap="truncate-end">
-          {model || "本地 Agent 工作台"}
-          {` · ${agent === "code" ? "编码助手" : agent === "orchestrator" ? "总控助手" : agent}`}
+          {model || catalog.localAgentWorkbench}
+          {` · ${translate(AGENT_LABEL_KEYS[agent])}`}
         </Text>
         <Text dimColor wrap="truncate-middle">
           {cwd}
         </Text>
-        <Text color={brand}>一起把想法写成代码。</Text>
-        {workbenchCommand ? <Text dimColor>浏览器工作台：{workbenchCommand}</Text> : null}
+        <Text color={brand}>{catalog.welcomePrompt}</Text>
+        {workbenchCommand ? (
+          <Text dimColor>
+            {translate("browserWorkbenchCommand", { command: workbenchCommand })}
+          </Text>
+        ) : null}
       </Box>
     </Box>
   );

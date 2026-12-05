@@ -150,7 +150,7 @@ export function createUi({
       write(`${mark("32", STATUS_MARKS.success.text, STATUS_MARKS.success.fallback)}  ${text}`);
     },
     error(text: string) {
-      write(`${mark("31", STATUS_MARKS.error.text, STATUS_MARKS.error.fallback)}  ${text}`);
+      write(`${mark("31", STATUS_MARKS.error.text, catalog.errorMark)}  ${text}`);
     },
     card(title: string, rows: ReadonlyArray<readonly [string, string]>) {
       write(`${paint("90", "│")}`);

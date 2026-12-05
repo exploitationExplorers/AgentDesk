@@ -300,14 +300,14 @@ test("拒绝审批记录为已拒绝", async () => {
   instance.unmount();
 });
 
-test("Ctrl+C 在流式阶段中断当前这一轮，不等待网络请求收尾", async () => {
+test("English live chat shows a waiting cue and interrupts without waiting for the stream", async () => {
+  process.env.LC_ALL = "en_US.UTF-8";
   let settle: () => void = () => {
     throw new Error("Stream not initialized");
   };
-  const consumeSse: EventConsumer = (_body, onEvent) =>
+  const consumeSse: EventConsumer = () =>
     new Promise<void>((resolve) => {
       settle = resolve;
-      void onEvent({ type: "text_delta", agent: "orchestrator", delta: "处理中" });
     });
   const instance = render(
     createElement(App, {
@@ -319,10 +319,10 @@ test("Ctrl+C 在流式阶段中断当前这一轮，不等待网络请求收尾"
     }),
   );
   await typeAndSubmit(instance, "长任务");
-  await waitFor(instance, (frame) => frame.includes("处理中"));
+  await waitFor(instance, (frame) => frame.includes("Thinking…"));
   instance.stdin.write("\x03");
-  await waitFor(instance, (frame) => frame.includes("已中断"));
-  await waitFor(instance, (frame) => frame.includes("空闲"));
+  await waitFor(instance, (frame) => frame.includes("Interrupted"));
+  await waitFor(instance, (frame) => frame.includes("Idle"));
   settle();
   instance.unmount();
 });
@@ -371,6 +371,7 @@ test("English startup localizes the picker, timestamps, and status while preserv
       state: testState,
       home: "test-home",
       theme,
+      workbenchCommand: "agentdesk web",
       apiRequest: makeApiRequest({
         conversations: [{ id: "conv-a", title: "历史话题", createdAt: updatedAt, updatedAt }],
       }),
@@ -380,6 +381,8 @@ test("English startup localizes the picker, timestamps, and status while preserv
   await waitFor(instance, (frame) => frame.includes("Choose a conversation"));
   assert.match(required(instance.lastFrame()), /历史话题.*2 minutes ago/);
   assert.match(required(instance.lastFrame()), /New conversation/);
+  assert.match(required(instance.lastFrame()), /Default model · Orchestrator/);
+  assert.match(required(instance.lastFrame()), /Browser workbench: agentdesk web/);
   instance.stdin.write("\r");
   await waitFor(instance, (frame) => frame.includes("Idle · New session"));
   assert.match(required(instance.lastFrame()), /Type a message/);

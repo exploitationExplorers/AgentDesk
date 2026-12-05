@@ -8,7 +8,7 @@ export const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", 
 
 export const STATUS_MARKS = {
   success: { text: "◇", fallback: "[OK]" },
-  error: { text: "■", fallback: "[错误]" },
+  error: { text: "■" },
 };
 
 export function paint(color: boolean, code: string, text: unknown) {

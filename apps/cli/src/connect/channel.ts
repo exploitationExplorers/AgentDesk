@@ -151,6 +151,7 @@ export function startConnector(
           status: 503,
           stream: false,
           body: {
+            // eslint-disable-next-line no-restricted-syntax -- This message is relayed as an HTTP response for existing clients.
             error: { code: "SERVICE_UNAVAILABLE", message: "设备执行暂时不可用，请查询原操作状态" },
           },
         });

@@ -343,7 +343,12 @@ export default function App({
     [state, apiRequest],
   );
 
-  // 选择器和聊天快捷键共用稳定的监听；InputBar 也保持订阅，只在回调内判断焦点，避免切换时丢键。
+  const abortTurn = () => {
+    controllerRef.current?.abort();
+    dispatch({ type: "ABORT_TURN", message: translate("turnAborted") });
+  };
+
+  // Keep keyboard subscriptions stable across focus changes so input is never dropped.
   useInput((character, key) => {
     if (commands.panel || commands.loading) {
       if (key.escape || (key.ctrl && character === "c")) closePanel();
@@ -368,8 +373,7 @@ export default function App({
       return;
     }
     if (key.ctrl && character === "c" && pendingApproval) {
-      controllerRef.current?.abort();
-      dispatch({ type: "ABORT_TURN" });
+      abortTurn();
       return;
     }
     if (pendingApproval) {
@@ -389,18 +393,14 @@ export default function App({
       return;
     }
     if (key.ctrl && character === "c") {
-      if (busy) {
-        controllerRef.current?.abort();
-        dispatch({ type: "ABORT_TURN" });
-      } else if (input) changeInput("");
+      if (busy) abortTurn();
+      else if (input) changeInput("");
       else exit();
       return;
     }
     if (key.escape && !stepFocusActive) {
-      if (busy) {
-        controllerRef.current?.abort();
-        dispatch({ type: "ABORT_TURN" });
-      } else if (slashSuggestions.length || skillSuggestions.length) setDismissedInput(input);
+      if (busy) abortTurn();
+      else if (slashSuggestions.length || skillSuggestions.length) setDismissedInput(input);
       return;
     }
     if (key.ctrl && character === "o") {
