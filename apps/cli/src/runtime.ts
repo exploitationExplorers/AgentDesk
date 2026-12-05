@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import { readConnector } from "./connect/credentials.js";
 import { startConnector } from "./connect/channel.js";
 import { createCloudApp } from "../../sidecar/src/cloud-app";
+import { cliTranslation } from "./i18n/i18n.js";
 
 interface RuntimeOptions {
   home: string;
@@ -31,7 +32,7 @@ export async function runCliRuntime(options: RuntimeOptions): Promise<void> {
     version,
     startedAt: new Date().toISOString(),
   };
-  // 排他创建发生在数据库打开前，避免同时启动两个服务操作同一数据目录。
+  // Claim the state before opening the database so concurrent services cannot share one data directory.
   claimState(home, state);
   let runtime: SidecarRuntime | undefined;
   let connector: ReturnType<typeof startConnector> | undefined;
@@ -174,7 +175,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     AGENTDESK_CLI_TOKEN: token,
   } = process.env;
   if (!home || !instanceId || !token) {
-    console.error("请通过 agentdesk start 启动此运行服务。");
+    console.error(cliTranslation("local-engine").catalog.runtimeStartRequired);
     process.exitCode = 1;
   } else {
     await runCliRuntime({

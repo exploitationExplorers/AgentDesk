@@ -27,5 +27,6 @@
   "serviceExited": "CLI 服务异常退出，请检查启动日志。",
   "startupFailed": "CLI 服务未能就绪，请查看 {{path}}。",
   "identityUnverified": "实例身份无法核实，已拒绝通过 PID 强制终止。请检查 agentdesk logs。",
-  "shutdownPending": "服务仍在关闭，请稍后查看状态和日志。"
+  "shutdownPending": "服务仍在关闭，请稍后查看状态和日志。",
+  "runtimeStartRequired": "请通过 agentdesk start 启动此运行服务。"
 }

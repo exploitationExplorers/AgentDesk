@@ -27,5 +27,6 @@
   "serviceExited": "The CLI service exited unexpectedly. Check the startup logs.",
   "startupFailed": "The CLI service did not become ready. Check {{path}}.",
   "identityUnverified": "The instance identity could not be verified. The process was left running. Check agentdesk logs.",
-  "shutdownPending": "The service is still shutting down. Check its status and logs shortly."
+  "shutdownPending": "The service is still shutting down. Check its status and logs shortly.",
+  "runtimeStartRequired": "Start this service with agentdesk start."
 }
