@@ -14,7 +14,7 @@ import {
 import type { BusinessDatabase } from "../db/business-database";
 import type { AsyncDocumentRepository } from "./storage/async-ports";
 import type { TeamActor } from "./team";
-import type { TeamImageConnector } from "./team-image-connector";
+import type { TeamImageConnectorRegistry } from "./team-image-connector";
 import {
   imageMutation,
   isImageRestorationSource,
@@ -64,7 +64,7 @@ export class TeamOperations {
       actor: TeamActor,
       taskId: string,
     ) => Promise<TeamOperationHandoffEvidence>,
-    private readonly image?: TeamImageConnector,
+    private readonly image?: TeamImageConnectorRegistry,
     private readonly notifyApproval?: (roomId: string, id: string, label: string) => Promise<void>,
   ) {}
 
@@ -73,7 +73,8 @@ export class TeamOperations {
       .transaction(async () => {
         await this.authorize(actor, false);
         const items = (await this.history.get(actor.roomId))?.items ?? [];
-        return readOperationPage(items, query, this.image?.describe(actor.roomId));
+        const connector = this.image?.forRoom(actor.roomId);
+        return readOperationPage(items, query, connector?.describe(actor.roomId));
       })
       .immediate();
   }
@@ -81,7 +82,7 @@ export class TeamOperations {
   async searchImageRecords(actor: TeamActor, raw: unknown) {
     const name = TeamImageRecordSearchName.parse(raw);
     await this.authorize(actor, false);
-    const result = await this.imageConnector().search(actor.roomId, name);
+    const result = await this.imageConnector(actor.roomId).search(actor.roomId, name);
     // A member can lose access while the remote lookup is in flight.
     await this.authorize(actor, false);
     return result;
@@ -122,7 +123,7 @@ export class TeamOperations {
       })
       .immediate();
     if (proposal.existing) return proposal.existing;
-    const target = await this.imageConnector().preview(actor.roomId, input.targetId);
+    const target = await this.imageConnector(actor.roomId).preview(actor.roomId, input.targetId);
     if (proposal.handoff && proposal.handoff.environment !== target.connector.environment)
       throw new AppError(ErrorCode.Conflict, "交接环境与图片连接器不一致");
     return this.saveProposal(actor, input, async () => ({
@@ -153,7 +154,7 @@ export class TeamOperations {
     if (existing) return existing;
     assertRestorationAvailable(history.items, originalId);
     const preview = await readImageRestorationPreview(
-      this.imageConnector(),
+      this.imageConnector(actor.roomId),
       actor.roomId,
       original,
     );
@@ -225,26 +226,21 @@ export class TeamOperations {
     const step = await this.business
       .transaction(async () => {
         const { history, operation } = await this.authorizedOperation(actor, id);
-        if (
-          operation.tool === "record.image.update" &&
-          action === "verify" &&
-          isUnsettled(operation)
-        )
-          return { operation, remote: "verify" } as const;
-        if (
-          operation.tool === "record.image.update" &&
-          action === "execute" &&
-          operation.status === "approved"
-        ) {
-          const image = this.imageConnector();
-          image.checkWrite(imageMutation(actor.roomId, operation));
-          const started = {
-            ...operation,
-            status: "executing",
-            execution: attribution(actor),
-          } as const;
-          await this.store(history, started);
-          return { operation: started, remote: "write" } as const;
+        if (operation.tool === "record.image.update") {
+          if (action === "verify" && isUnsettled(operation)) {
+            return { operation, remote: "verify" } as const;
+          }
+          if (action === "execute" && operation.status === "approved") {
+            const image = this.imageConnector(actor.roomId);
+            image.checkWrite(imageMutation(actor.roomId, operation));
+            const started = {
+              ...operation,
+              status: "executing",
+              execution: attribution(actor),
+            } as const;
+            await this.store(history, started);
+            return { operation: started, remote: "write" } as const;
+          }
         }
         const updated = await this.transition(actor, operation, action);
         if (updated !== operation) await this.store(history, updated);
@@ -306,7 +302,7 @@ export class TeamOperations {
   }
 
   private async finishImage(actor: TeamActor, initial: UnsettledOperation, write: boolean) {
-    const image = this.imageConnector();
+    const image = this.imageConnector(actor.roomId);
     const mutation = imageMutation(actor.roomId, initial);
     if (write) await image.write(mutation).catch(() => undefined);
     const result = await verifyImageOperation(image, mutation, initial.preview.before);
@@ -337,8 +333,9 @@ export class TeamOperations {
     return this.history.put(history);
   }
 
-  private imageConnector() {
-    if (!this.image) throw new AppError(ErrorCode.Forbidden, "此服务尚未配置测试图片连接器");
-    return this.image;
+  private imageConnector(roomId: string) {
+    const connector = this.image?.forRoom(roomId);
+    if (!connector) throw new AppError(ErrorCode.Forbidden, "此服务尚未配置测试图片连接器");
+    return connector;
   }
 }

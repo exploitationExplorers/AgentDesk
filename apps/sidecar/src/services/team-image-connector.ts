@@ -25,6 +25,7 @@ const Config = z.strictObject({
   searchByName: z.literal(true).optional(),
   restoreImages: z.literal(true).optional(),
 });
+const ConnectorFile = z.union([Config, z.strictObject({ connectors: z.array(Config) })]);
 const Snapshot = TeamOperationSnapshot.extend({ value: TeamImageValue });
 const RecordResponse = z.object({
   id: TeamImageRecordId,
@@ -52,7 +53,11 @@ export type TeamImageMutation = {
 
 const normalizeName = (name: string) => name.normalize("NFKC").toLowerCase();
 
-export class TeamImageConnector {
+export interface TeamImageConnectorRegistry {
+  forRoom(roomId: string): TeamImageConnector | undefined;
+}
+
+export class TeamImageConnector implements TeamImageConnectorRegistry {
   private readonly endpoint: URL;
   private readonly binding: string;
   private readonly config: z.infer<typeof Config>;
@@ -77,6 +82,10 @@ export class TeamImageConnector {
       this.config.datasetId,
       this.endpoint.href,
     );
+  }
+
+  forRoom(roomId: string): TeamImageConnector | undefined {
+    if (this.config.roomId === roomId) return this;
   }
 
   describe(roomId: string) {
@@ -227,14 +236,23 @@ async function readConnectorJson(response: Response): Promise<unknown> {
   }
 }
 
-export function loadTeamImageConnector(file: string | undefined) {
+export function loadTeamImageConnector(
+  file: string | undefined,
+  fetcher: typeof fetch = fetch,
+): TeamImageConnectorRegistry | undefined {
   if (!file) return;
   try {
     const stat = statSync(file);
     if (!stat.isFile() || stat.size > 65536 || (process.platform !== "win32" && stat.mode & 0o077))
       throw new Error("Invalid connector configuration file");
-    const raw: unknown = JSON.parse(readFileSync(file, "utf8"));
-    return new TeamImageConnector(raw);
+    const settings = ConnectorFile.parse(JSON.parse(readFileSync(file, "utf8")));
+    const entries = "connectors" in settings ? settings.connectors : [settings];
+    const byRoom = new Map<string, TeamImageConnector>();
+    for (const entry of entries) {
+      if (byRoom.has(entry.roomId)) throw new Error("Duplicate image connector room");
+      byRoom.set(entry.roomId, new TeamImageConnector(entry, fetcher));
+    }
+    return { forRoom: (roomId) => byRoom.get(roomId) };
   } catch {
     throw new Error("TEAM_IMAGE_CONNECTOR_FILE requires a valid private configuration file");
   }

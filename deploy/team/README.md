@@ -103,7 +103,7 @@ agentdesk-team work --repo /path/to/project --runner-config /path/to/runner.json
 
 ## 运营试点连接器
 
-「运营操作」支持本地项目目标修改。团队服务可另外通过 `TEAM_IMAGE_CONNECTOR_FILE` 为一个项目绑定测试图片连接器。配置由部署者保存在仅服务账号可读的文件中，例如 Unix 下使用权限 `0600`。使用测试服务的受限凭据，将 `roomId` 和 `recordIds` 设为明确授权的项目与记录。`datasetId` 是测试数据集的稳定 UUID，切换数据集时应同时更换它。`endpoint` 是连接器的 HTTPS 基础地址。
+「运营操作」支持本地项目目标修改。团队服务可另外通过 `TEAM_IMAGE_CONNECTOR_FILE` 按项目绑定测试图片连接器。配置由部署者保存在仅服务账号可读的文件中，例如 Unix 下使用权限 `0600`。使用测试服务的受限凭据，将 `roomId` 和 `recordIds` 设为明确授权的项目与记录。`datasetId` 是测试数据集的稳定 UUID，切换数据集时应同时更换它。`endpoint` 是连接器的 HTTPS 基础地址。
 
 ```json
 {
@@ -116,6 +116,10 @@ agentdesk-team work --repo /path/to/project --runner-config /path/to/runner.json
   "recordIds": ["sample-item"]
 }
 ```
+
+旧配置可以继续使用上述单对象格式。多个项目共用同一团队服务时，将这些对象放到 `connectors` 数组，例如 `{ "connectors": [第一项配置, 第二项配置] }`。每个项目最多登记一个连接器。部署后的请求按认证会话的项目选择凭据和记录白名单。
+
+停用指定项目时，从数组移除此项目并重启团队服务。该项目的历史与待处理审批仍可查看。图片预览、执行和远端回执查询会被拒绝，其他项目继续使用各自的连接器。恢复前检查停用期间保留的审批，撤销已过时的批准，再恢复原配置并重启。已开始的远端写入应先核对回执，再决定后续动作。
 
 连接器以 HTTPS JSON 提供以下接口。所有请求使用服务端的 Bearer 凭据。测试图片地址作为记录字段保存，AgentDesk 会在界面展示旧值与新值。使用没有凭据、查询参数或片段的 HTTPS 图片地址。
 

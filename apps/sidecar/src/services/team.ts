@@ -39,7 +39,7 @@ import { blockAssignedTasks, expireTaskLeases } from "./team-task-lease";
 import { TeamOperations } from "./team-operations";
 import { applyTeamTaskReview } from "./team-task-review";
 import { operationHandoffEvidence } from "./team-operation-handoff";
-import type { TeamImageConnector } from "./team-image-connector";
+import type { TeamImageConnectorRegistry } from "./team-image-connector";
 
 type StoredTask = TeamTask & { leaseHash?: string };
 type RoomRecord = {
@@ -84,7 +84,7 @@ export class TeamService {
   constructor(
     db: Db,
     persistence?: Pick<TaskPersistence, "business" | "documents">,
-    imageConnector?: TeamImageConnector,
+    imageConnector?: TeamImageConnectorRegistry,
   ) {
     this.business =
       persistence?.business ??

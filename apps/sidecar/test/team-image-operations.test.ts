@@ -359,7 +359,9 @@ it("blocks out-of-scope targets and config changes and records the remote condit
   const { service, root, config, fetcher } = test;
   const outsider = await service.authenticate((await service.create(base)).token);
   expect((await service.operations.list(outsider)).imageConnector).toBeUndefined();
-  await expect(service.operations.request(outsider, proposal())).rejects.toThrow("未授权");
+  await expect(service.operations.request(outsider, proposal())).rejects.toMatchObject({
+    code: "FORBIDDEN",
+  });
   await expect(
     service.operations.request(root, { ...proposal(), targetId: "other" }),
   ).rejects.toThrow("未授权");
