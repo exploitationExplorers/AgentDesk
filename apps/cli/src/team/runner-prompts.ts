@@ -31,8 +31,10 @@ export function agentPrompt(input: {
   review?: string;
   dependencies: unknown;
   discussion: unknown;
+  knowledge?: string;
 }) {
-  return cliTranslation("team-command").translate("agentPrompt", {
+  const { translate } = cliTranslation("team-command");
+  const prompt = translate("agentPrompt", {
     project: input.project,
     title: input.title,
     instructions: input.instructions,
@@ -41,6 +43,9 @@ export function agentPrompt(input: {
     dependencies: JSON.stringify(input.dependencies),
     discussion: JSON.stringify(input.discussion),
   });
+  return input.knowledge
+    ? `${prompt}\n${translate("agentKnowledgeContext", { knowledge: input.knowledge })}`
+    : prompt;
 }
 
 export function deliveryConfirmation(input: {

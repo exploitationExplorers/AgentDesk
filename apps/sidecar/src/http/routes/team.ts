@@ -6,6 +6,7 @@ import { z } from "zod";
 import { AppError, ErrorCode, TeamMobileApprovalInput } from "@agentdesk/shared";
 import type { TeamService, TeamActor } from "../../services/team";
 import { teamOperationRoutes } from "./team-operations";
+import { teamKnowledgeRoutes } from "./team-knowledge";
 import { streamTeamExecution } from "../team-execution-sse";
 
 const executionCursor = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -129,6 +130,7 @@ export function teamRoutes(
     return c.json(await service.revoke(c.get("actor"), c.req.param("id"), input.connectionOnly));
   });
   app.route("/operations", teamOperationRoutes(service.operations));
+  app.route("/knowledge", teamKnowledgeRoutes(service.knowledge));
   app.post("/messages", async (c) =>
     c.json(await service.message(c.get("actor"), await c.req.json()), 201),
   );
@@ -157,6 +159,15 @@ export function teamRoutes(
     }
     return c.json(await service.claim(c.get("actor"), input));
   });
+  app.post("/tasks/:id/knowledge", async (c) =>
+    c.json(
+      await service.taskKnowledge(
+        c.get("actor"),
+        z.uuid().parse(c.req.param("id")),
+        await c.req.json(),
+      ),
+    ),
+  );
   app.get("/tasks/:id/events", async (c) => {
     const after = executionCursor.parse(c.req.query("after") ?? "0");
     return c.json(await service.executionPage(c.get("actor"), c.req.param("id"), after));

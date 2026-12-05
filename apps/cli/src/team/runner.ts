@@ -8,6 +8,7 @@ import {
   teamRepositoryKey,
   type TeamClaim,
   type TeamDelivery,
+  type TeamTaskKnowledge,
 } from "@agentdesk/shared";
 import { watchTaskTranscript, type ExecutionSink } from "./execution.js";
 import { runTeamProcess } from "./runner-process.js";
@@ -73,6 +74,7 @@ export async function executeTeamTask(options: {
   summarize: () => Promise<string>;
   discussion?: Array<{ author: string; kind: string; content: string }>;
   execution?: ExecutionSink;
+  readKnowledge?: () => Promise<TeamTaskKnowledge | null>;
 }): Promise<TeamDelivery> {
   const { claim, config, signal, confirm, progress } = options;
   const { catalog, translate } = cliTranslation("team-command");
@@ -105,6 +107,8 @@ export async function executeTeamTask(options: {
     ))
   )
     throw new Error(catalog.approvalDenied);
+  signal.throwIfAborted();
+  const knowledge = claim.task.kind === "develop" ? await options.readKnowledge?.() : undefined;
   signal.throwIfAborted();
   const parent = join(dirname(repo), `.${repo.split(/[\\/]/).at(-1)}-team-worktrees`);
   mkdirSync(parent, { recursive: true });
@@ -173,6 +177,7 @@ export async function executeTeamTask(options: {
       review: claim.task.review,
       dependencies: externalDependencies,
       discussion: options.discussion ?? [],
+      knowledge: knowledge?.text,
     });
     const args =
       config.executor === "codex"

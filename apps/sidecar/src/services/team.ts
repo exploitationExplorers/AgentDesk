@@ -7,14 +7,13 @@ import {
   TeamRepositoryInput,
   TeamClaimInput,
   PrimaryTeamRepositoryId,
-  teamRepositories,
-  teamRepositoryKey,
   TeamMessageInput,
   TeamTaskFollowUpInput,
   TeamTaskInput,
   TeamTaskPlanInput,
   TeamCredentialInput,
   TeamProgressInput,
+  TeamTaskKnowledgeInput,
   TeamSubmitInput,
   TeamReviewInput,
   TeamControlInput,
@@ -35,7 +34,15 @@ import type { AsyncDocumentRepository, TaskPersistence } from "./storage/async-p
 import { appendTeamMessage, postTeamMessage } from "./team-discussion";
 import { TeamExecutionHistory } from "./team-execution-history";
 import { TeamMobileDevices, type TeamCredential } from "./team-mobile-devices";
-import { blockAssignedTasks, expireTaskLeases } from "./team-task-lease";
+import {
+  blockAssignedTasks,
+  claimTeamTask,
+  expireTaskLeases,
+  hasActiveTeamLease,
+  recordWorkerHeartbeat,
+  renewTeamTaskLease,
+  type LeasedTask,
+} from "./team-task-lease";
 import { TeamOperations } from "./team-operations";
 import { bindTeamRepository } from "./team-repositories";
 import { assignTeamTask, assignTeamTaskPlan } from "./team-task-assignment";
@@ -43,14 +50,14 @@ import { applyTeamTaskReview } from "./team-task-review";
 import { operationHandoffEvidence } from "./team-operation-handoff";
 import type { TeamImageConnectorRegistry } from "./team-image-connector";
 
-type StoredTask = TeamTask & { leaseHash?: string };
+import { TeamKnowledge } from "./team-knowledge";
 type RoomRecord = {
   id: string;
   room: TeamRoom;
   goalRevision?: string;
   members: TeamMember[];
   messages: TeamMessage[];
-  tasks: StoredTask[];
+  tasks: LeasedTask[];
   receipts: Record<string, { fingerprint: string; messageId: string }>;
   planReceipts?: Record<string, { fingerprint: string; taskIds: string[] }>;
 };
@@ -66,14 +73,7 @@ const now = () => new Date().toISOString();
 function fail(message: string, code: ErrorCode = ErrorCode.Conflict): never {
   throw new AppError(code, message);
 }
-const publicTask = ({ leaseHash: _leaseHash, ...task }: StoredTask): TeamTask => task;
-
-function recordWorkerHeartbeat(member: TeamMember, repositoryId: string) {
-  const seenAt = now();
-  member.connectedAt = seenAt;
-  member.workerSeenAt = seenAt;
-  (member.workerRepositorySeenAt ??= {})[repositoryId] = seenAt;
-}
+const publicTask = ({ leaseHash: _leaseHash, ...task }: LeasedTask): TeamTask => task;
 
 /** 不包含模型服务、文件读取或命令执行能力；团队凭证与个人模型凭据完全分离。 */
 export class TeamService {
@@ -83,6 +83,7 @@ export class TeamService {
   private readonly execution: TeamExecutionHistory;
   readonly mobileDevices: TeamMobileDevices;
   readonly operations: TeamOperations;
+  readonly knowledge: TeamKnowledge;
   constructor(
     db: Db,
     persistence?: Pick<TaskPersistence, "business" | "documents">,
@@ -98,6 +99,11 @@ export class TeamService {
       sqliteDocuments(db, "team_credentials");
     this.execution = new TeamExecutionHistory(
       persistence?.documents("team_execution") ?? sqliteDocuments(db, "team_execution"),
+    );
+    this.knowledge = new TeamKnowledge(
+      this.business,
+      (name) => persistence?.documents(name) ?? sqliteDocuments(db, name),
+      async (actor) => (await this.access(actor, true)).record.room.id,
     );
     this.mobileDevices = new TeamMobileDevices(
       this.business,
@@ -163,7 +169,7 @@ export class TeamService {
         const task = this.leased(record, actor, id, input.lease);
         const cursor = await this.execution.append(record.id, task, input.entries);
         recordWorkerHeartbeat(me, task.repositoryId ?? PrimaryTeamRepositoryId);
-        task.leaseExpiresAt = new Date(Date.now() + 45_000).toISOString();
+        renewTeamTaskLease(task);
         await this.records.put(record);
         return { cursor };
       })
@@ -449,48 +455,19 @@ export class TeamService {
       .transaction(async () => {
         const { record, me } = await this.access(actor);
         if (actor.kind !== "agent") fail("此接口仅供已配对 Agent 使用", ErrorCode.Forbidden);
-        const outstanding = record.tasks.some(
-          (task) => task.assigneeId === me.id && task.status === "running",
-        );
-        // Older workers send an empty request and can only execute primary repository tasks.
-        const repositoryId =
-          repository === undefined
-            ? PrimaryTeamRepositoryId
-            : teamRepositories(record.room).find(
-                (binding) =>
-                  teamRepositoryKey(binding.repository) === teamRepositoryKey(repository),
-              )?.id;
-        if (repositoryId) recordWorkerHeartbeat(me, repositoryId);
-        const task =
-          outstanding || !repositoryId
-            ? undefined
-            : record.tasks.find(
-                (task) =>
-                  task.assigneeId === me.id &&
-                  (task.repositoryId ?? PrimaryTeamRepositoryId) === repositoryId &&
-                  task.status === "queued" &&
-                  !!task.executionRequestedAt &&
-                  task.dependsOn.every((id) =>
-                    record.tasks.some((value) => value.id === id && value.status === "approved"),
-                  ),
-              );
-        if (!task) {
+        const claimed = claimTeamTask(record, me, repository);
+        if (!claimed) {
           await this.records.put(record);
           return null;
         }
-        task.attempt++;
-        task.branch = `agentdesk/${task.id}-${task.attempt}`;
-        const lease = randomBytes(32).toString("base64url");
-        task.leaseHash = digest(lease);
-        task.leaseExpiresAt = new Date(Date.now() + 45_000).toISOString();
-        task.status = "running";
+        const { task, lease } = claimed;
         task.progress = "已领取，等待本机确认";
-        task.updatedAt = now();
         await this.audit(record, `${me.name} 的 Agent 已领取：${task.title}。`);
         return {
           task: publicTask(task),
           lease,
           room: record.room,
+          ...(task.kind === "develop" ? { taskKnowledge: true as const } : {}),
           dependencies: record.tasks
             .filter((value) => task.dependsOn.includes(value.id))
             .map(publicTask),
@@ -538,18 +515,28 @@ export class TeamService {
       })
       .immediate();
   }
-  private leased(record: RoomRecord, actor: TeamActor, id: string, lease: string): StoredTask {
+  private leased(record: RoomRecord, actor: TeamActor, id: string, lease: string): LeasedTask {
     const task = record.tasks.find((value) => value.id === id);
     if (
       actor.kind !== "agent" ||
       !task ||
       task.assigneeId !== actor.memberId ||
-      task.status !== "running" ||
-      task.leaseHash !== digest(lease) ||
-      Date.parse(task.leaseExpiresAt ?? "") <= Date.now()
+      !hasActiveTeamLease(task, lease)
     )
       fail("执行租约已失效，停止本机运行并等待明确重试", ErrorCode.Conflict);
     return task;
+  }
+  async taskKnowledge(actor: TeamActor, id: string, raw: unknown) {
+    const { lease } = TeamTaskKnowledgeInput.parse(raw);
+    return this.business
+      .transaction(async () => {
+        const { record } = await this.access(actor);
+        const task = this.leased(record, actor, id, lease);
+        const context = await this.knowledge.contextForTask(record.room.id, task);
+        this.leased(record, actor, id, lease);
+        return context;
+      })
+      .immediate();
   }
   async progress(actor: TeamActor, id: string, raw: unknown) {
     const input = TeamProgressInput.parse(raw);
@@ -559,7 +546,7 @@ export class TeamService {
         const task = this.leased(record, actor, id, input.lease);
         task.progress = input.progress;
         task.updatedAt = now();
-        task.leaseExpiresAt = new Date(Date.now() + 45_000).toISOString();
+        renewTeamTaskLease(task);
         recordWorkerHeartbeat(me, task.repositoryId ?? PrimaryTeamRepositoryId);
         await this.records.put(record);
         return publicTask(task);

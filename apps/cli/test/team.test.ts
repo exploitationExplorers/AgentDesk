@@ -469,6 +469,7 @@ if(feature==='secret-history') {
         }),
         signal: new AbortController().signal,
         confirm: async () => false,
+        readKnowledge: async () => assert.fail("Knowledge was fetched before local approval"),
         summarize: async () => "",
         progress: () => undefined,
       }),

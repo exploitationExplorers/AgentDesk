@@ -326,7 +326,7 @@ export async function createContainer(
   const conversationStore = new ConversationStore(db, options.messages);
   const conversations = new ConversationService(db);
   const knowledge = new ProjectKnowledgeService(
-    projects,
+    (projectId) => projects.get(projectId),
     persistence.documents("projectKnowledge"),
     persistence,
     persistence.documents("projectKnowledgeConflicts"),

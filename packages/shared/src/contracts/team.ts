@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ProjectKnowledgeReference } from "./project-knowledge";
 
 const Id = z.string().min(1).max(128);
 const Text = z.string().trim().min(1);
@@ -182,12 +183,19 @@ export const TeamClaim = z.object({
   lease: z.string(),
   room: TeamRoom,
   dependencies: z.array(TeamTask),
+  taskKnowledge: z.literal(true).optional(),
 });
 export type TeamClaim = z.infer<typeof TeamClaim>;
 export const TeamProgressInput = z.strictObject({
   lease: Text.max(256),
   progress: Text.max(1000),
 });
+export const TeamTaskKnowledgeInput = TeamProgressInput.pick({ lease: true });
+export const TeamTaskKnowledge = z.object({
+  text: z.string().max(20_000),
+  references: z.array(ProjectKnowledgeReference).min(1),
+});
+export type TeamTaskKnowledge = z.infer<typeof TeamTaskKnowledge>;
 export const TeamSubmitInput = TeamProgressInput.pick({ lease: true })
   .extend({ delivery: TeamDelivery })
   .strict();

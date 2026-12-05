@@ -11,7 +11,6 @@ import {
 } from "@agentdesk/shared";
 import { newId, nowIso } from "../util";
 import type { ConversationService } from "./conversations";
-import type { ProjectService } from "./projects";
 import type { AsyncDocumentRepository, TaskPersistence } from "./storage/async-ports";
 import { ProjectKnowledgeConflicts } from "./project-knowledge-conflicts";
 import {
@@ -25,11 +24,11 @@ export class ProjectKnowledgeService {
   readonly conflicts: ProjectKnowledgeConflicts;
 
   constructor(
-    private readonly projects: Pick<ProjectService, "get">,
+    private readonly requireProject: (projectId: string) => Promise<unknown>,
     private readonly entries: AsyncDocumentRepository<ProjectKnowledgeEntry>,
     private readonly persistence: Pick<TaskPersistence, "transaction">,
     conflictRecords: AsyncDocumentRepository<ProjectKnowledgeConflictRecord>,
-    private readonly conversations: Pick<ConversationService, "get" | "projectIdForWorkspace">,
+    private readonly conversations?: Pick<ConversationService, "get" | "projectIdForWorkspace">,
   ) {
     this.conflicts = new ProjectKnowledgeConflicts(conflictRecords, persistence, (projectId) =>
       this.list(projectId),
@@ -37,7 +36,7 @@ export class ProjectKnowledgeService {
   }
 
   async list(projectId: string): Promise<ProjectKnowledgeEntry[]> {
-    await this.projects.get(projectId);
+    await this.requireProject(projectId);
     return (await this.entries.list())
       .filter((entry) => entry.projectId === projectId)
       .map((entry) => ProjectKnowledgeEntry.parse(entry));
@@ -60,7 +59,7 @@ export class ProjectKnowledgeService {
     workspace: string | undefined,
     query: string,
   ) {
-    if (!workspace) return undefined;
+    if (!workspace || !this.conversations) return undefined;
     const projectId = this.conversations.get(conversationId)?.projectId;
     if (!projectId || this.conversations.projectIdForWorkspace(workspace) !== projectId)
       return undefined;
@@ -72,7 +71,7 @@ export class ProjectKnowledgeService {
     entryId: string,
     version: number,
   ): Promise<ProjectKnowledgeRevision> {
-    await this.projects.get(projectId);
+    await this.requireProject(projectId);
     const stored = await this.entries.get(entryId);
     if (!stored || stored.projectId !== projectId) {
       throw new AppError(ErrorCode.NotFound, "知识版本不存在");
@@ -184,7 +183,7 @@ export class ProjectKnowledgeService {
     entryId: string,
     update: (entry: ProjectKnowledgeEntry) => ProjectKnowledgeEntry,
   ): Promise<ProjectKnowledgeEntry> {
-    await this.projects.get(projectId);
+    await this.requireProject(projectId);
     const changed = await this.entries.update(entryId, (entry) => {
       if (entry.projectId !== projectId) throw new AppError(ErrorCode.NotFound, "知识条目不存在");
       return update(ProjectKnowledgeEntry.parse(entry));

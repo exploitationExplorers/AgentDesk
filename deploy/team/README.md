@@ -101,6 +101,21 @@ agentdesk-team work --repo /path/to/project --runner-config /path/to/runner.json
 - Git worktree 是代码目录隔离，不是操作系统沙箱；秘密扫描只是补充检查，不能保证识别所有格式，保留各 Agent 的工具审批。
 - 当前为单进程 SQLite：每项目 30 位有效成员、200 项任务，普通聊天累计 2000 条，无归档或历史分页。浏览器会话和 Agent 凭据 30 天有效；尚无邮箱账号恢复，保留负责人浏览器数据，Agent 过期重新配对。
 
+## 共享知识
+
+项目负责人使用团队网页会话的 Bearer 凭据调用 `/team-api/v1` 接口。项目由凭据解析，资料按团队项目保存。`source` 建议用稳定的资料路径或网址，`content` 接收已经核对并可与执行成员共享的文本。
+
+| 操作           | 路径                                 | JSON 字段                                                                         |
+| -------------- | ------------------------------------ | --------------------------------------------------------------------------------- |
+| 查看资料及版本 | `GET /knowledge`                     |                                                                                   |
+| 导入待审核资料 | `POST /knowledge`                    | `title`、`source`、`content`                                                      |
+| 修订资料       | `POST /knowledge/:entryId/revisions` | 与导入相同，另加 `expectedVersion` 为当前最新版本                                 |
+| 选择生效版本   | `POST /knowledge/:entryId/approve`   | `version`、`expectedLatestVersion`、`expectedReviewCount`，可选 `reviewAfterDays` |
+
+例如，审核刚导入的第一版时，提交 `{"version":1,"expectedLatestVersion":1,"expectedReviewCount":0}`。修订会保留原来的生效版本，直到负责人审核切换。版本或审核次数冲突时，重新读取资料再提交。
+
+支持共享知识的 CLI 在本机确认开发任务后，使用身份与当前租约获取相关的已审核摘录。摘录附带来源和版本，并随任务提示交给本机选定的执行器。旧版团队服务与 CLI 可以继续分配和交付任务。现阶段导入和审核通过团队 API 完成。
+
 ## 运营试点连接器
 
 「运营操作」支持本地项目目标修改。团队服务可另外通过 `TEAM_IMAGE_CONNECTOR_FILE` 按项目绑定测试图片连接器。配置由部署者保存在仅服务账号可读的文件中，例如 Unix 下使用权限 `0600`。使用测试服务的受限凭据，将 `roomId` 和 `recordIds` 设为明确授权的项目与记录。`datasetId` 是测试数据集的稳定 UUID，切换数据集时应同时更换它。`endpoint` 是连接器的 HTTPS 基础地址。

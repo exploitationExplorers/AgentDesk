@@ -1,5 +1,10 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { TeamClaim, type TeamDelivery, type TeamDetail } from "@agentdesk/shared";
+import {
+  TeamClaim,
+  TeamTaskKnowledge,
+  type TeamDelivery,
+  type TeamDetail,
+} from "@agentdesk/shared";
 import type { CliValues } from "../args.js";
 import { cliTranslation } from "../i18n/i18n.js";
 import { question } from "../terminal.js";
@@ -29,6 +34,9 @@ export async function workOnTeamTasks(connection: TeamConnection, values: CliVal
         if (values.once) return;
         await delay(3000, undefined, { signal: shutdown.signal });
         continue;
+      }
+      if (claim.room.id !== connection.roomId || claim.task.roomId !== connection.roomId) {
+        throw new Error(catalog.runnerProjectMismatch);
       }
       await runTeamClaim(connection, claim, checkout.repo, config, shutdown.signal);
       if (values.once || shutdown.signal.aborted) return;
@@ -98,6 +106,24 @@ async function runTeamClaim(
       repo,
       config,
       signal,
+      readKnowledge: claim.taskKnowledge
+        ? async () => {
+            const response = await teamRequest<unknown>(
+              connection.server,
+              connection.token,
+              `/tasks/${claim.task.id}/knowledge`,
+              { lease: claim.lease },
+              signal,
+            );
+            const knowledge = TeamTaskKnowledge.nullable().parse(response);
+            if (
+              knowledge?.references.some((reference) => reference.projectId !== connection.roomId)
+            ) {
+              throw new Error(catalog.runnerProjectMismatch);
+            }
+            return knowledge;
+          }
+        : undefined,
       discussion: context.messages
         .filter((message) => !message.taskId || message.taskId === claim.task.id)
         .slice(-30)
