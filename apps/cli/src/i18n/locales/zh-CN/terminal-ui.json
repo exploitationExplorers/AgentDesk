@@ -36,5 +36,10 @@
   "promptSuffix": "：",
   "chooseOption": "请选择",
   "invalidOption": "请输入列表中的编号。",
-  "cancelled": "已取消配置。"
+  "cancelled": "已取消配置。",
+  "historyLoadFailed": "读取会话历史失败，已新建对话：{{error}}",
+  "chatStreamMissing": "服务未返回事件流。",
+  "slashSuggestionsTitle": "指令",
+  "skillSuggestionsTitle": "提及技能",
+  "commandLoading": "正在执行指令… Esc 取消"
 }

@@ -36,5 +36,10 @@
   "promptSuffix": ": ",
   "chooseOption": "Choose an option",
   "invalidOption": "Enter a number from the list.",
-  "cancelled": "Setup cancelled."
+  "cancelled": "Setup cancelled.",
+  "historyLoadFailed": "Unable to load conversation history; starting a new conversation: {{error}}",
+  "chatStreamMissing": "The service did not return an event stream.",
+  "slashSuggestionsTitle": "Commands",
+  "skillSuggestionsTitle": "Skills",
+  "commandLoading": "Running command… Esc to cancel"
 }

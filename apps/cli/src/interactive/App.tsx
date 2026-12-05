@@ -21,6 +21,7 @@ import { renderMarkdown } from "./markdown.js";
 import type { ApprovalStep, HistoryMessage, Turn } from "./types.js";
 import { useApprovalWaiter } from "./useApprovalWaiter.js";
 import CommandPanel from "./CommandPanel.js";
+import SuggestionPanels from "./SuggestionPanels.js";
 import {
   applyMention,
   mentionQuery,
@@ -237,7 +238,8 @@ export default function App({
           }),
           signal: controller.signal,
         });
-        if (!response.body) throw new Error("服务未返回事件流。");
+        if (!response.body)
+          throw new Error(cliTranslation("terminal-ui").catalog.chatStreamMissing);
         await consumeSse(response.body, async (event) => {
           if (controller.signal.aborted || controllerRef.current !== controller) return;
           dispatch(event);
@@ -284,7 +286,7 @@ export default function App({
     ],
   );
 
-  // 启动时拉取会话列表；为空或拉取失败都不阻塞用户，直接保持新建对话。
+  // Load recent conversations without blocking startup when the list is empty or unavailable.
   useEffect(() => {
     if (explicitConversation) return;
     let active = true;
@@ -297,7 +299,9 @@ export default function App({
       } catch (error) {
         if (!active) return;
         process.stderr.write(
-          `读取历史会话列表失败，已新建对话：${error instanceof Error ? error.message : String(error)}\n`,
+          `${cliTranslation("terminal-ui").translate("historyLoadFailed", {
+            error: error instanceof Error ? error.message : String(error),
+          })}\n`,
         );
       }
     })();
@@ -328,7 +332,9 @@ export default function App({
         dispatch({ type: "RESUME", conversationId: id, messages });
       } catch (error) {
         process.stderr.write(
-          `读取会话历史失败，已新建对话：${error instanceof Error ? error.message : String(error)}\n`,
+          `${cliTranslation("terminal-ui").translate("historyLoadFailed", {
+            error: error instanceof Error ? error.message : String(error),
+          })}\n`,
         );
       } finally {
         setUiMode("chat");
@@ -538,37 +544,16 @@ export default function App({
               theme={theme}
             />
           ) : null}
-          {slashSuggestions.length > 0 && !busy ? (
-            <CommandPanel
-              panel={{
-                title: "指令",
-                items: slashSuggestions.map((item) => ({
-                  id: item.name,
-                  label: `/${item.name}`,
-                  detail: item.description,
-                })),
-              }}
+          {!busy ? (
+            <SuggestionPanels
+              slashSuggestions={slashSuggestions}
+              skillSuggestions={skillSuggestions}
               index={activeMenuIndex}
               limit={Math.max(3, Math.min(7, rows - 12))}
               theme={theme}
             />
           ) : null}
-          {skillSuggestions.length > 0 && !busy ? (
-            <CommandPanel
-              panel={{
-                title: "提及技能",
-                items: skillSuggestions.map((item) => ({
-                  id: item.name,
-                  label: `@${item.name}`,
-                  detail: `Skill · ${item.description}`,
-                })),
-              }}
-              index={activeMenuIndex}
-              limit={Math.max(3, Math.min(7, rows - 12))}
-              theme={theme}
-            />
-          ) : null}
-          {commands.loading ? <Text dimColor>正在执行指令… Esc 取消</Text> : null}
+          {commands.loading ? <Text dimColor>{translate("commandLoading")}</Text> : null}
           <InputBar
             value={input}
             onChange={changeInput}
