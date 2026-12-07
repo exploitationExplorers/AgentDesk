@@ -5,12 +5,14 @@ import englishCode from "./locales/en/code.json";
 import englishProjects from "./locales/en/projects.json";
 import englishSettings from "./locales/en/settings.json";
 import englishTeam from "./locales/en/team.json";
+import englishWelcome from "./locales/en/welcome.json";
 import englishWorkbench from "./locales/en/workbench.json";
 import chineseApprovals from "./locales/zh-CN/approvals.json";
 import chineseCode from "./locales/zh-CN/code.json";
 import chineseProjects from "./locales/zh-CN/projects.json";
 import chineseSettings from "./locales/zh-CN/settings.json";
 import chineseTeam from "./locales/zh-CN/team.json";
+import chineseWelcome from "./locales/zh-CN/welcome.json";
 import chineseWorkbench from "./locales/zh-CN/workbench.json";
 
 const LOCALE_STORAGE_KEY = "agentdesk-ui-locale";
@@ -28,6 +30,7 @@ export const desktopResources = {
     projects: englishProjects,
     settings: englishSettings,
     team: englishTeam,
+    welcome: englishWelcome,
     workbench: englishWorkbench,
   },
   "zh-CN": {
@@ -36,6 +39,7 @@ export const desktopResources = {
     projects: chineseProjects satisfies CatalogShape<typeof englishProjects>,
     settings: chineseSettings satisfies CatalogShape<typeof englishSettings>,
     team: chineseTeam satisfies CatalogShape<typeof englishTeam>,
+    welcome: chineseWelcome satisfies CatalogShape<typeof englishWelcome>,
     workbench: chineseWorkbench satisfies CatalogShape<typeof englishWorkbench>,
   },
 };

@@ -33,7 +33,6 @@ export const scenes = [
     image: desk,
     caption: "AgentDesk 桌面工作台",
     tint: "#b6eed5",
-    description: "从一次对话开始，让 Agent 读代码、跑任务。离开电脑，也能在手机上接着看进度。",
     links: [["打开 Bot", "/"]],
   },
   {
@@ -45,7 +44,6 @@ export const scenes = [
     image: code,
     caption: "编码工作台",
     tint: "#bfdbff",
-    description: "找到仓库，读懂目录和源码，再把要改的地方交给编码 Agent。",
     links: [
       ["编码工作台", "/code"],
       ["项目列表", "/projects"],
@@ -60,8 +58,6 @@ export const scenes = [
     image: mobile,
     caption: "手机远程任务",
     tint: "#c6e8dd",
-    description:
-      "连接自部署的远程工作台，在手机浏览器里发起任务、查看执行记录，处理需要你确认的审批。",
     links: [],
   },
   {
@@ -73,8 +69,6 @@ export const scenes = [
     image: sessionSearch,
     caption: "会话中心按 PR #128 搜索并打开 Cursor 会话",
     tint: "#dccaff",
-    description:
-      "在同一个地方查找 Codex、Cursor 和 Claude Code 的会话。用 PR 编号、分支名或关键词定位记录，一键回到原来的工具。",
     links: [["打开会话中心", "/session-hub"]],
   },
   {
@@ -86,8 +80,6 @@ export const scenes = [
     image: collaboration,
     caption: "Agent 协作视图中的主控调度、子 Agent 和成果交付",
     tint: "#c9e4fc",
-    description:
-      "在编码工作台看主控分派任务、子 Agent 并行执行。沿着协作图追踪进度，完成后直接查看交付成果。",
     links: [["进入编码工作台", "/code"]],
   },
   {
@@ -99,7 +91,6 @@ export const scenes = [
     image: team,
     caption: "团队任务执行",
     tint: "#decaff",
-    description: "用本地群聊核对想法，在团队项目里分派任务、查看执行记录和验收改动。",
     links: [
       ["本地群聊", "/collaboration"],
       ["团队开发", "/team"],
@@ -114,7 +105,6 @@ export const scenes = [
     image: workflow,
     caption: "工作流画布",
     tint: "#ffe0a8",
-    description: "在画布上连接步骤，把需要重复执行的任务设成定时自动化。",
     links: [
       ["工作流", "/workflows"],
       ["自动化", "/automations"],
@@ -130,7 +120,6 @@ export const scenes = [
     image: deploy,
     caption: "部署工作台",
     tint: "#ffcbb8",
-    description: "选择部署配方，跟踪执行日志，也可以检查本机磁盘占用和可清理空间。",
     links: [
       ["部署", "/deploy"],
       ["磁盘空间", "/disk"],
@@ -145,7 +134,6 @@ export const scenes = [
     image: learning,
     caption: "成长中心",
     tint: "#c6e4f3",
-    description: "从技术热榜发现选题，在成长中心安排学习计划，用面试练习检验掌握程度。",
     links: [
       ["成长中心", "/learning"],
       ["技术热榜", "/feed"],

@@ -1,0 +1,18 @@
+{
+  "sceneDescription": {
+    "laptop": "Start a conversation and let your agent read code or run a task. Check progress from your phone when you step away.",
+    "editor": "Find a repository, explore its source, and hand the changes to a coding agent.",
+    "phone": "Connect the Expo app to a self-hosted team site to follow task runs and ask follow-up questions. Paired owner devices can handle approvals. For personal projects, use the remote workbench in your phone browser.",
+    "sessions": "Search Codex, Cursor, and Claude Code sessions by PR number, branch, or keyword. Reopen the session in its original tool.",
+    "collaboration": "See the lead agent assign work and subagents run in parallel. Follow progress on the map and open the results when they are ready.",
+    "board": "Create a multi-repository project from a JSON template, assign tasks by repository, and review deliveries. Local runners can use reviewed project excerpts with source and version information.",
+    "canvas": "Connect steps on the canvas and schedule recurring tasks.",
+    "console": "Choose a deployment recipe, follow its logs, and check which local files are taking up space.",
+    "journal": "Find topics in the technology feed, plan your learning, and test your knowledge with interview practice."
+  },
+  "guides": {
+    "mobile": "Expo app setup",
+    "remote": "Remote workbench setup",
+    "knowledge": "Shared knowledge guide"
+  }
+}

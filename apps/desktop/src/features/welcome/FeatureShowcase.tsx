@@ -2,11 +2,16 @@ import remoteSetupGuide from "../../../../../deploy/cloud/README.md?url";
 import { WelcomeLink } from "./WelcomeLink";
 import { ArrowUpRight, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useTranslation } from "react-i18next";
 import { DeskScene, frameCamera } from "./DeskScene";
 import { deskFrame, phoneIndex, scenes, tourPoints, type DeskJump } from "./showcase-scenes";
 import { TourPoints } from "./TourPoints";
 import collaborationVideo from "./previews/collaboration.mp4";
 import "./desk-scene.css";
+
+const mobileGuide = "https://github.com/exploitationExplorers/AgentDesk/tree/main/apps/mobile";
+const knowledgeGuide =
+  "https://github.com/exploitationExplorers/AgentDesk/blob/main/deploy/team/README.md#共享知识";
 
 const tourMedia = matchMedia(
   "(min-width: 901px) and (min-height: 620px) and (prefers-reduced-motion: no-preference)",
@@ -17,6 +22,7 @@ function subscribeTour(callback: () => void) {
 }
 
 export function FeatureShowcase() {
+  const { t } = useTranslation("welcome");
   const tour = useSyncExternalStore(subscribeTour, () => tourMedia.matches);
   const [index, setIndex] = useState(0);
   const [settled, setSettled] = useState(true);
@@ -197,7 +203,7 @@ export function FeatureShowcase() {
           <br />
           {scene.headline[1]}
         </h3>
-        <p>{scene.description}</p>
+        <p>{t(`sceneDescription.${scene.kind}`)}</p>
         {tour && points && (
           <TourPoints kind={scene.kind} points={points} active={active && settled && inView} />
         )}
@@ -215,8 +221,20 @@ export function FeatureShowcase() {
         )}
         <div className="tour-links">
           {scene.kind === "phone" && (
-            <a href={remoteSetupGuide} target="_blank" rel="noreferrer">
-              远程工作台部署文档
+            <>
+              <a href={mobileGuide} target="_blank" rel="noreferrer">
+                {t("guides.mobile")}
+                <ArrowUpRight size={15} aria-hidden />
+              </a>
+              <a href={remoteSetupGuide} target="_blank" rel="noreferrer">
+                {t("guides.remote")}
+                <ArrowUpRight size={15} aria-hidden />
+              </a>
+            </>
+          )}
+          {scene.kind === "board" && (
+            <a href={knowledgeGuide} target="_blank" rel="noreferrer">
+              {t("guides.knowledge")}
               <ArrowUpRight size={15} aria-hidden />
             </a>
           )}
