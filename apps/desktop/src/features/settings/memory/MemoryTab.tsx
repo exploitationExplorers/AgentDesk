@@ -3,7 +3,7 @@ import { Brain, Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MemoryPolicy } from "@agentdesk/shared";
-import { Button, Card, EmptyState, Spinner } from "@agentdesk/ui";
+import { Button, Card, EmptyState, LiquidSwitch, Spinner } from "@agentdesk/ui";
 import { api } from "../../../lib/api";
 import { MemoryComposer } from "./MemoryComposer";
 import { MemoryIndexPreview } from "./MemoryIndexPreview";
@@ -24,19 +24,18 @@ function PolicySwitch({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="flex cursor-pointer items-start gap-3 py-3 first:pt-0 last:pb-0">
-      <input
-        type="checkbox"
-        className="mt-1 h-4 w-4 shrink-0 accent-brand"
+    <div className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0">
+      <div className="min-w-0 flex-1">
+        <span className="block text-[13.5px] font-medium text-fg">{title}</span>
+        <span className="mt-0.5 block text-xs leading-5 text-muted">{description}</span>
+      </div>
+      <LiquidSwitch
+        aria-label={title}
         checked={checked}
         disabled={disabled}
-        onChange={(event) => onChange(event.target.checked)}
+        onCheckedChange={onChange}
       />
-      <span>
-        <span className="block text-[13px] font-medium">{title}</span>
-        <span className="mt-1 block text-xs leading-6 text-subtle">{description}</span>
-      </span>
-    </label>
+    </div>
   );
 }
 

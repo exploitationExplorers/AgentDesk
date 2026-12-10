@@ -1,13 +1,6 @@
 @import "@agentdesk/ui/styles.css";
 @import "@xyflow/react/dist/style.css";
 
-/* 为桌面顶部的像素开关留出操作空间。 */
-@media (min-width: 1024px) {
-  .ad-page-header {
-    padding-right: 96px;
-  }
-}
-
 .react-flow {
   --xy-background-color: transparent;
   --xy-edge-stroke: var(--ad-border-strong);

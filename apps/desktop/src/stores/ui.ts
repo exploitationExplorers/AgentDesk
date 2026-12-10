@@ -1,7 +1,9 @@
+import { applyLiquidAccent, isLiquidAccent, type LiquidAccent } from "@agentdesk/ui";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 export type Theme = "dark" | "light" | "system";
+export type { LiquidAccent };
 
 interface UiState {
   paletteOpen: boolean;
@@ -11,6 +13,10 @@ interface UiState {
   setChatPrefill: (prefill: UiState["chatPrefill"]) => void;
   theme: Theme;
   setTheme: (theme: Theme) => void;
+  accent: LiquidAccent;
+  setAccent: (accent: LiquidAccent) => void;
+  glassBlur: number;
+  setGlassBlur: (blur: number) => void;
   /** @deprecated 已并入全局 theme；保留字段仅用于本地存储迁移 */
   chatLight?: boolean;
   sidebarCollapsed: boolean;
@@ -37,6 +43,10 @@ export const useUi = create<UiState>()(
       setChatPrefill: (chatPrefill) => set({ chatPrefill }),
       theme: "dark",
       setTheme: (theme) => set({ theme }),
+      accent: "blue",
+      setAccent: (accent) => set({ accent }),
+      glassBlur: 28,
+      setGlassBlur: (glassBlur) => set({ glassBlur }),
       sidebarCollapsed: false,
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
       browserPanelOpen: false,
@@ -54,19 +64,23 @@ export const useUi = create<UiState>()(
       name: "agentdesk-ui",
       partialize: (s) => ({
         theme: s.theme,
+        accent: s.accent,
+        glassBlur: s.glassBlur,
         sidebarCollapsed: s.sidebarCollapsed,
       }),
       merge: (persisted, current) => {
         const stored = (persisted ?? {}) as Partial<UiState> & { chatLight?: boolean };
-        // 旧版 Bot 页用 chatLight 强制浅色；迁移到全局 light，避免「点了没反应」的双轨状态。
+        // Migrate legacy chatLight preference into global light theme to avoid split state.
         let theme = stored.theme ?? current.theme;
         if (stored.chatLight === true && (theme === "dark" || theme === "system")) {
           theme = "light";
         }
+        const accent = isLiquidAccent(stored.accent) ? stored.accent : current.accent;
         return {
           ...current,
           ...stored,
           theme,
+          accent,
           chatLight: undefined,
         };
       },
@@ -82,4 +96,13 @@ export function isDarkTheme(theme: Theme): boolean {
 
 export function applyTheme(theme: Theme): void {
   document.documentElement.classList.toggle("dark", isDarkTheme(theme));
+}
+
+export function applyAccent(accent: LiquidAccent): void {
+  applyLiquidAccent(accent);
+}
+
+export function applyGlassBlur(blur: number): void {
+  const clamped = Math.min(48, Math.max(10, Math.round(blur)));
+  document.documentElement.style.setProperty("--ad-glass-blur", `${clamped}px`);
 }

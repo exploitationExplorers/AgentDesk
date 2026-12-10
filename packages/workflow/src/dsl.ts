@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { AgenticBlueprint } from "./agentic";
+export * from "./agentic";
 
 export const NodeType = z.enum([
   "start",
@@ -59,6 +61,7 @@ export const Workflow = z.object({
   inputs: z.array(WorkflowInputDef).default([]),
   nodes: z.array(WorkflowNode),
   edges: z.array(WorkflowEdge),
+  agentic: AgenticBlueprint.optional(),
   updatedAt: z.string(),
 });
 export type Workflow = z.infer<typeof Workflow>;

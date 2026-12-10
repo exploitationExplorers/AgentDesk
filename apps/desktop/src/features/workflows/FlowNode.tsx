@@ -1,7 +1,8 @@
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
+import { CheckCircle2, XCircle } from "lucide-react";
 import { memo } from "react";
 import { NODE_SPECS, type NodeRunStatus, type NodeType } from "@agentdesk/workflow/dsl";
-import { cn } from "@agentdesk/ui";
+import { Badge, StatusDot, cn } from "@agentdesk/ui";
 import { NODE_COLOR, NODE_HANDLES, NODE_ICON } from "./nodeMeta";
 
 export type FlowNodeData = {
@@ -12,14 +13,6 @@ export type FlowNodeData = {
 };
 export type FlowNode = Node<FlowNodeData, "wf">;
 
-const STATUS_RING: Record<NodeRunStatus, string> = {
-  pending: "",
-  running: "ring-2 ring-info shadow-[0_0_24px_-4px_var(--ad-info)]",
-  succeeded: "ring-2 ring-success/70",
-  failed: "ring-2 ring-danger",
-  skipped: "opacity-50",
-};
-
 function summary(kind: NodeType, config: Record<string, unknown>): string {
   const first = NODE_SPECS[kind].fields[0];
   const value = first ? config[first.key] : undefined;
@@ -29,66 +22,86 @@ function summary(kind: NodeType, config: Record<string, unknown>): string {
 export const FlowNodeView = memo(function FlowNodeView({ data, selected }: NodeProps<FlowNode>) {
   const spec = NODE_SPECS[data.kind];
   const Icon = NODE_ICON[data.kind];
-  const color = NODE_COLOR[spec.group] ?? "#8a8f98";
+  const color = NODE_COLOR[spec.group] ?? "#007AFF";
   const handles = NODE_HANDLES[data.kind];
   const text = summary(data.kind, data.config);
 
   return (
     <div
       className={cn(
-        "w-[210px] rounded-2xl border bg-surface shadow-lg transition-shadow",
-        selected ? "border-fg/40" : "border-border",
-        data.status && STATUS_RING[data.status],
+        "ad-wf-node",
+        selected && "is-selected",
+        data.status === "running" && "is-running",
+        data.status === "succeeded" && "is-succeeded",
+        data.status === "failed" && "is-failed",
+        data.status === "skipped" && "opacity-50",
       )}
     >
-      {data.kind !== "start" ? (
-        <Handle
-          type="target"
-          position={Position.Left}
-          className="!h-2.5 !w-2.5 !border-2 !border-surface !bg-subtle"
-        />
-      ) : null}
-      <div className="flex items-center gap-2 px-3 pt-2.5 pb-2">
+      <div
+        className="ad-wf-node-bar"
+        style={{
+          background: `linear-gradient(90deg, ${color}, color-mix(in srgb, ${color} 45%, transparent))`,
+        }}
+      />
+
+      {data.kind !== "start" ? <Handle type="target" position={Position.Left} /> : null}
+
+      <div className="flex items-center gap-2.5 px-3 pt-2.5 pb-2">
         <span
-          className="grid h-6 w-6 place-items-center rounded-lg"
-          style={{ background: `${color}22`, color }}
+          className="grid h-7 w-7 shrink-0 place-items-center rounded-[9px] text-white shadow-sm"
+          style={{
+            background: `linear-gradient(135deg, ${color}, color-mix(in srgb, ${color} 72%, #0f172a))`,
+            boxShadow: `inset 0 1px 0 rgba(255,255,255,0.35), 0 4px 10px -4px ${color}80`,
+          }}
         >
-          <Icon className="h-3.5 w-3.5" />
+          <Icon className="h-3.5 w-3.5" strokeWidth={2.1} />
         </span>
-        <div className="min-w-0">
-          <p className="truncate text-[12.5px] font-semibold">{data.label}</p>
-          <p className="text-[10.5px] text-subtle">{spec.title}</p>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <p className="truncate text-[12.5px] font-semibold tracking-tight text-fg">
+              {data.label}
+            </p>
+            {data.status === "running" ? (
+              <StatusDot status="running" className="ml-auto h-2 w-2" />
+            ) : data.status === "succeeded" ? (
+              <CheckCircle2 className="ml-auto h-3.5 w-3.5 shrink-0 text-success" />
+            ) : data.status === "failed" ? (
+              <XCircle className="ml-auto h-3.5 w-3.5 shrink-0 text-danger" />
+            ) : null}
+          </div>
+          <div className="mt-0.5 flex items-center gap-1.5">
+            <Badge className="px-1.5 py-0 text-[9.5px] leading-3.5">{spec.group}</Badge>
+            <span className="truncate text-[10.5px] text-subtle">{spec.title}</span>
+          </div>
         </div>
       </div>
+
       {text ? (
-        <p className="mx-3 mb-2.5 line-clamp-2 rounded-lg bg-surface-2 px-2 py-1 font-mono text-[10.5px] text-muted">
+        <p className="mx-3 mb-2.5 line-clamp-2 rounded-lg border border-border/60 bg-surface-2/75 px-2.5 py-1.5 font-mono text-[10.5px] leading-4 text-muted">
           {text}
         </p>
       ) : null}
+
       {handles ? (
-        <div className="border-t px-3 py-1.5">
+        <div className="border-t border-border/70 px-3 py-1.5">
           {handles.map((h) => (
             <div
               key={h.id}
-              className="relative flex h-6 items-center justify-end text-[10.5px] text-muted"
+              className="relative flex h-6 items-center justify-end text-[10.5px] font-medium text-muted"
             >
               {h.label}
               <Handle
                 id={h.id}
                 type="source"
                 position={Position.Right}
-                className="!-right-[13px] !h-2.5 !w-2.5 !border-2 !border-surface !bg-brand"
+                className="!-right-[13px]"
                 style={{ top: "50%" }}
               />
             </div>
           ))}
         </div>
       ) : data.kind !== "end" ? (
-        <Handle
-          type="source"
-          position={Position.Right}
-          className="!h-2.5 !w-2.5 !border-2 !border-surface !bg-brand"
-        />
+        <Handle type="source" position={Position.Right} />
       ) : null}
     </div>
   );

@@ -1,10 +1,11 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Container } from "../../container";
+import { architectAgenticWorkflow } from "../../services/workflow-architect";
 import { workflowChannel } from "../../services/workflows";
 import { channelToSse } from "../sse";
 
-export function workflowRoutes({ workflows, hub }: Container) {
+export function workflowRoutes({ workflows, providers, hub }: Container) {
   const app = new Hono();
 
   app.get("/workflows", (c) => c.json(workflows.list()));
@@ -12,6 +13,10 @@ export function workflowRoutes({ workflows, hub }: Container) {
   app.post("/workflows/from-template", async (c) => {
     const { key } = z.object({ key: z.string() }).parse(await c.req.json());
     return c.json(workflows.createFromTemplate(key), 201);
+  });
+  app.post("/workflows/architect", async (c) => {
+    const { goal } = z.object({ goal: z.string().min(1).max(2000) }).parse(await c.req.json());
+    return c.json(await architectAgenticWorkflow(goal, providers));
   });
   app.post("/workflows", async (c) => c.json(workflows.save(await c.req.json()), 201));
   app.get("/workflows/:id", (c) => c.json(workflows.get(c.req.param("id"))));

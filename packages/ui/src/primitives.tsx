@@ -9,11 +9,11 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { cn } from "./cn";
-import { GlassSurface } from "./leibox/glass-surface";
 import { GlassTabMenu } from "./leibox/glass-tab-menu";
+import { LiquidCard, type LiquidCardProps } from "./liquid-card";
 
-export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <GlassSurface className={cn("ad-card rounded-2xl", className)} {...props} />;
+export function Card({ className, ...props }: LiquidCardProps) {
+  return <LiquidCard className={className} {...props} />;
 }
 
 export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
@@ -31,7 +31,7 @@ export function CardContent({ className, ...props }: HTMLAttributes<HTMLDivEleme
 }
 
 const badgeVariants = cva(
-  "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium leading-4",
+  "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium leading-4",
   {
     variants: {
       tone: {
@@ -139,12 +139,14 @@ export function StatusDot({
 }) {
   const color = {
     idle: "bg-subtle",
-    running: "bg-info animate-pulse-soft",
-    success: "bg-success",
+    running: "bg-info ad-status-pulse",
+    success: "bg-success ad-status-pulse",
     warning: "bg-warning",
     error: "bg-danger",
   }[status];
-  return <span className={cn("inline-block h-2 w-2 shrink-0 rounded-full", color, className)} />;
+  return (
+    <span className={cn("relative inline-block h-2 w-2 shrink-0 rounded-full", color, className)} />
+  );
 }
 
 export function EmptyState({
@@ -183,7 +185,6 @@ export function PageHeader({
   title,
   description,
   actions,
-  icon,
 }: {
   title: string;
   description?: ReactNode;
@@ -191,20 +192,11 @@ export function PageHeader({
   icon?: ReactNode;
 }) {
   return (
-    <div className="ad-page-header flex flex-wrap items-start justify-between gap-5 pb-7">
-      <div className="flex min-w-0 flex-1 basis-[280px] items-start gap-3.5">
-        {icon ? (
-          <GlassSurface className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-brand">
-            {icon}
-          </GlassSurface>
-        ) : null}
-        <div className="min-w-0">
-          <h1 className="text-[24px] font-semibold leading-tight tracking-tight sm:text-[27px]">
-            {title}
-          </h1>
-          {description ? (
-            <p className="mt-2 max-w-2xl text-[12.5px] leading-6 text-muted">{description}</p>
-          ) : null}
+    <div className="ad-page-header flex flex-wrap items-center justify-between gap-3 pb-4">
+      <div className="min-w-0 flex-1 basis-[240px]">
+        <div className="flex flex-wrap items-baseline gap-2.5">
+          <h1 className="text-[16px] font-semibold leading-tight tracking-tight">{title}</h1>
+          {description ? <p className="text-[12.5px] leading-5 text-muted">{description}</p> : null}
         </div>
       </div>
       {actions ? (

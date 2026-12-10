@@ -43,7 +43,17 @@
     "shortPending": "连接中"
   },
   "theme": {
-    "light": "浅色主题"
+    "light": "浅色主题",
+    "toggle": "切换浅色 / 深色主题",
+    "accent": "系统强调色",
+    "accents": {
+      "blue": "天空蓝",
+      "purple": "极光紫",
+      "rose": "珊瑚红",
+      "amber": "琥珀金",
+      "emerald": "翡翠绿",
+      "graphite": "石墨灰"
+    }
   },
   "palette": {
     "label": "命令面板",

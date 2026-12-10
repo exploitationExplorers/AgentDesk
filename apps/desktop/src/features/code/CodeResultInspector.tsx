@@ -95,43 +95,42 @@ export function CodeResultInspector({
         aria-label={t("inspector.label")}
       >
         <div className="ad-code-inspector-toolbar">
-          <button
-            type="button"
-            onClick={() => onTabChange("diff")}
-            className={cn(
-              "flex items-center gap-2 border-b-2 py-3.5 text-xs",
-              tab === "diff" ? "border-emerald-400 text-fg" : "border-transparent text-muted",
-            )}
-          >
-            <GitCompareArrows className="h-3.5 w-3.5" />
-            {t("inspector.fileChanges")}{" "}
-            <span className="rounded bg-surface-2 px-1.5 text-[10px]">{summary.fileCount}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onTabChange("output")}
-            className={cn(
-              "flex items-center gap-2 border-b-2 py-3.5 text-xs",
-              tab === "output" ? "border-emerald-400 text-fg" : "border-transparent text-muted",
-            )}
-          >
-            <Terminal className="h-3.5 w-3.5" />
-            {t("inspector.toolOutput")}
-          </button>
-          <button
-            type="button"
-            onClick={() => onTabChange("artifacts")}
-            className={cn(
-              "flex items-center gap-2 border-b-2 py-3.5 text-xs",
-              tab === "artifacts" ? "border-emerald-400 text-fg" : "border-transparent text-muted",
-            )}
-          >
-            <FileCode2 className="h-3.5 w-3.5" />
-            {t("inspector.artifacts")}
-          </button>
-          <div className="ml-auto font-mono text-[11px]">
-            <span className="text-success">+{summary.additions}</span>
-            <span className="ml-2 text-danger">−{summary.deletions}</span>
+          <div className="flex items-center gap-1 py-2">
+            <button
+              type="button"
+              onClick={() => onTabChange("diff")}
+              className={cn("ad-code-inspector-tab", tab === "diff" && "is-active")}
+            >
+              <GitCompareArrows className="h-3.5 w-3.5" />
+              <span>{t("inspector.fileChanges")}</span>
+              <span className="rounded-full bg-surface-2 px-1.5 py-0.5 font-mono text-[10px]">
+                {summary.fileCount}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onTabChange("output")}
+              className={cn("ad-code-inspector-tab", tab === "output" && "is-active")}
+            >
+              <Terminal className="h-3.5 w-3.5" />
+              <span>{t("inspector.toolOutput")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onTabChange("artifacts")}
+              className={cn("ad-code-inspector-tab", tab === "artifacts" && "is-active")}
+            >
+              <FileCode2 className="h-3.5 w-3.5" />
+              <span>{t("inspector.artifacts")}</span>
+            </button>
+          </div>
+          <div className="ml-auto flex items-center gap-1.5 font-mono text-[11px]">
+            <span className="rounded-md bg-success/12 px-1.5 py-0.5 text-success">
+              +{summary.additions}
+            </span>
+            <span className="rounded-md bg-danger/12 px-1.5 py-0.5 text-danger">
+              −{summary.deletions}
+            </span>
           </div>
           <button
             type="button"

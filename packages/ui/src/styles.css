@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./leibox/styles.css";
+@import "./liquid-glass.css";
 
 @source "./";
 @source "../../../apps/desktop/src";
@@ -93,34 +94,34 @@
 }
 
 :root {
-  --ad-bg: #f7f8fa;
-  --ad-surface: #ffffff;
-  --ad-surface-2: #eff1f5;
-  --ad-elevated: #ffffff;
-  --ad-border: #e3e6ed;
-  --ad-border-strong: #cdd2dc;
-  --ad-fg: #111318;
-  --ad-muted: #555c6b;
-  --ad-subtle: #8991a2;
-  --ad-accent: #111318;
-  --ad-accent-fg: #f8f9fb;
-  --ad-brand: #4b6bfb;
+  --ad-bg: #eef2f7;
+  --ad-surface: rgba(255, 255, 255, 0.68);
+  --ad-surface-2: rgba(15, 23, 42, 0.045);
+  --ad-elevated: rgba(252, 253, 255, 0.86);
+  --ad-border: rgba(15, 23, 42, 0.085);
+  --ad-border-strong: rgba(15, 23, 42, 0.16);
+  --ad-fg: #0f172a;
+  --ad-muted: #475569;
+  --ad-subtle: #64748b;
+  --ad-accent: #007aff;
+  --ad-accent-fg: #ffffff;
+  --ad-brand: #007aff;
   color-scheme: light;
 }
 
 .dark {
-  --ad-bg: #0b0c10;
-  --ad-surface: #111318;
-  --ad-surface-2: #181b22;
-  --ad-elevated: #1c2028;
-  --ad-border: #232732;
-  --ad-border-strong: #313646;
-  --ad-fg: #eceff4;
-  --ad-muted: #98a0b0;
-  --ad-subtle: #666e80;
-  --ad-accent: #eceff4;
-  --ad-accent-fg: #0b0c10;
-  --ad-brand: #6d89ff;
+  --ad-bg: #070a12;
+  --ad-surface: rgba(255, 255, 255, 0.055);
+  --ad-surface-2: rgba(255, 255, 255, 0.06);
+  --ad-elevated: rgba(18, 24, 38, 0.84);
+  --ad-border: rgba(255, 255, 255, 0.09);
+  --ad-border-strong: rgba(255, 255, 255, 0.18);
+  --ad-fg: #f8fafc;
+  --ad-muted: #94a3b8;
+  --ad-subtle: #64748b;
+  --ad-accent: #3b9eff;
+  --ad-accent-fg: #ffffff;
+  --ad-brand: #3b9eff;
   color-scheme: dark;
 }
 

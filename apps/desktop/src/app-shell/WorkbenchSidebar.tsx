@@ -30,7 +30,7 @@ const navigationGroups = [
     id: "workspace",
     labelKey: "navigation.groups.workspace",
     items: [
-      { to: "/welcome", labelKey: "navigation.home", icon: House },
+      { to: "/dashboard", labelKey: "navigation.home", icon: House },
       { to: "/collaboration", labelKey: "navigation.collaboration", icon: UsersRound },
       { to: "/", labelKey: "navigation.bot", icon: MessageSquare },
       { to: "/code", labelKey: "navigation.code", icon: Code2 },
@@ -142,9 +142,9 @@ export function WorkbenchSidebar({
       <aside
         lang={i18n.resolvedLanguage}
         className={cn(
-          "lb-navigation fixed inset-y-3 left-3 z-50 min-h-0 shrink-0 flex-col overflow-visible px-2 py-2.5 lg:relative lg:inset-auto lg:z-20 lg:flex lg:rounded-none lg:border-y-0 lg:border-l-0 lg:border-r lg:border-border/80 lg:bg-surface/85 lg:shadow-none",
-          mobileNavOpen ? "flex w-[240px]" : "hidden",
-          desktopCollapsed ? "lg:w-[58px]" : "lg:w-[232px]",
+          "lb-navigation fixed inset-y-3 left-3 z-50 min-h-0 shrink-0 flex-col overflow-visible px-2.5 py-3 lg:relative lg:inset-auto lg:z-20 lg:flex lg:rounded-3xl",
+          mobileNavOpen ? "flex w-[244px]" : "hidden",
+          desktopCollapsed ? "lg:w-[68px]" : "lg:w-[244px]",
         )}
       >
         <div

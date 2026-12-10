@@ -106,16 +106,11 @@ export function CodePage() {
   };
   return (
     <div className="flex h-full flex-col">
-      <header className="flex shrink-0 flex-wrap items-center gap-4 border-b px-6 py-5 lg:pr-28">
-        <AppMark alt="AgentDesk" className="h-10 w-10 shrink-0" />
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight">{t("page.title")}</h1>
-          <p className="mt-0.5 text-xs text-muted">{t("page.description")}</p>
-        </div>
-        <div className="ml-auto flex items-center gap-3">
+      <header className="flex h-12 shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/75 bg-surface/40 px-4 backdrop-blur-md">
+        <div className="flex items-center gap-3">
           {cliWorkbench ? (
             <span className="flex items-center gap-1.5 text-xs text-muted">
-              <Terminal className="h-3.5 w-3.5" /> {t("page.cliSync")}
+              <Terminal className="h-3.5 w-3.5 text-brand" /> {t("page.cliSync")}
             </span>
           ) : (
             <Segmented
@@ -131,9 +126,12 @@ export function CodePage() {
               }}
             />
           )}
+          <span className="hidden text-[12px] text-muted md:inline">{t("page.description")}</span>
+        </div>
+        <div className="flex items-center gap-2">
           {source !== "cli" && (
             <Button size="sm" variant="primary" onClick={() => setCreating(true)}>
-              <Plus className="mr-1.5 h-3.5 w-3.5" />
+              <Plus className="h-3.5 w-3.5" />
               {t("page.newTask")}
             </Button>
           )}

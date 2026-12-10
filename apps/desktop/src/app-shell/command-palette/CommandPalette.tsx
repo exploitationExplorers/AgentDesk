@@ -1,6 +1,12 @@
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandList,
+} from "@agentdesk/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Command } from "cmdk";
 import { Code2, Play, Rocket, Terminal } from "lucide-react";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,8 +16,7 @@ import { useUi } from "../../stores/ui";
 import { PaletteItem } from "./PaletteItem";
 import { paletteNavigation } from "./palette-navigation";
 
-const groupClass =
-  "px-1 text-[11px] text-subtle [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5";
+const groupClass = "px-1 text-[11px] text-subtle";
 const MAX_PROJECT_RESULTS = 30;
 
 export function CommandPalette() {
@@ -37,24 +42,17 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
 
   return (
-    <Command.Dialog
+    <CommandDialog
       open
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
       label={t("palette.label")}
-      overlayClassName="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]"
-      contentClassName="lb-glass lb-glass-elevated fixed left-1/2 top-[18%] z-50 w-[min(620px,92vw)] -translate-x-1/2 overflow-hidden rounded-2xl motion-safe:animate-fade-in"
     >
-      <Command.Input
-        placeholder={t("palette.placeholder")}
-        className="h-12 w-full border-b bg-transparent px-4 text-[14px] text-fg outline-none placeholder:text-subtle"
-      />
-      <Command.List className="max-h-[min(420px,65dvh)] overflow-y-auto p-2">
-        <Command.Empty className="px-3 py-6 text-center text-[13px] text-subtle">
-          {t("palette.empty")}
-        </Command.Empty>
-        <Command.Group heading={t("navigation.label")} className={groupClass}>
+      <CommandInput placeholder={t("palette.placeholder")} />
+      <CommandList>
+        <CommandEmpty>{t("palette.empty")}</CommandEmpty>
+        <CommandGroup heading={t("navigation.label")} className={groupClass}>
           {paletteNavigation.map(({ labelKey, icon, ...destination }) => (
             <PaletteItem
               key={destination.to}
@@ -67,10 +65,10 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
               }}
             />
           ))}
-        </Command.Group>
+        </CommandGroup>
         <ResourceResults onSelect={onClose} />
-      </Command.List>
-    </Command.Dialog>
+      </CommandList>
+    </CommandDialog>
   );
 }
 
@@ -104,7 +102,7 @@ function ResourceResults({ onSelect }: { onSelect: () => void }) {
     <>
       {projectResults.length > 0 ? (
         <>
-          <Command.Group heading={t("palette.cursor")} className={groupClass}>
+          <CommandGroup heading={t("palette.cursor")} className={groupClass}>
             {projectResults.map((project) => (
               <PaletteItem
                 key={project.id}
@@ -115,8 +113,8 @@ function ResourceResults({ onSelect }: { onSelect: () => void }) {
                 onSelect={() => launchProject(project.id, "cursor")}
               />
             ))}
-          </Command.Group>
-          <Command.Group heading={t("palette.claude")} className={groupClass}>
+          </CommandGroup>
+          <CommandGroup heading={t("palette.claude")} className={groupClass}>
             {projectResults.map((project) => (
               <PaletteItem
                 key={project.id}
@@ -126,11 +124,11 @@ function ResourceResults({ onSelect }: { onSelect: () => void }) {
                 onSelect={() => launchProject(project.id, "claude")}
               />
             ))}
-          </Command.Group>
+          </CommandGroup>
         </>
       ) : null}
       {recipes?.length ? (
-        <Command.Group heading={t("navigation.deploy")} className={groupClass}>
+        <CommandGroup heading={t("navigation.deploy")} className={groupClass}>
           {recipes.map((recipe) => (
             <PaletteItem
               key={recipe.id}
@@ -140,10 +138,10 @@ function ResourceResults({ onSelect }: { onSelect: () => void }) {
               onSelect={() => void runRecipe(recipe.id)}
             />
           ))}
-        </Command.Group>
+        </CommandGroup>
       ) : null}
       {workflows?.length ? (
-        <Command.Group heading={t("navigation.workflows")} className={groupClass}>
+        <CommandGroup heading={t("navigation.workflows")} className={groupClass}>
           {workflows.map((workflow) => (
             <PaletteItem
               key={workflow.id}
@@ -156,7 +154,7 @@ function ResourceResults({ onSelect }: { onSelect: () => void }) {
               }}
             />
           ))}
-        </Command.Group>
+        </CommandGroup>
       ) : null}
     </>
   );

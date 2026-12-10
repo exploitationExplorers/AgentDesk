@@ -10,7 +10,7 @@ export function PageSurface({ children, className }: { children: ReactNode; clas
       <div className="ad-page h-full min-w-0 overflow-y-auto">
         <div
           className={cn(
-            "ad-page-content mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-8 lg:px-10 lg:pt-12 lg:pb-10",
+            "ad-page-content mx-auto w-full max-w-[1320px] px-5 pt-5 pb-9 sm:px-7 sm:pt-6",
             className,
           )}
         >

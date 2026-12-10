@@ -19,6 +19,10 @@ const welcomeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/welcome",
 });
+const dashboardRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/dashboard",
+});
 const teamRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/team",
@@ -112,6 +116,12 @@ chatRoute.update({
 welcomeRoute.update({
   component: lazyRouteComponent(() => import("./features/welcome/WelcomePage"), "WelcomePage"),
 });
+dashboardRoute.update({
+  component: lazyRouteComponent(
+    () => import("./features/dashboard/DashboardPage"),
+    "DashboardPage",
+  ),
+});
 teamRoute.update({
   component: lazyRouteComponent(() => import("./features/team/TeamPage"), "TeamPage"),
 });
@@ -179,6 +189,7 @@ settingsRoute.update({
 const routeTree = rootRoute.addChildren([
   chatRoute,
   welcomeRoute,
+  dashboardRoute,
   teamRoute,
   collaborationRoute,
   projectsRoute,

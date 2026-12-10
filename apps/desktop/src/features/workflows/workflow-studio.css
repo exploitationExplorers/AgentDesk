@@ -1,0 +1,243 @@
+/* ==========================================================================
+   Agentic Workflow v2 — Panoramic Spatial Closed-Loop Mission Control
+   Inspired by LangGraph Studio, Vercel Workflow, Linear & Apple visionOS
+   ========================================================================== */
+
+.ad-wf-studio {
+  position: relative;
+  contain: layout style;
+}
+
+/* Panoramic Architectural Dot-Grid Spatial Canvas */
+.ad-wf-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--ad-fg) 13%, transparent) 1.1px,
+    transparent 1.1px
+  );
+  background-size: 24px 24px;
+  background-position: center center;
+}
+
+.dark .ad-wf-canvas {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.11) 1.1px, transparent 1.1px);
+}
+
+/* Spatial Milestone Stage Node */
+.ad-wf-milestone {
+  position: relative;
+  width: 244px;
+  flex-shrink: 0;
+  border-radius: 20px;
+  border: 1px solid var(--lb-rim);
+  background: linear-gradient(165deg, var(--lb-panel-start), var(--lb-panel-end));
+  backdrop-filter: blur(26px) saturate(190%);
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  box-shadow:
+    inset 0 1px 0 var(--lb-highlight),
+    0 14px 34px -14px var(--lb-shadow),
+    0 2px 6px rgba(15, 23, 42, 0.04);
+  overflow: hidden;
+  cursor: pointer;
+  transition:
+    transform 260ms cubic-bezier(0.32, 0.72, 0, 1),
+    border-color 200ms ease,
+    box-shadow 260ms ease;
+}
+
+.ad-wf-milestone:hover {
+  transform: translate3d(0, -4px, 0);
+  border-color: color-mix(in srgb, var(--ad-brand) 42%, var(--lb-rim));
+  box-shadow:
+    inset 0 1px 0 var(--lb-highlight),
+    0 22px 44px -14px var(--lb-shadow),
+    0 0 0 1px color-mix(in srgb, var(--ad-brand) 16%, transparent);
+}
+
+.ad-wf-milestone.is-selected {
+  transform: translate3d(0, -3px, 0);
+  border-color: var(--ad-brand);
+  box-shadow:
+    inset 0 1px 0 var(--lb-highlight),
+    0 20px 46px -12px color-mix(in srgb, var(--ad-brand) 38%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--ad-brand) 18%, transparent);
+}
+
+.ad-wf-milestone.is-running {
+  border-color: var(--ad-brand);
+  animation: ad-wf-stage-glow 1.8s ease-in-out infinite;
+}
+
+.ad-wf-milestone.is-running::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 25%,
+    color-mix(in srgb, var(--ad-brand) 18%, transparent) 50%,
+    transparent 75%
+  );
+  transform: translateX(-100%);
+  animation: ad-wf-shimmer 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.ad-wf-milestone.is-succeeded {
+  border-color: rgba(48, 185, 84, 0.6);
+}
+
+.ad-wf-milestone.is-failed {
+  border-color: rgba(255, 59, 48, 0.75);
+}
+
+@keyframes ad-wf-stage-glow {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 1px 0 var(--lb-highlight),
+      0 0 0 2px color-mix(in srgb, var(--ad-brand) 24%, transparent),
+      0 14px 32px -8px color-mix(in srgb, var(--ad-brand) 38%, transparent);
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 0 var(--lb-highlight),
+      0 0 0 5px color-mix(in srgb, var(--ad-brand) 14%, transparent),
+      0 18px 44px -6px color-mix(in srgb, var(--ad-brand) 54%, transparent);
+  }
+}
+
+@keyframes ad-wf-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Flowing Horizontal Energy Connector & Curved Reflection Arc */
+.ad-wf-energy-beam {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ad-brand) 70%, var(--ad-border-strong));
+  stroke-width: 2.2;
+  stroke-dasharray: 6 6;
+  animation: ad-wf-beam-flow 1.1s linear infinite;
+}
+
+.ad-wf-reflect-curve {
+  fill: none;
+  stroke: url(#ad-wf-reflect-grad);
+  stroke-width: 2.2;
+  stroke-dasharray: 7 7;
+  animation: ad-wf-beam-flow 1.4s linear infinite reverse;
+}
+
+@keyframes ad-wf-beam-flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+/* Floating Right Liquid Glass Inspector Drawer */
+.ad-wf-floating-drawer {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  bottom: 78px;
+  z-index: 25;
+  width: min(372px, calc(100% - 32px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  border: 1px solid var(--lb-rim);
+  background: color-mix(in srgb, var(--ad-elevated) 86%, transparent);
+  backdrop-filter: blur(34px) saturate(210%);
+  -webkit-backdrop-filter: blur(34px) saturate(210%);
+  box-shadow:
+    inset 0 1px 0 var(--lb-highlight),
+    0 24px 60px -14px rgba(15, 23, 42, 0.24);
+  overflow: hidden;
+  animation: ad-wf-drawer-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dark .ad-wf-floating-drawer {
+  box-shadow:
+    inset 0 1px 0 var(--lb-highlight),
+    0 28px 68px -12px rgba(0, 0, 0, 0.7);
+}
+
+@keyframes ad-wf-drawer-in {
+  from {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* Floating Bottom Mission Control Pill Dock */
+.ad-wf-bottom-dock {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 9999px;
+  border: 1px solid var(--lb-rim);
+  background: color-mix(in srgb, var(--ad-elevated) 84%, transparent);
+  backdrop-filter: blur(30px) saturate(200%);
+  -webkit-backdrop-filter: blur(30px) saturate(200%);
+  box-shadow:
+    inset 0 1px 0 var(--lb-highlight),
+    0 18px 44px -12px rgba(15, 23, 42, 0.22);
+}
+
+.ad-wf-dock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ad-muted);
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    color 160ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.ad-wf-dock-btn:hover {
+  color: var(--ad-fg);
+  background: var(--ad-surface-2);
+}
+
+.ad-wf-dock-btn.is-active {
+  color: var(--ad-brand);
+  background: color-mix(in srgb, var(--ad-brand) 13%, var(--lb-panel-start));
+  border-color: color-mix(in srgb, var(--ad-brand) 28%, transparent);
+  box-shadow: inset 0 1px 0 var(--lb-highlight);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ad-wf-milestone.is-running,
+  .ad-wf-milestone.is-running::after,
+  .ad-wf-energy-beam,
+  .ad-wf-reflect-curve,
+  .ad-wf-floating-drawer {
+    animation: none !important;
+  }
+}

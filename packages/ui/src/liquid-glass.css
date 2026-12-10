@@ -1,0 +1,588 @@
+/* ==========================================================================
+   @agentdesk/ui — Apple Liquid Glass Material & View Transition Wave System
+   Zero-dependency CSS tokens & GPU-accelerated animations
+   ========================================================================== */
+
+@property --ad-vt-r {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* 6 Apple-inspired System Accent Palettes (higher specificity than :root / .dark defaults) */
+:root[data-accent="blue"] {
+  --ad-brand: #007aff;
+  --ad-accent: #007aff;
+  --ad-brand-glow: rgba(0, 122, 255, 0.34);
+}
+:root[data-accent="purple"] {
+  --ad-brand: #8b5cf6;
+  --ad-accent: #8b5cf6;
+  --ad-brand-glow: rgba(139, 92, 246, 0.36);
+}
+:root[data-accent="rose"] {
+  --ad-brand: #ff2d55;
+  --ad-accent: #ff2d55;
+  --ad-brand-glow: rgba(255, 45, 85, 0.34);
+}
+:root[data-accent="amber"] {
+  --ad-brand: #f59e0b;
+  --ad-accent: #f59e0b;
+  --ad-brand-glow: rgba(245, 158, 11, 0.35);
+}
+:root[data-accent="emerald"] {
+  --ad-brand: #10b981;
+  --ad-accent: #10b981;
+  --ad-brand-glow: rgba(16, 185, 129, 0.34);
+}
+:root[data-accent="graphite"] {
+  --ad-brand: #64748b;
+  --ad-accent: #64748b;
+  --ad-brand-glow: rgba(100, 116, 139, 0.3);
+}
+
+:root.dark[data-accent="blue"] {
+  --ad-brand: #3b9eff;
+  --ad-accent: #3b9eff;
+}
+:root.dark[data-accent="purple"] {
+  --ad-brand: #a78bfa;
+  --ad-accent: #a78bfa;
+}
+:root.dark[data-accent="rose"] {
+  --ad-brand: #ff5c7c;
+  --ad-accent: #ff5c7c;
+}
+:root.dark[data-accent="amber"] {
+  --ad-brand: #fbbf24;
+  --ad-accent: #fbbf24;
+}
+:root.dark[data-accent="emerald"] {
+  --ad-brand: #34d399;
+  --ad-accent: #34d399;
+}
+:root.dark[data-accent="graphite"] {
+  --ad-brand: #94a3b8;
+  --ad-accent: #94a3b8;
+}
+
+/* Liquid Glass Chromatic Refraction View Transition */
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-old(theme-prism),
+::view-transition-new(theme-prism) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-group(root) {
+  z-index: 1;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+::view-transition-new(root) {
+  z-index: 2;
+  -webkit-mask-image: radial-gradient(
+    circle at var(--ad-vt-x, 92%) var(--ad-vt-y, 4%),
+    #000 calc(var(--ad-vt-r) - 110px),
+    rgba(0, 0, 0, 0.92) calc(var(--ad-vt-r) - 35px),
+    transparent calc(var(--ad-vt-r) + 45px)
+  );
+  mask-image: radial-gradient(
+    circle at var(--ad-vt-x, 92%) var(--ad-vt-y, 4%),
+    #000 calc(var(--ad-vt-r) - 110px),
+    rgba(0, 0, 0, 0.92) calc(var(--ad-vt-r) - 35px),
+    transparent calc(var(--ad-vt-r) + 45px)
+  );
+  animation: ad-vt-new-reveal 820ms cubic-bezier(0.22, 0.86, 0.3, 1) forwards;
+}
+::view-transition-group(theme-prism) {
+  z-index: 9999;
+  pointer-events: none;
+  animation: none;
+}
+::view-transition-old(theme-prism) {
+  display: none;
+}
+::view-transition-new(theme-prism) {
+  transform-origin: center center;
+  animation: ad-vt-prism-sweep 820ms cubic-bezier(0.22, 0.86, 0.3, 1) forwards;
+}
+
+@keyframes ad-vt-new-reveal {
+  0% {
+    --ad-vt-r: 0px;
+  }
+  100% {
+    --ad-vt-r: var(--ad-vt-max-r, 2200px);
+  }
+}
+@keyframes ad-vt-prism-sweep {
+  0% {
+    transform: translate(var(--ad-vt-dx, 0px), var(--ad-vt-dy, 0px)) scale(0.05);
+    opacity: 1;
+  }
+  72% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(var(--ad-vt-dx, 0px), var(--ad-vt-dy, 0px)) scale(var(--ad-vt-scale, 10));
+    opacity: 0;
+  }
+}
+
+.ad-theme-prism-overlay {
+  position: fixed;
+  width: 440px;
+  height: 440px;
+  left: 50%;
+  top: 50%;
+  margin-left: -220px;
+  margin-top: -220px;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 9998;
+  opacity: 0;
+  view-transition-name: theme-prism;
+  background: radial-gradient(
+    circle,
+    transparent 48%,
+    rgba(139, 92, 246, 0.35) 58%,
+    rgba(99, 102, 241, 0.72) 66%,
+    rgba(56, 189, 248, 0.94) 73%,
+    rgba(224, 242, 254, 0.96) 77%,
+    rgba(56, 189, 248, 0.76) 82%,
+    rgba(147, 197, 253, 0.34) 89%,
+    transparent 98%
+  );
+  box-shadow:
+    inset 0 0 36px rgba(139, 92, 246, 0.55),
+    0 0 42px rgba(56, 189, 248, 0.65);
+  filter: blur(11px) saturate(185%);
+}
+.ad-theme-prism-overlay.active {
+  opacity: 1;
+}
+
+/* Liquid Theme Toggle Button */
+.ad-liquid-theme-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  border: 1px solid var(--ad-border);
+  background: color-mix(in srgb, var(--ad-surface) 76%, transparent);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 6px 18px -6px rgba(15, 23, 42, 0.14);
+  color: var(--ad-fg);
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    transform 0.24s cubic-bezier(0.32, 0.72, 0, 1),
+    box-shadow 0.24s ease,
+    border-color 0.2s ease;
+}
+.dark .ad-liquid-theme-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 8px 22px -6px rgba(0, 0, 0, 0.5);
+}
+.ad-liquid-theme-btn:hover {
+  transform: scale(1.06);
+  border-color: color-mix(in srgb, var(--ad-brand) 50%, var(--ad-border));
+  box-shadow:
+    0 6px 20px -4px var(--ad-brand-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.ad-liquid-theme-btn:active {
+  transform: scale(0.92);
+}
+.ad-liquid-theme-sun,
+.ad-liquid-theme-moon {
+  position: absolute;
+  transition:
+    transform 0.52s cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 0.28s ease;
+}
+.ad-liquid-theme-sun {
+  color: #f59e0b;
+  transform: rotate(0deg) scale(1);
+  opacity: 1;
+}
+.ad-liquid-theme-moon {
+  color: #93c5fd;
+  transform: rotate(-90deg) scale(0.4);
+  opacity: 0;
+}
+.dark .ad-liquid-theme-sun {
+  transform: rotate(90deg) scale(0.4);
+  opacity: 0;
+}
+.dark .ad-liquid-theme-moon {
+  transform: rotate(0deg) scale(1);
+  opacity: 1;
+}
+
+/* Liquid Accent Picker */
+.ad-liquid-accent-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  width: 34px;
+  border-radius: 9999px;
+  border: 1px solid var(--ad-border);
+  background: color-mix(in srgb, var(--ad-surface) 76%, transparent);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.32, 0.72, 0, 1);
+}
+.ad-liquid-accent-trigger.is-labeled {
+  width: auto;
+  padding: 0 12px 0 10px;
+}
+
+/* Native Apple Liquid Glass Buttons (1:1 Prototype Match) */
+.ad-btn {
+  cursor: pointer;
+  transition:
+    transform 0.2s cubic-bezier(0.32, 0.72, 0, 1),
+    background 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.22s ease,
+    color 0.18s ease;
+}
+.ad-btn:hover {
+  transform: translateY(-1px);
+}
+.ad-btn:active {
+  transform: scale(0.96);
+}
+.ad-btn-primary {
+  border: 1px solid transparent;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ad-brand) 88%, #ffffff),
+    var(--ad-brand)
+  );
+  box-shadow:
+    0 6px 18px -4px var(--ad-brand-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+.ad-btn-primary:hover {
+  background: linear-gradient(
+    180deg,
+    var(--ad-brand),
+    color-mix(in srgb, var(--ad-brand) 85%, #000000)
+  );
+  box-shadow:
+    0 10px 24px -4px var(--ad-brand-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+.ad-btn-secondary {
+  border: 1px solid var(--ad-border);
+  background: color-mix(in srgb, var(--ad-elevated) 82%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 2px 6px rgba(15, 23, 42, 0.05);
+}
+.dark .ad-btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.ad-btn-secondary:hover {
+  border-color: var(--ad-border-strong);
+  background: color-mix(in srgb, var(--ad-elevated) 95%, transparent);
+}
+.dark .ad-btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+.ad-btn-outline {
+  background: transparent;
+}
+.ad-btn-outline:hover {
+  background: var(--ad-surface-2);
+  border-color: var(--ad-border-strong);
+}
+.ad-btn-ghost {
+  border: 1px solid transparent;
+  background: transparent;
+}
+.ad-btn-ghost:hover {
+  background: var(--ad-surface-2);
+}
+.ad-btn-danger {
+  border: 1px solid rgba(255, 59, 48, 0.25);
+  background: rgba(255, 59, 48, 0.14);
+  color: #ff3b30;
+}
+.ad-btn-danger:hover {
+  background: rgba(255, 59, 48, 0.22);
+}
+
+/* Expanding Live Status Pulse Ring (1:1 Prototype Match) */
+.ad-status-pulse::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 9999px;
+  border: 1.5px solid currentColor;
+  opacity: 0.7;
+  animation: ad-pulse-ring 2.2s ease-out infinite;
+}
+@keyframes ad-pulse-ring {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+.dark .ad-liquid-accent-trigger {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.ad-liquid-accent-trigger:hover {
+  transform: scale(1.06);
+}
+.ad-liquid-accent-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--ad-brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ad-brand) 24%, transparent);
+}
+.ad-liquid-accent-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 14px;
+  border: 1px solid var(--ad-border);
+  background: color-mix(in srgb, var(--ad-elevated) 86%, transparent);
+  backdrop-filter: blur(28px) saturate(200%);
+  -webkit-backdrop-filter: blur(28px) saturate(200%);
+  box-shadow:
+    0 20px 44px -10px rgba(15, 23, 42, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  animation: fade-in 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dark .ad-liquid-accent-popover {
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow:
+    0 24px 52px -10px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.ad-liquid-swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition:
+    transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.2s ease;
+}
+.ad-liquid-swatch:hover {
+  transform: scale(1.18);
+}
+.ad-liquid-swatch.is-active {
+  transform: scale(1.08);
+  box-shadow:
+    0 0 0 2px var(--ad-elevated),
+    0 0 0 4px var(--ad-fg);
+}
+
+/* Native Apple Liquid Switch */
+.ad-liquid-switch {
+  position: relative;
+  display: inline-flex;
+  width: 42px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  border: 1px solid var(--ad-border);
+  background: var(--ad-surface-2);
+  cursor: pointer;
+  transition:
+    background-color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.24s ease,
+    box-shadow 0.24s ease;
+}
+.ad-liquid-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.ad-liquid-switch.is-checked {
+  background: var(--ad-brand);
+  border-color: transparent;
+  box-shadow: 0 0 14px -2px var(--ad-brand-glow);
+}
+.ad-liquid-switch.is-checked::after {
+  transform: translateX(18px);
+}
+.ad-liquid-switch:active:not(:disabled)::after {
+  width: 22px;
+}
+.ad-liquid-switch.is-checked:active:not(:disabled)::after {
+  transform: translateX(14px);
+}
+.ad-liquid-switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Pointer-Tracking Specular Spotlight on Liquid Cards (1:1 Prototype Match) */
+.ad-liquid-card {
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    0 8px 24px -6px rgba(15, 23, 42, 0.06),
+    0 1px 3px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  transition:
+    transform 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+    border-color 0.25s ease,
+    background 0.25s ease,
+    box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dark .ad-liquid-card {
+  box-shadow:
+    0 10px 28px -8px rgba(0, 0, 0, 0.45),
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.ad-liquid-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: radial-gradient(
+    360px circle at var(--ad-mx, -240px) var(--ad-my, -240px),
+    rgba(255, 255, 255, 0.55),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.dark .ad-liquid-card::before {
+  background: radial-gradient(
+    360px circle at var(--ad-mx, -240px) var(--ad-my, -240px),
+    rgba(255, 255, 255, 0.1),
+    transparent 65%
+  );
+}
+.ad-liquid-card:hover::before {
+  opacity: 1;
+}
+.ad-liquid-card-interactive {
+  cursor: pointer;
+}
+.ad-liquid-card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 16px 36px -8px rgba(15, 23, 42, 0.11),
+    0 2px 6px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88);
+}
+.dark .ad-liquid-card-interactive:hover {
+  box-shadow:
+    0 18px 42px -10px rgba(0, 0, 0, 0.62),
+    0 2px 6px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* Living Ambient Mesh Backdrop behind Frosted Shells */
+.ad-liquid-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.ad-liquid-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(90px);
+  opacity: 0.88;
+  will-change: transform;
+}
+.dark .ad-liquid-orb {
+  opacity: 0.85;
+}
+.ad-liquid-orb-1 {
+  width: 58vw;
+  height: 58vw;
+  top: -18vw;
+  left: -12vw;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--ad-brand) 30%, transparent),
+    transparent 70%
+  );
+  animation: ad-orb-drift-a 22s ease-in-out infinite alternate;
+}
+.ad-liquid-orb-2 {
+  width: 52vw;
+  height: 52vw;
+  bottom: -20vw;
+  right: -10vw;
+  background: radial-gradient(circle, rgba(139, 92, 246, 0.24), transparent 70%);
+  animation: ad-orb-drift-b 26s ease-in-out infinite alternate;
+}
+.ad-liquid-orb-3 {
+  width: 42vw;
+  height: 42vw;
+  top: 28%;
+  right: 18%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.2), transparent 70%);
+  animation: ad-orb-drift-a 20s ease-in-out infinite alternate-reverse;
+}
+@keyframes ad-orb-drift-a {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(4vw, 3vw, 0) scale(1.06);
+  }
+}
+@keyframes ad-orb-drift-b {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(-4vw, -3vw, 0) scale(1.08);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ad-liquid-orb {
+    animation: none;
+  }
+}

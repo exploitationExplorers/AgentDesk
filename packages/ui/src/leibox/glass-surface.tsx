@@ -1,4 +1,4 @@
-import { Slot } from "@radix-ui/react-slot";
+import { Slot } from "../slot";
 import { forwardRef, type HTMLAttributes } from "react";
 import { cn } from "../cn";
 

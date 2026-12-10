@@ -94,8 +94,8 @@ function FeedCard({ item, onExplain }: { item: FeedItem; onExplain: () => void }
           ) : null}
         </span>
       </div>
-      <div className="mt-3 flex gap-1.5 border-t pt-3 opacity-70 transition-opacity group-hover:opacity-100">
-        <Button size="sm" variant="ghost" onClick={onExplain}>
+      <div className="mt-3 flex gap-1.5 border-t pt-3">
+        <Button size="sm" variant="secondary" onClick={onExplain}>
           <Bot className="h-3.5 w-3.5" />让 Bot 讲解
         </Button>
         <Button size="sm" variant="ghost" asChild>

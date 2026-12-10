@@ -43,7 +43,17 @@
     "shortPending": "Connecting"
   },
   "theme": {
-    "light": "Light theme"
+    "light": "Light theme",
+    "toggle": "Toggle light / dark theme",
+    "accent": "Accent color",
+    "accents": {
+      "blue": "Sky Blue",
+      "purple": "Aurora Purple",
+      "rose": "Coral Rose",
+      "amber": "Warm Amber",
+      "emerald": "Emerald Green",
+      "graphite": "Graphite"
+    }
   },
   "palette": {
     "label": "Command palette",

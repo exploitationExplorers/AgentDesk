@@ -2,13 +2,24 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AppSettings } from "@agentdesk/shared";
-import { Button, Card, Field, Input, Segmented, Select } from "@agentdesk/ui";
+import {
+  Button,
+  Card,
+  Field,
+  Input,
+  LIQUID_ACCENTS,
+  Segmented,
+  Select,
+  cn,
+  runLiquidThemeWave,
+  type LiquidAccent,
+} from "@agentdesk/ui";
 import { AppMark } from "../../../components/AppMark";
 import { api } from "../../../lib/api";
 import { saveAvatar } from "../../../lib/avatar";
 import { toast } from "../../../lib/toast";
 import { checkForUpdates, isTauri } from "../../../lib/tauri";
-import { applyTheme, useUi, type Theme } from "../../../stores/ui";
+import { applyAccent, applyGlassBlur, applyTheme, useUi, type Theme } from "../../../stores/ui";
 import { LanguageSetting } from "./LanguageSetting";
 import { ProjectFolders } from "./ProjectFolders";
 
@@ -23,15 +34,28 @@ export function GeneralTab() {
 
 function GeneralSettingsForm() {
   const { t } = useTranslation("settings");
+  const { t: tWorkbench } = useTranslation("workbench");
   const formId = useId();
   const queryClient = useQueryClient();
   const { data } = useQuery({ queryKey: ["settings"], queryFn: api.settings });
   const health = useQuery({ queryKey: ["health"], queryFn: api.health });
   const theme = useUi((state) => state.theme);
   const setTheme = useUi((state) => state.setTheme);
+  const accent = useUi((state) => state.accent);
+  const setAccent = useUi((state) => state.setAccent);
+  const glassBlur = useUi((state) => state.glassBlur);
+  const setGlassBlur = useUi((state) => state.setGlassBlur);
   const changeTheme = (next: Theme) => {
-    setTheme(next);
-    applyTheme(next);
+    runLiquidThemeWave({
+      applyTheme: () => {
+        setTheme(next);
+        applyTheme(next);
+      },
+    });
+  };
+  const changeAccent = (next: LiquidAccent) => {
+    setAccent(next);
+    applyAccent(next);
   };
   const [form, setForm] = useState<AppSettings | null>(null);
   useEffect(() => {
@@ -223,6 +247,45 @@ function GeneralSettingsForm() {
                 { value: "light", label: t("general.light") },
                 { value: "system", label: t("general.system") },
               ]}
+            />
+          </Field>
+          <Field label={tWorkbench("theme.accent")}>
+            <div
+              role="radiogroup"
+              aria-label={tWorkbench("theme.accent")}
+              className="flex h-9 items-center gap-2.5"
+            >
+              {LIQUID_ACCENTS.map((item) => {
+                const active = item.id === accent;
+                const swatchLabel = tWorkbench(`theme.accents.${item.id}`);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    aria-label={swatchLabel}
+                    title={swatchLabel}
+                    style={{ backgroundColor: item.swatch }}
+                    className={cn("ad-liquid-swatch", active && "is-active")}
+                    onClick={() => changeAccent(item.id)}
+                  />
+                );
+              })}
+            </div>
+          </Field>
+          <Field label={`backdrop-filter (${glassBlur}px)`}>
+            <input
+              type="range"
+              min={10}
+              max={48}
+              value={glassBlur}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                setGlassBlur(next);
+                applyGlassBlur(next);
+              }}
+              className="h-9 w-full cursor-pointer accent-brand"
             />
           </Field>
         </div>

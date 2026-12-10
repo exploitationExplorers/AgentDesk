@@ -1,4 +1,5 @@
-﻿import type { WorkflowInput } from "./dsl";
+﻿import { AGENTIC_WORKFLOW_TEMPLATES } from "./agentic-templates";
+import type { WorkflowInput } from "./dsl";
 
 export interface WorkflowTemplate {
   key: string;
@@ -8,6 +9,7 @@ export interface WorkflowTemplate {
 }
 
 export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
+  ...AGENTIC_WORKFLOW_TEMPLATES,
   {
     key: "deploy-pipeline",
     name: "拉代码 → 构建 → 宝塔部署 → 健康检查 → 通知",

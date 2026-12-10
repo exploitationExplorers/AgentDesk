@@ -3,50 +3,45 @@
 @import "./fluid-tooltip.css";
 
 :root {
-  --lb-panel-start: rgba(255, 255, 255, 0.9);
-  --lb-panel-end: rgba(248, 249, 252, 0.8);
-  --lb-rim: rgba(17, 24, 39, 0.08);
-  --lb-shadow: rgba(15, 23, 42, 0.08);
-  --lb-highlight: rgba(255, 255, 255, 0.9);
+  --lb-panel-start: rgba(255, 255, 255, 0.68);
+  --lb-panel-end: rgba(255, 255, 255, 0.56);
+  --lb-rim: rgba(255, 255, 255, 0.72);
+  --lb-shadow: rgba(15, 23, 42, 0.12);
+  --lb-highlight: rgba(255, 255, 255, 0.88);
   --lb-selection: 255, 255, 255;
-  --lb-field: rgba(241, 243, 248, 0.78);
+  --lb-field: rgba(255, 255, 255, 0.72);
 }
 .dark {
-  --lb-panel-start: rgba(20, 23, 30, 0.9);
-  --lb-panel-end: rgba(15, 17, 23, 0.84);
-  --lb-rim: rgba(255, 255, 255, 0.08);
-  --lb-shadow: rgba(0, 0, 0, 0.42);
-  --lb-highlight: rgba(255, 255, 255, 0.05);
-  --lb-selection: 34, 38, 49;
-  --lb-field: rgba(17, 19, 24, 0.85);
+  --lb-panel-start: rgba(17, 22, 34, 0.66);
+  --lb-panel-end: rgba(15, 20, 31, 0.58);
+  --lb-rim: rgba(255, 255, 255, 0.14);
+  --lb-shadow: rgba(0, 0, 0, 0.62);
+  --lb-highlight: rgba(255, 255, 255, 0.16);
+  --lb-selection: 38, 52, 78;
+  --lb-field: rgba(255, 255, 255, 0.06);
 }
 
 @layer components {
-  /* Crisp Antigravity-aligned translucent surface with subtle hairline rim. */
+  /* Apple Liquid Glass translucent surface matching HTML prototype 1:1. */
   .lb-glass {
     border: 1px solid var(--lb-rim);
-    background: linear-gradient(170deg, var(--lb-panel-start), var(--lb-panel-end));
+    background: linear-gradient(165deg, var(--lb-panel-start), var(--lb-panel-end));
     box-shadow:
       inset 0 1px 0 var(--lb-highlight),
-      0 10px 30px -16px var(--lb-shadow);
-    backdrop-filter: blur(20px) saturate(1.08);
-    -webkit-backdrop-filter: blur(20px) saturate(1.08);
+      inset 0 0 0 1px color-mix(in srgb, var(--lb-highlight) 35%, transparent),
+      0 20px 54px -16px var(--lb-shadow);
+    backdrop-filter: blur(var(--ad-glass-blur, 28px)) saturate(190%);
+    -webkit-backdrop-filter: blur(var(--ad-glass-blur, 28px)) saturate(190%);
   }
   .lb-glass-elevated {
-    --lb-panel-start: color-mix(in srgb, var(--ad-elevated) 97%, transparent);
-    --lb-panel-end: color-mix(in srgb, var(--ad-elevated) 92%, transparent);
+    --lb-panel-start: color-mix(in srgb, var(--ad-elevated) 84%, transparent);
+    --lb-panel-end: color-mix(in srgb, var(--ad-elevated) 72%, transparent);
     box-shadow:
       inset 0 1px 0 var(--lb-highlight),
-      0 18px 48px -18px var(--lb-shadow);
+      0 22px 54px -14px var(--lb-shadow);
   }
   .lb-app {
-    background:
-      radial-gradient(
-        ellipse at 18% 0%,
-        color-mix(in srgb, var(--ad-brand) 6%, transparent),
-        transparent 48%
-      ),
-      var(--ad-bg);
+    background: transparent;
   }
   .lb-navigation {
     border-radius: 16px;
@@ -79,9 +74,9 @@
     max-width: 100%;
     min-width: 0;
     gap: 2px;
-    padding: 5px;
+    padding: 3px;
     overflow-x: auto;
-    border-radius: 18px;
+    border-radius: 12px;
   }
   .lb-tab {
     position: relative;
@@ -91,11 +86,11 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    border-radius: 12px;
-    padding: 8px 14px;
+    border-radius: 9px;
+    padding: 5px 13px;
     color: var(--ad-muted);
-    font-size: 12px;
-    font-weight: 500;
+    font-size: 12.5px;
+    font-weight: 550;
     white-space: nowrap;
     cursor: pointer;
     transition: color 160ms;

@@ -151,9 +151,9 @@ export function ConversationList({ activeId }: { activeId?: string }) {
             </span>
           </div>
           <Button
-            variant="secondary"
+            variant="primary"
             size="sm"
-            className="h-7.5 rounded-lg border border-border/80 bg-surface px-2.5 text-[12px] text-fg shadow-none hover:border-brand/35 hover:text-brand"
+            className="h-7.5 rounded-lg px-2.5 text-[12px]"
             onClick={() => void navigate({ to: "/", search: {} })}
           >
             <MessageSquarePlus className="h-3.5 w-3.5" strokeWidth={1.75} />
