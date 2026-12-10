@@ -1,176 +1,526 @@
-/* ==========================================================================
-   Agentic Workflow v2 — Panoramic Spatial Closed-Loop Mission Control
-   Inspired by LangGraph Studio, Vercel Workflow, Linear & Apple visionOS
-   ========================================================================== */
+/* AgentDesk Neural Orb Multi-Agent Workflow Studio */
 
 .ad-wf-studio {
+  --wf-emerald: #059669;
+  --wf-emerald-glow: rgba(5, 150, 105, 0.52);
+  --wf-cyan: #0284c7;
+  --wf-cyan-glow: rgba(2, 132, 199, 0.48);
+  --wf-amber: #d97706;
+  --wf-amber-glow: rgba(217, 119, 6, 0.52);
+  --wf-orb-core: #10b981;
+  --wf-orb-mid: #047857;
+  --wf-orb-glow: rgba(5, 150, 105, 0.56);
+  --wf-card-bg: rgba(255, 255, 255, 0.82);
+  --wf-card-hover: rgba(255, 255, 255, 0.96);
+  --wf-shell-bg: rgba(255, 255, 255, 0.7);
+  --wf-wire-base: rgba(15, 23, 42, 0.22);
+
   position: relative;
-  contain: layout style;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      40vw 40vw at 22% 52%,
+      color-mix(in srgb, var(--wf-orb-mid) 15%, transparent),
+      transparent 64%
+    ),
+    radial-gradient(36vw 36vw at 82% 18%, rgba(14, 165, 233, 0.1), transparent 64%),
+    radial-gradient(34vw 34vw at 76% 86%, rgba(124, 58, 237, 0.08), transparent 64%);
+  transition: background 0.5s ease;
 }
 
-/* Panoramic Architectural Dot-Grid Spatial Canvas */
-.ad-wf-canvas {
+.dark .ad-wf-studio {
+  --wf-emerald: #34d399;
+  --wf-emerald-glow: rgba(52, 211, 153, 0.44);
+  --wf-cyan: #38bdf8;
+  --wf-cyan-glow: rgba(56, 189, 248, 0.42);
+  --wf-amber: #fbbf24;
+  --wf-amber-glow: rgba(251, 191, 36, 0.44);
+  --wf-orb-core: #6ee7b7;
+  --wf-orb-mid: #34d399;
+  --wf-orb-glow: rgba(52, 211, 153, 0.52);
+  --wf-card-bg: rgba(20, 25, 37, 0.76);
+  --wf-card-hover: rgba(28, 35, 52, 0.9);
+  --wf-shell-bg: rgba(14, 18, 28, 0.68);
+  --wf-wire-base: rgba(255, 255, 255, 0.15);
+}
+
+.ad-wf-studio[data-orb-mood="cyan"] {
+  --wf-orb-core: #38bdf8;
+  --wf-orb-mid: #0284c7;
+  --wf-orb-glow: rgba(2, 132, 199, 0.54);
+}
+
+.dark .ad-wf-studio[data-orb-mood="cyan"] {
+  --wf-orb-core: #7dd3fc;
+  --wf-orb-mid: #38bdf8;
+  --wf-orb-glow: rgba(56, 189, 248, 0.5);
+}
+
+.ad-wf-studio[data-orb-mood="violet"] {
+  --wf-orb-core: #a78bfa;
+  --wf-orb-mid: #7c3aed;
+  --wf-orb-glow: rgba(124, 58, 237, 0.52);
+}
+
+.dark .ad-wf-studio[data-orb-mood="violet"] {
+  --wf-orb-core: #c4b5fd;
+  --wf-orb-mid: #8b5cf6;
+  --wf-orb-glow: rgba(139, 92, 246, 0.5);
+}
+
+.ad-wf-studio[data-orb-mood="amber"] {
+  --wf-orb-core: #fbbf24;
+  --wf-orb-mid: #d97706;
+  --wf-orb-glow: rgba(217, 119, 6, 0.56);
+}
+
+.dark .ad-wf-studio[data-orb-mood="amber"] {
+  --wf-orb-core: #fde68a;
+  --wf-orb-mid: #f59e0b;
+  --wf-orb-glow: rgba(245, 158, 11, 0.56);
+}
+
+/* Official brand icon badge */
+.ad-wf-brand-badge {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 3px 10px -4px rgba(0, 0, 0, 0.35);
+}
+
+/* Main Constellation Canvas */
+.ad-wf-constellation {
   position: relative;
   flex: 1;
   min-height: 0;
-  overflow: auto;
-  background-image: radial-gradient(
-    color-mix(in srgb, var(--ad-fg) 13%, transparent) 1.1px,
-    transparent 1.1px
-  );
-  background-size: 24px 24px;
-  background-position: center center;
+  display: grid;
+  grid-template-columns: 310px minmax(0, 1fr);
+  align-items: center;
+  gap: 64px;
+  padding: 20px 36px 76px;
+  overflow-y: auto;
 }
 
-.dark .ad-wf-canvas {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.11) 1.1px, transparent 1.1px);
-}
-
-/* Spatial Milestone Stage Node */
-.ad-wf-milestone {
-  position: relative;
-  width: 244px;
-  flex-shrink: 0;
-  border-radius: 20px;
-  border: 1px solid var(--lb-rim);
-  background: linear-gradient(165deg, var(--lb-panel-start), var(--lb-panel-end));
-  backdrop-filter: blur(26px) saturate(190%);
-  -webkit-backdrop-filter: blur(26px) saturate(190%);
-  box-shadow:
-    inset 0 1px 0 var(--lb-highlight),
-    0 14px 34px -14px var(--lb-shadow),
-    0 2px 6px rgba(15, 23, 42, 0.04);
-  overflow: hidden;
-  cursor: pointer;
-  transition:
-    transform 260ms cubic-bezier(0.32, 0.72, 0, 1),
-    border-color 200ms ease,
-    box-shadow 260ms ease;
-}
-
-.ad-wf-milestone:hover {
-  transform: translate3d(0, -4px, 0);
-  border-color: color-mix(in srgb, var(--ad-brand) 42%, var(--lb-rim));
-  box-shadow:
-    inset 0 1px 0 var(--lb-highlight),
-    0 22px 44px -14px var(--lb-shadow),
-    0 0 0 1px color-mix(in srgb, var(--ad-brand) 16%, transparent);
-}
-
-.ad-wf-milestone.is-selected {
-  transform: translate3d(0, -3px, 0);
-  border-color: var(--ad-brand);
-  box-shadow:
-    inset 0 1px 0 var(--lb-highlight),
-    0 20px 46px -12px color-mix(in srgb, var(--ad-brand) 38%, transparent),
-    0 0 0 3px color-mix(in srgb, var(--ad-brand) 18%, transparent);
-}
-
-.ad-wf-milestone.is-running {
-  border-color: var(--ad-brand);
-  animation: ad-wf-stage-glow 1.8s ease-in-out infinite;
-}
-
-.ad-wf-milestone.is-running::after {
-  content: "";
+.ad-wf-neural-svg {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-  background: linear-gradient(
-    110deg,
-    transparent 25%,
-    color-mix(in srgb, var(--ad-brand) 18%, transparent) 50%,
-    transparent 75%
-  );
-  transform: translateX(-100%);
-  animation: ad-wf-shimmer 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  z-index: 1;
+  overflow: visible;
 }
 
-.ad-wf-milestone.is-succeeded {
-  border-color: rgba(48, 185, 84, 0.6);
-}
-
-.ad-wf-milestone.is-failed {
-  border-color: rgba(255, 59, 48, 0.75);
-}
-
-@keyframes ad-wf-stage-glow {
-  0%,
-  100% {
-    box-shadow:
-      inset 0 1px 0 var(--lb-highlight),
-      0 0 0 2px color-mix(in srgb, var(--ad-brand) 24%, transparent),
-      0 14px 32px -8px color-mix(in srgb, var(--ad-brand) 38%, transparent);
-  }
-  50% {
-    box-shadow:
-      inset 0 1px 0 var(--lb-highlight),
-      0 0 0 5px color-mix(in srgb, var(--ad-brand) 14%, transparent),
-      0 18px 44px -6px color-mix(in srgb, var(--ad-brand) 54%, transparent);
-  }
-}
-
-@keyframes ad-wf-shimmer {
-  to {
-    transform: translateX(100%);
-  }
-}
-
-/* Flowing Horizontal Energy Connector & Curved Reflection Arc */
-.ad-wf-energy-beam {
+.ad-wf-wire-base {
   fill: none;
-  stroke: color-mix(in srgb, var(--ad-brand) 70%, var(--ad-border-strong));
-  stroke-width: 2.2;
+  stroke: var(--wf-wire-base);
+  stroke-width: 1.6;
+  transition: stroke 0.35s ease;
+}
+
+.ad-wf-wire-active {
+  fill: none;
+  stroke: var(--wf-emerald);
+  stroke-width: 2.3;
+  filter: drop-shadow(0 0 7px var(--wf-emerald-glow));
+  transition: stroke 0.35s ease;
+}
+
+.ad-wf-wire-running {
+  fill: none;
+  stroke: var(--wf-cyan);
+  stroke-width: 2.4;
+  filter: drop-shadow(0 0 8px var(--wf-cyan-glow));
+  transition: stroke 0.35s ease;
+}
+
+.ad-wf-wire-reflect {
+  fill: none;
+  stroke: var(--wf-amber);
+  stroke-width: 2.4;
   stroke-dasharray: 6 6;
-  animation: ad-wf-beam-flow 1.1s linear infinite;
+  animation: adWfWireDash 1.1s linear infinite reverse;
+  filter: drop-shadow(0 0 9px var(--wf-amber-glow));
 }
 
-.ad-wf-reflect-curve {
-  fill: none;
-  stroke: url(#ad-wf-reflect-grad);
-  stroke-width: 2.2;
-  stroke-dasharray: 7 7;
-  animation: ad-wf-beam-flow 1.4s linear infinite reverse;
-}
-
-@keyframes ad-wf-beam-flow {
+@keyframes adWfWireDash {
   to {
     stroke-dashoffset: -24;
   }
 }
 
-/* Floating Right Liquid Glass Inspector Drawer */
-.ad-wf-floating-drawer {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  bottom: 78px;
-  z-index: 25;
-  width: min(372px, calc(100% - 32px));
+/* Left: 3D Glowing Orchestrator Core Orb */
+.ad-wf-orb-column {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
-  border-radius: 22px;
-  border: 1px solid var(--lb-rim);
-  background: color-mix(in srgb, var(--ad-elevated) 86%, transparent);
-  backdrop-filter: blur(34px) saturate(210%);
-  -webkit-backdrop-filter: blur(34px) saturate(210%);
+  align-items: center;
+  justify-content: center;
+}
+
+.ad-wf-orb-stage {
+  position: relative;
+  width: 192px;
+  height: 192px;
+  display: grid;
+  place-items: center;
+}
+
+/* Frosted jewel halo behind the orb so luminous bloom reads crisply in Light mode */
+.ad-wf-orb-stage::before {
+  content: "";
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--wf-orb-mid) 24%, transparent) 0%,
+    color-mix(in srgb, var(--wf-orb-core) 12%, transparent) 55%,
+    transparent 74%
+  );
+  pointer-events: none;
+}
+
+.dark .ad-wf-orb-stage::before {
+  opacity: 0.4;
+}
+
+.ad-wf-orb-aura {
+  position: absolute;
+  inset: -20px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--wf-orb-glow) 0%,
+    color-mix(in srgb, var(--wf-orb-mid) 28%, transparent) 44%,
+    transparent 70%
+  );
+  filter: blur(20px);
+  animation: adWfOrbBreathe 3.2s ease-in-out infinite;
+  transition: background 0.5s ease;
+}
+
+@keyframes adWfOrbBreathe {
+  0%,
+  100% {
+    transform: scale(0.95);
+    opacity: 0.76;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+
+.ad-wf-orb-rings {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+:root:not(.dark) .ad-wf-orb-rings circle {
+  stroke-opacity: 0.58;
+}
+
+.ad-wf-ring-outer {
+  transform-origin: center;
+  animation: adWfSpinCW 26s linear infinite;
+}
+
+.ad-wf-ring-mid {
+  transform-origin: center;
+  animation: adWfSpinCCW 16s linear infinite;
+}
+
+@keyframes adWfSpinCW {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes adWfSpinCCW {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+.ad-wf-orb-sphere {
+  position: relative;
+  width: 94px;
+  height: 94px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--wf-orb-mid) 45%, transparent);
+  background: radial-gradient(
+    circle at 34% 30%,
+    #ffffff 0%,
+    var(--wf-orb-core) 30%,
+    var(--wf-orb-mid) 70%,
+    rgba(3, 32, 24, 0.92) 100%
+  );
   box-shadow:
-    inset 0 1px 0 var(--lb-highlight),
-    0 24px 60px -14px rgba(15, 23, 42, 0.24);
+    0 0 0 6px color-mix(in srgb, var(--wf-orb-core) 20%, transparent),
+    0 0 32px 6px var(--wf-orb-glow),
+    0 14px 36px -6px color-mix(in srgb, var(--wf-orb-mid) 55%, transparent),
+    inset -8px -10px 22px rgba(0, 0, 0, 0.28),
+    inset 6px 6px 14px rgba(255, 255, 255, 0.85);
+  transition:
+    background 0.5s ease,
+    box-shadow 0.5s ease,
+    transform 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  cursor: pointer;
+}
+
+.dark .ad-wf-orb-sphere {
+  border-color: transparent;
+  box-shadow:
+    0 0 36px var(--wf-orb-glow),
+    0 0 72px color-mix(in srgb, var(--wf-orb-mid) 35%, transparent),
+    inset -8px -10px 22px rgba(0, 0, 0, 0.32),
+    inset 6px 6px 14px rgba(255, 255, 255, 0.78);
+}
+
+.ad-wf-orb-sphere:hover {
+  transform: scale(1.07);
+}
+
+.ad-wf-orb-emitter {
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  margin-top: -5.5px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid var(--wf-orb-mid);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--wf-orb-core) 34%, transparent),
+    0 0 14px 3px var(--wf-orb-glow);
+  z-index: 4;
+}
+
+.dark .ad-wf-orb-emitter {
+  border-color: transparent;
+  box-shadow: 0 0 12px 3px var(--wf-orb-core);
+}
+
+/* 5-Phase Closed Loop Pill Track */
+.ad-wf-phase-track {
+  margin-top: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  border-radius: 9999px;
+  background: var(--wf-shell-bg);
+  border: 1px solid var(--ad-border);
+  backdrop-filter: blur(18px);
+}
+
+.ad-wf-phase-pill {
+  padding: 3px 9px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--ad-subtle);
+  transition: all 0.28s ease;
+}
+
+.ad-wf-phase-pill.is-active {
+  background: color-mix(in srgb, var(--wf-emerald) 18%, transparent);
+  color: var(--wf-emerald);
+  box-shadow: 0 0 12px -2px var(--wf-emerald-glow);
+}
+
+.ad-wf-phase-pill.is-reflecting {
+  background: color-mix(in srgb, var(--wf-amber) 20%, transparent);
+  color: var(--wf-amber);
+  box-shadow: 0 0 12px -2px var(--wf-amber-glow);
+}
+
+/* Right: Delegated Sub-Agent Cards */
+.ad-wf-agents-column {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  max-width: 700px;
+}
+
+.ad-wf-agent-card {
+  position: relative;
+  width: 100%;
+  text-align: left;
+  border-radius: 16px;
+  padding: 13px 17px;
+  background: var(--wf-card-bg);
+  border: 1px solid var(--ad-border);
+  backdrop-filter: blur(22px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 10px 26px -14px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition:
+    transform 0.24s cubic-bezier(0.32, 0.72, 0, 1),
+    border-color 0.28s ease,
+    box-shadow 0.28s ease,
+    background 0.22s ease;
+}
+
+.ad-wf-agent-card:hover {
+  transform: translate3d(4px, 0, 0);
+  background: var(--wf-card-hover);
+}
+
+.ad-wf-agent-card.is-selected {
+  border-color: color-mix(in srgb, var(--ad-brand) 65%, transparent);
+}
+
+.ad-wf-agent-card.is-running {
+  border-color: color-mix(in srgb, var(--wf-cyan) 68%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 0 0 1px color-mix(in srgb, var(--wf-cyan) 24%, transparent),
+    0 12px 30px -10px var(--wf-cyan-glow);
+}
+
+.ad-wf-agent-card.is-done {
+  border-color: color-mix(in srgb, var(--wf-emerald) 56%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 0 22px -10px var(--wf-emerald-glow);
+}
+
+.ad-wf-agent-card.is-reflecting {
+  border-color: color-mix(in srgb, var(--wf-amber) 72%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 0 0 1px color-mix(in srgb, var(--wf-amber) 26%, transparent),
+    0 12px 30px -10px var(--wf-amber-glow);
+}
+
+.ad-wf-card-port {
+  position: absolute;
+  left: -5px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: var(--wf-wire-base);
+  border: 2px solid var(--ad-bg);
+  transition:
+    background 0.3s ease,
+    box-shadow 0.3s ease;
+}
+
+.ad-wf-agent-card.is-running .ad-wf-card-port {
+  background: var(--wf-cyan);
+  box-shadow: 0 0 10px var(--wf-cyan);
+}
+
+.ad-wf-agent-card.is-done .ad-wf-card-port {
+  background: var(--wf-emerald);
+  box-shadow: 0 0 10px var(--wf-emerald);
+}
+
+.ad-wf-agent-card.is-reflecting .ad-wf-card-port {
+  background: var(--wf-amber);
+  box-shadow: 0 0 10px var(--wf-amber);
+}
+
+.ad-wf-live-line {
+  margin-top: 8px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ad-surface-2) 78%, transparent);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--wf-cyan);
+}
+
+.ad-wf-agent-card.is-reflecting .ad-wf-live-line {
+  color: var(--wf-amber);
+}
+
+.ad-wf-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: currentColor;
+  animation: adWfPulseDot 1.2s ease-in-out infinite;
+}
+
+@keyframes adWfPulseDot {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+/* Bottom Convergence Bar */
+.ad-wf-convergence-bar {
+  position: absolute;
+  bottom: 14px;
+  left: 20px;
+  right: 20px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 15px;
+  border-radius: 16px;
+  background: var(--wf-card-bg);
+  backdrop-filter: blur(26px) saturate(190%);
+  border: 1px solid var(--ad-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 12px 28px -12px rgba(0, 0, 0, 0.32);
+  font-size: 12.5px;
+}
+
+/* Floating Right Glass Drawer */
+.ad-wf-floating-drawer {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  bottom: 72px;
+  width: 360px;
+  max-width: calc(100% - 32px);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background: var(--wf-card-hover);
+  backdrop-filter: blur(36px) saturate(210%);
+  border: 1px solid var(--ad-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 24px 60px -16px rgba(0, 0, 0, 0.45);
   overflow: hidden;
-  animation: ad-wf-drawer-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: adWfDrawerIn 0.24s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-.dark .ad-wf-floating-drawer {
-  box-shadow:
-    inset 0 1px 0 var(--lb-highlight),
-    0 28px 68px -12px rgba(0, 0, 0, 0.7);
-}
-
-@keyframes ad-wf-drawer-in {
+@keyframes adWfDrawerIn {
   from {
     opacity: 0;
-    transform: translate3d(18px, 0, 0) scale(0.985);
+    transform: translate3d(20px, 0, 0) scale(0.98);
   }
   to {
     opacity: 1;
@@ -178,66 +528,23 @@
   }
 }
 
-/* Floating Bottom Mission Control Pill Dock */
-.ad-wf-bottom-dock {
-  position: absolute;
-  bottom: 18px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px;
-  border-radius: 9999px;
-  border: 1px solid var(--lb-rim);
-  background: color-mix(in srgb, var(--ad-elevated) 84%, transparent);
-  backdrop-filter: blur(30px) saturate(200%);
-  -webkit-backdrop-filter: blur(30px) saturate(200%);
-  box-shadow:
-    inset 0 1px 0 var(--lb-highlight),
-    0 18px 44px -12px rgba(15, 23, 42, 0.22);
-}
-
-.ad-wf-dock-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 9999px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--ad-muted);
-  font-size: 12.5px;
-  font-weight: 550;
-  cursor: pointer;
-  white-space: nowrap;
-  transition:
-    color 160ms ease,
-    background-color 180ms ease,
-    box-shadow 180ms ease,
-    transform 180ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-.ad-wf-dock-btn:hover {
-  color: var(--ad-fg);
-  background: var(--ad-surface-2);
-}
-
-.ad-wf-dock-btn.is-active {
-  color: var(--ad-brand);
-  background: color-mix(in srgb, var(--ad-brand) 13%, var(--lb-panel-start));
-  border-color: color-mix(in srgb, var(--ad-brand) 28%, transparent);
-  box-shadow: inset 0 1px 0 var(--lb-highlight);
+@media (max-width: 960px) {
+  .ad-wf-constellation {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    padding: 16px 18px 84px;
+  }
+  .ad-wf-neural-svg {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ad-wf-milestone.is-running,
-  .ad-wf-milestone.is-running::after,
-  .ad-wf-energy-beam,
-  .ad-wf-reflect-curve,
-  .ad-wf-floating-drawer {
-    animation: none !important;
+  .ad-wf-orb-aura,
+  .ad-wf-ring-outer,
+  .ad-wf-ring-mid,
+  .ad-wf-wire-reflect,
+  .ad-wf-live-dot {
+    animation: none;
   }
 }

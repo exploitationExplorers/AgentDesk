@@ -29,10 +29,22 @@ export const AgenticStageSpec = z.object({
   phase: AgenticPhase,
   title: z.string(),
   executor: AgenticExecutor.default("orchestrator"),
+  /** Optional collaborating agents working together on this stage (e.g. cursor + codex). */
+  executors: z.array(AgenticExecutor).optional(),
   objective: z.string().default(""),
   tools: z.array(z.string()).default([]),
 });
 export type AgenticStageSpec = z.infer<typeof AgenticStageSpec>;
+
+/** Resolves the deduplicated list of collaborating agents assigned to a stage. */
+export function stageExecutors(
+  stage: Pick<AgenticStageSpec, "executor" | "executors">,
+): AgenticExecutor[] {
+  if (stage.executors && stage.executors.length > 0) {
+    return [...new Set(stage.executors)];
+  }
+  return [stage.executor];
+}
 
 export const AgenticBlueprint = z.object({
   goal: z.string().default(""),
@@ -169,12 +181,14 @@ export function compileBlueprintToWorkflow(
   let prevId = "start";
   blueprint.stages.forEach((stage, index) => {
     const nodeId = stage.nodeId || `s${index + 1}`;
+    const executors = stageExecutors(stage);
+    const lead = executors[0] ?? stage.executor;
     const agentRole =
-      stage.executor === "claude-code" || stage.executor === "cursor"
+      lead === "claude-code" || lead === "cursor"
         ? "code"
-        : stage.executor === "gemini"
+        : lead === "gemini"
           ? "research"
-          : stage.executor === "codex"
+          : lead === "codex"
             ? "project"
             : "orchestrator";
 
@@ -187,7 +201,7 @@ export function compileBlueprintToWorkflow(
         label: stage.title,
         config: isDeliver
           ? { title: `${name} · 完成交付`, body: stage.objective }
-          : { agent: agentRole, task: `[${stage.executor}] ${stage.objective}` },
+          : { agent: agentRole, task: `[${executors.join(" + ")}] ${stage.objective}` },
       },
     });
     edges.push({ id: `e-${prevId}-${nodeId}`, source: prevId, target: nodeId });

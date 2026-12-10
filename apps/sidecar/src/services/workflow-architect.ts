@@ -22,7 +22,7 @@ const SYSTEM_PROMPT = `You are an Agentic Workflow Architect for AgentDesk.
 Given a user's natural-language goal, design a closed-loop multi-agent workflow following:
 Perceive (感知) -> Plan (规划) -> Execute (执行) -> Reflect (反思) -> Deliver (交付).
 
-Assign each stage to the most suitable executor from:
+Assign each stage to one or multiple collaborating executors ("executor" for primary, optional "executors" array when multiple agents collaborate, e.g. ["cursor", "codex"]) from:
 "gemini" (perception/research/architecture), "claude-code" (planning/deep coding),
 "cursor" (multi-file workspace editing), "codex" (testing/verification/scripts), "orchestrator" (coordination/delivery).
 
@@ -147,6 +147,11 @@ function buildHeuristicArchitect(goal: string): WorkflowArchitectResult {
             ? "深度分析与内容生成"
             : "多文件编码与执行",
         executor: isDeploy ? "codex" : isResearch ? "claude-code" : "cursor",
+        executors: isDeploy
+          ? ["codex", "claude-code"]
+          : isResearch
+            ? ["claude-code", "gemini"]
+            : ["cursor", "codex"],
         objective: `按规划自动落地核心任务「${trimmed}」，实时产出中间产物。`,
         tools: isDeploy ? ["deploy", "shell.run"] : ["fs.write", "shell.run"],
       },

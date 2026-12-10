@@ -1,59 +1,35 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
-  AGENTIC_EXECUTOR_META,
   compileBlueprintToWorkflow,
   deriveAgenticBlueprint,
+  stageExecutors,
   type AgenticBlueprint,
-  type AgenticExecutor,
   type NodeRunStatus,
   type Workflow,
   type WorkflowRunEvent,
 } from "@agentdesk/workflow/dsl";
-import {
-  ArrowLeft,
-  Check,
-  Play,
-  Save,
-  ShieldAlert,
-  SlidersHorizontal,
-  Square,
-  Terminal,
-  Wrench,
-  X,
-} from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Badge, Button, Field, Input, Segmented, Spinner, Textarea, cn } from "@agentdesk/ui";
-import { BrowserLivePanel } from "../../components/BrowserLivePanel";
+import { ArrowLeft, Check, Play, RotateCcw, Save, Square } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Badge, Button, Spinner } from "@agentdesk/ui";
 import { TOOL_LABELS } from "../../lib/agents";
 import { api } from "../../lib/api";
 import { subscribe } from "../../lib/http";
 import { workflowEditorRoute } from "../../router";
 import { useUi } from "../../stores/ui";
-import { WorkflowLoopCanvas } from "./WorkflowLoopCanvas";
+import { AgentBrandStack } from "./AgentBrandAvatar";
+import {
+  WorkflowInspectorDrawer,
+  type WorkflowDrawerTab,
+  type WorkflowLogLine,
+} from "./WorkflowInspectorDrawer";
+import { WorkflowLoopCanvas, type OrbDisplayState } from "./WorkflowLoopCanvas";
 import "./workflow-studio.css";
-
-type DrawerTab = "materials" | "stage" | "logs" | null;
-
-const EXECUTORS: readonly AgenticExecutor[] = [
-  "gemini",
-  "claude-code",
-  "cursor",
-  "codex",
-  "orchestrator",
-];
-
-interface LogLine {
-  at: string;
-  nodeId?: string;
-  text: string;
-  tone: "info" | "success" | "danger" | "muted";
-}
 
 function formatRunEvent(
   event: WorkflowRunEvent,
   titleOf: (nodeId: string) => string,
-): LogLine | null {
+): WorkflowLogLine | null {
   const at = new Date().toLocaleTimeString();
   switch (event.type) {
     case "run_start":
@@ -137,13 +113,21 @@ function WorkflowMissionControl({ workflow }: { workflow: Workflow }) {
   const [selectedStageId, setSelectedStageId] = useState<string | null>(
     () => deriveAgenticBlueprint(workflow).stages[0]?.id ?? null,
   );
-  const [drawerTab, setDrawerTab] = useState<DrawerTab>(null);
+  const [drawerTab, setDrawerTab] = useState<WorkflowDrawerTab>(null);
   const [runId, setRunId] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [nodeStatuses, setNodeStatuses] = useState<Record<string, NodeRunStatus>>({});
-  const [logs, setLogs] = useState<LogLine[]>([]);
-  const logEndRef = useRef<HTMLDivElement>(null);
+  const [stageLiveLogs, setStageLiveLogs] = useState<Record<string, string>>({});
+  const [logs, setLogs] = useState<WorkflowLogLine[]>([]);
+  const [orbState, setOrbState] = useState<OrbDisplayState>(() => ({
+    mood: "emerald",
+    title: "主控编排",
+    subtitle: `${deriveAgenticBlueprint(workflow).stages.length} 个闭环阶段 · 随时待命`,
+    activePhase: null,
+    reflectSummary: `反思自愈：最多 ${deriveAgenticBlueprint(workflow).reflectionPolicy.maxCycles} 轮`,
+  }));
 
+  const demoTimersRef = useRef<number[]>([]);
   const browserPanelOpen = useUi((s) => s.browserPanelOpen);
   const activeBrowserSessionId = useUi((s) => s.activeBrowserSessionId);
 
@@ -152,9 +136,21 @@ function WorkflowMissionControl({ workflow }: { workflow: Workflow }) {
     [blueprint.stages, selectedStageId],
   );
 
+  const allExecutors = useMemo(
+    () => [...new Set(blueprint.stages.flatMap((s) => stageExecutors(s)))],
+    [blueprint.stages],
+  );
+
   const missingRequiredCount = blueprint.requiredMaterials.filter(
     (m) => m.required && !(inputValues[m.key] ?? "").trim(),
   ).length;
+
+  const clearDemoTimers = useCallback(() => {
+    demoTimersRef.current.forEach((timerId) => window.clearTimeout(timerId));
+    demoTimersRef.current = [];
+  }, []);
+
+  useEffect(() => clearDemoTimers, [clearDemoTimers]);
 
   const save = useMutation({
     mutationFn: () =>
@@ -168,6 +164,7 @@ function WorkflowMissionControl({ workflow }: { workflow: Workflow }) {
 
   const run = useMutation({
     mutationFn: async () => {
+      clearDemoTimers();
       if (dirty) await save.mutateAsync();
       return api.runWorkflow(workflow.id, inputValues);
     },
@@ -175,8 +172,15 @@ function WorkflowMissionControl({ workflow }: { workflow: Workflow }) {
       setRunId(created.id);
       setRunning(true);
       setNodeStatuses({});
+      setStageLiveLogs({});
       setLogs([]);
-      setDrawerTab("logs");
+      setOrbState({
+        mood: "cyan",
+        title: "主控编排 · 感知中",
+        subtitle: "正在派发多 Agent 闭环任务…",
+        activePhase: "perceive",
+        reflectSummary: "闭环执行中…",
+      });
     },
   });
 
@@ -186,27 +190,149 @@ function WorkflowMissionControl({ workflow }: { workflow: Workflow }) {
 
   useEffect(() => {
     if (!runId) return;
-    const titleOf = (nodeId: string) =>
-      blueprint.stages.find((s) => s.nodeId === nodeId)?.title ?? nodeId;
+    const findStage = (nodeId: string) => blueprint.stages.find((s) => s.nodeId === nodeId);
+    const titleOf = (nodeId: string) => findStage(nodeId)?.title ?? nodeId;
 
     return subscribe<WorkflowRunEvent>(`/workflow-runs/${runId}/events`, (event) => {
       const line = formatRunEvent(event, titleOf);
       if (line) setLogs((prev) => [...prev, line]);
       if (event.type === "node_start") {
+        const stage = findStage(event.nodeId);
         setNodeStatuses((prev) => ({ ...prev, [event.nodeId]: "running" }));
+        setOrbState({
+          mood: stage?.phase === "plan" ? "violet" : "cyan",
+          title: `主控编排 · ${stage?.title ?? "执行中"}`,
+          subtitle: `委派阶段 ${event.nodeId}`,
+          activePhase: stage?.phase ?? "execute",
+          reflectSummary: "多 Agent 协同执行中…",
+        });
+      } else if (event.type === "node_log") {
+        setStageLiveLogs((prev) => ({ ...prev, [event.nodeId]: event.message }));
       } else if (event.type === "node_end") {
         setNodeStatuses((prev) => ({ ...prev, [event.nodeId]: "succeeded" }));
       } else if (event.type === "node_error") {
         setNodeStatuses((prev) => ({ ...prev, [event.nodeId]: "failed" }));
+        setStageLiveLogs((prev) => ({ ...prev, [event.nodeId]: `触发反思：${event.error}` }));
+        setOrbState({
+          mood: "amber",
+          title: "主控编排 · 反思自愈",
+          subtitle: "检测到异常，正在分析根因",
+          activePhase: "reflect",
+          reflectSummary: "反思回路已触发",
+        });
       } else if (event.type === "run_end") {
         setRunning(false);
+        setOrbState({
+          mood: event.status === "succeeded" ? "emerald" : "amber",
+          title: event.status === "succeeded" ? "主控编排 · 闭环交付" : "主控编排 · 已终止",
+          subtitle:
+            event.status === "succeeded"
+              ? `${blueprint.stages.length} 个阶段全部完成`
+              : (event.error ?? "任务已停止"),
+          activePhase: event.status === "succeeded" ? "deliver" : null,
+          reflectSummary: event.status === "succeeded" ? "闭环交付通过 ✓" : "等待人工介入",
+        });
       }
     });
   }, [runId, blueprint.stages]);
 
-  useEffect(() => {
-    logEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [logs.length]);
+  /** Interactive neural loop preview showcasing parallel delegation + reflection self-healing. */
+  const runReflectionDemo = useCallback(() => {
+    if (running || blueprint.stages.length === 0) return;
+    clearDemoTimers();
+    const stages = blueprint.stages;
+    const first = stages[0];
+    const verifier = stages[stages.length - 1];
+    const coder = stages[Math.min(1, stages.length - 1)];
+
+    setNodeStatuses({});
+    setStageLiveLogs({});
+    setOrbState({
+      mood: "cyan",
+      title: "主控编排 · 感知中",
+      subtitle: "正在解析目标与上下文…",
+      activePhase: "perceive",
+      reflectSummary: "演示闭环运行中…",
+    });
+
+    const schedule = (ms: number, fn: () => void) => {
+      demoTimersRef.current.push(window.setTimeout(fn, ms));
+    };
+
+    schedule(400, () => {
+      if (!first) return;
+      setNodeStatuses({ [first.nodeId]: "running" });
+      setOrbState({
+        mood: "violet",
+        title: "主控编排 · 规划派发",
+        subtitle: `向 ${stages.length} 个阶段协同派发`,
+        activePhase: "plan",
+        reflectSummary: "多 Agent 协同派发中…",
+      });
+    });
+
+    schedule(1400, () => {
+      const next: Record<string, NodeRunStatus> = {};
+      stages.forEach((s, idx) => {
+        next[s.nodeId] = idx === 0 ? "succeeded" : "running";
+      });
+      setNodeStatuses(next);
+      setOrbState({
+        mood: "cyan",
+        title: "主控编排 · 并行执行",
+        subtitle: `${allExecutors.length} 个智能体协同工作中`,
+        activePhase: "execute",
+        reflectSummary: "多智能体并行协同中…",
+      });
+    });
+
+    if (stages.length >= 2 && verifier && coder) {
+      schedule(2900, () => {
+        const next: Record<string, NodeRunStatus> = {};
+        stages.forEach((s) => {
+          next[s.nodeId] = s.nodeId === verifier.nodeId ? "failed" : "succeeded";
+        });
+        setNodeStatuses(next);
+        setOrbState({
+          mood: "amber",
+          title: "主控编排 · 反思自愈 #1",
+          subtitle: "发现边界缺陷，回环重派修复",
+          activePhase: "reflect",
+          reflectSummary: "反思自愈：第 1 轮回环修复中…",
+        });
+      });
+
+      schedule(4500, () => {
+        setNodeStatuses((prev) => ({
+          ...prev,
+          [coder.nodeId]: "running",
+          [verifier.nodeId]: "running",
+        }));
+        setOrbState({
+          mood: "cyan",
+          title: "主控编排 · 二次验证",
+          subtitle: "已应用反思补丁，重新回归检查",
+          activePhase: "execute",
+          reflectSummary: "反思补丁回归验证中…",
+        });
+      });
+    }
+
+    schedule(6000, () => {
+      const done: Record<string, NodeRunStatus> = {};
+      stages.forEach((s) => {
+        done[s.nodeId] = "succeeded";
+      });
+      setNodeStatuses(done);
+      setOrbState({
+        mood: "emerald",
+        title: "主控编排 · 闭环交付",
+        subtitle: `${stages.length} 个阶段全部通过 · 反思自愈 1 轮`,
+        activePhase: "deliver",
+        reflectSummary: "反思自愈：1 轮修复通过 ✓",
+      });
+    });
+  }, [running, blueprint.stages, allExecutors.length, clearDemoTimers]);
 
   function updateStage(stageId: string, patch: Partial<AgenticBlueprint["stages"][number]>) {
     setBlueprint((prev) => ({
@@ -216,17 +342,8 @@ function WorkflowMissionControl({ workflow }: { workflow: Workflow }) {
     setDirty(true);
   }
 
-  function handleSelectStage(stageId: string) {
-    setSelectedStageId(stageId);
-    setDrawerTab("stage");
-  }
-
-  function toggleDrawer(next: Exclude<DrawerTab, null>) {
-    setDrawerTab((cur) => (cur === next ? null : next));
-  }
-
   return (
-    <div className="ad-wf-studio flex h-full flex-col">
+    <div className="ad-wf-studio flex h-full flex-col" data-orb-mood={orbState.mood}>
       {/* Compact Frosted Top Command Bar */}
       <div className="flex h-12 shrink-0 items-center gap-3 border-b border-border/75 bg-surface/40 px-4 backdrop-blur-md">
         <Button size="icon" variant="ghost" asChild>
@@ -240,7 +357,7 @@ function WorkflowMissionControl({ workflow }: { workflow: Workflow }) {
             setName(e.target.value);
             setDirty(true);
           }}
-          className="w-72 rounded-lg bg-transparent px-2 py-1 text-[14.5px] font-semibold outline-none hover:bg-surface-2 focus:bg-surface-2"
+          className="w-64 rounded-lg bg-transparent px-2 py-1 text-[14.5px] font-semibold outline-none hover:bg-surface-2 focus:bg-surface-2"
         />
         <Badge tone="brand">v{workflow.version}</Badge>
         {dirty ? (
@@ -248,7 +365,12 @@ function WorkflowMissionControl({ workflow }: { workflow: Workflow }) {
         ) : (
           <Check className="h-3.5 w-3.5 text-success" />
         )}
+
         <div className="ml-auto flex items-center gap-2">
+          <Button size="sm" variant="ghost" disabled={running} onClick={runReflectionDemo}>
+            <RotateCcw className="h-3.5 w-3.5 text-warning" />
+            演示反思自愈
+          </Button>
           <Button
             size="sm"
             variant="secondary"
@@ -278,212 +400,59 @@ function WorkflowMissionControl({ workflow }: { workflow: Workflow }) {
         </div>
       </div>
 
-      {/* Panoramic Full-Width Spatial Closed-Loop Canvas */}
+      {/* Stage Context Ribbon */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-surface/25 px-5 py-2 text-[12px]">
+        <div className="flex items-center gap-2.5">
+          <AgentBrandStack executors={allExecutors} size="xs" />
+          <span className="font-medium text-fg">
+            已编排 {allExecutors.length} 个智能体 · {blueprint.stages.length} 个闭环阶段
+          </span>
+          <span className="hidden text-muted md:inline">
+            · 点击任意阶段卡片可配置多 Agent 协同（如 Cursor + Codex）
+          </span>
+        </div>
+        <span className="font-mono text-[11px] text-subtle">感知 → 规划 → 执行 → 反思 → 交付</span>
+      </div>
+
+      {/* Neural Orb Constellation + Floating Inspector Drawer */}
       <div className="relative flex min-h-0 flex-1">
         <WorkflowLoopCanvas
           blueprint={blueprint}
+          inputValues={inputValues}
           nodeStatuses={nodeStatuses}
+          stageLiveLogs={stageLiveLogs}
           selectedStageId={selectedStage?.id ?? null}
-          running={running}
-          onSelectStage={handleSelectStage}
+          orbState={orbState}
+          missingRequiredCount={missingRequiredCount}
+          logCount={logs.length}
+          onSelectStage={(stageId) => {
+            setSelectedStageId(stageId);
+            setDrawerTab("stage");
+          }}
+          onOrbClick={runReflectionDemo}
+          onOpenMaterials={() => setDrawerTab((cur) => (cur === "materials" ? null : "materials"))}
+          onOpenLogs={() => setDrawerTab((cur) => (cur === "logs" ? null : "logs"))}
         />
 
-        {/* Progressive-Disclosure Floating Glass Inspector Drawer */}
         {drawerTab ? (
-          <aside className="ad-wf-floating-drawer">
-            <div className="flex items-center justify-between border-b border-border/75 px-4 py-3">
-              <span className="text-[13.5px] font-semibold">
-                {drawerTab === "materials"
-                  ? "资料清单与安全门禁"
-                  : drawerTab === "stage"
-                    ? `阶段配置 · ${selectedStage?.title ?? ""}`
-                    : "实时执行与反思轨迹"}
-              </span>
-              <button
-                type="button"
-                aria-label="关闭抽屉"
-                onClick={() => setDrawerTab(null)}
-                className="rounded-lg p-1 text-muted hover:bg-surface-2 hover:text-fg"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="min-h-0 flex-1 overflow-y-auto p-4">
-              {drawerTab === "materials" ? (
-                <div className="grid gap-4">
-                  <Field label="触发方式">
-                    <Segmented
-                      label="触发方式"
-                      value={trigger.type}
-                      options={[
-                        { value: "manual", label: "手动 / Bot" },
-                        { value: "schedule", label: "每天定时" },
-                      ]}
-                      onChange={(t) => {
-                        setTrigger(
-                          t === "manual" ? { type: "manual" } : { type: "schedule", time: "09:00" },
-                        );
-                        setDirty(true);
-                      }}
-                    />
-                  </Field>
-                  {blueprint.requiredMaterials.map((mat) => (
-                    <Field
-                      key={mat.key}
-                      label={`${mat.label}${mat.required ? " *" : ""}`}
-                      hint={mat.hint}
-                    >
-                      <Input
-                        value={inputValues[mat.key] ?? ""}
-                        onChange={(e) =>
-                          setInputValues((prev) => ({ ...prev, [mat.key]: e.target.value }))
-                        }
-                        placeholder={mat.hint || mat.label}
-                      />
-                    </Field>
-                  ))}
-                  <div>
-                    <div className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-fg">
-                      <Wrench className="h-3.5 w-3.5 text-brand" />
-                      所需工具与安全门禁
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {blueprint.requiredTools.map((tool) => (
-                        <Badge
-                          key={tool.name}
-                          tone={
-                            tool.risk === "dangerous"
-                              ? "danger"
-                              : tool.risk === "confirm"
-                                ? "warning"
-                                : "success"
-                          }
-                        >
-                          {tool.label}
-                        </Badge>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              ) : drawerTab === "stage" && selectedStage ? (
-                <div className="grid gap-4">
-                  <Field label="指派执行 Agent">
-                    <div className="flex flex-wrap gap-1.5">
-                      {EXECUTORS.map((ex) => {
-                        const meta = AGENTIC_EXECUTOR_META[ex];
-                        const active = selectedStage.executor === ex;
-                        return (
-                          <button
-                            key={ex}
-                            type="button"
-                            onClick={() => updateStage(selectedStage.id, { executor: ex })}
-                            className={cn(
-                              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-medium transition-all",
-                              active
-                                ? "border-brand bg-brand/14 text-brand"
-                                : "border-border bg-surface-2/60 text-muted hover:text-fg",
-                            )}
-                          >
-                            <span
-                              className="h-2 w-2 rounded-full"
-                              style={{ backgroundColor: meta.color }}
-                            />
-                            {meta.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </Field>
-                  <Field label="阶段名称">
-                    <Input
-                      value={selectedStage.title}
-                      onChange={(e) => updateStage(selectedStage.id, { title: e.target.value })}
-                    />
-                  </Field>
-                  <Field label="阶段执行指令">
-                    <Textarea
-                      value={selectedStage.objective}
-                      onChange={(e) => updateStage(selectedStage.id, { objective: e.target.value })}
-                      className="min-h-36 text-[12.5px] leading-6"
-                    />
-                  </Field>
-                </div>
-              ) : (
-                <div className="font-mono text-[11.5px] leading-5">
-                  {logs.length > 0 ? (
-                    logs.map((line, idx) => (
-                      <div
-                        key={idx}
-                        className={cn(
-                          "mb-1.5 whitespace-pre-wrap",
-                          line.tone === "info" && "text-brand",
-                          line.tone === "success" && "text-success",
-                          line.tone === "danger" && "text-danger",
-                          line.tone === "muted" && "text-muted",
-                        )}
-                      >
-                        <span className="mr-2 text-subtle">{line.at}</span>
-                        {line.text}
-                      </div>
-                    ))
-                  ) : (
-                    <div className="py-12 text-center font-sans text-[12.5px] text-muted">
-                      点击右上角「启动自动执行」，这里将实时流式输出每个 Agent
-                      阶段的执行与反思日志。
-                    </div>
-                  )}
-                  <div ref={logEndRef} />
-                  {browserPanelOpen && activeBrowserSessionId ? (
-                    <BrowserLivePanel
-                      sessionId={activeBrowserSessionId}
-                      compact
-                      className="mt-3 h-[220px] rounded-xl border"
-                    />
-                  ) : null}
-                </div>
-              )}
-            </div>
-          </aside>
+          <WorkflowInspectorDrawer
+            tab={drawerTab}
+            blueprint={blueprint}
+            selectedStage={selectedStage}
+            trigger={trigger}
+            inputValues={inputValues}
+            logs={logs}
+            browserPanelOpen={browserPanelOpen}
+            activeBrowserSessionId={activeBrowserSessionId}
+            onClose={() => setDrawerTab(null)}
+            onChangeTrigger={(next) => {
+              setTrigger(next);
+              setDirty(true);
+            }}
+            onChangeInput={(key, value) => setInputValues((prev) => ({ ...prev, [key]: value }))}
+            onUpdateStage={updateStage}
+          />
         ) : null}
-
-        {/* Floating Bottom-Center Mission Control Pill Dock */}
-        <div className="ad-wf-bottom-dock">
-          <button
-            type="button"
-            onClick={() => toggleDrawer("materials")}
-            className={cn("ad-wf-dock-btn", drawerTab === "materials" && "is-active")}
-          >
-            <ShieldAlert className="h-3.5 w-3.5 text-warning" />
-            <span>资料与门禁</span>
-            {missingRequiredCount > 0 ? (
-              <Badge tone="warning" className="px-1.5 py-0 text-[10px]">
-                缺 {missingRequiredCount}
-              </Badge>
-            ) : null}
-          </button>
-          <button
-            type="button"
-            onClick={() => toggleDrawer("stage")}
-            className={cn("ad-wf-dock-btn", drawerTab === "stage" && "is-active")}
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>阶段与 Agent 配置</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => toggleDrawer("logs")}
-            className={cn("ad-wf-dock-btn", drawerTab === "logs" && "is-active")}
-          >
-            <Terminal className="h-3.5 w-3.5 text-brand" />
-            <span>实时轨迹</span>
-            {logs.length > 0 ? (
-              <Badge tone="brand" className="px-1.5 py-0 text-[10px]">
-                {logs.length}
-              </Badge>
-            ) : null}
-          </button>
-        </div>
       </div>
     </div>
   );

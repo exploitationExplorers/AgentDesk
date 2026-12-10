@@ -34,9 +34,10 @@ export const AGENTIC_WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
             id: "s3",
             nodeId: "execute",
             phase: "execute",
-            title: "代码修改与构建执行",
+            title: "多 Agent 协同编码与构建",
             executor: "cursor",
-            objective: "按方案修改源码并运行类型检查与单元测试。",
+            executors: ["cursor", "codex"],
+            objective: "Cursor 与 Codex 协同修改源码并并行运行类型检查与单元测试。",
             tools: ["fs.write", "shell.run"],
           },
           {
@@ -114,9 +115,10 @@ export const AGENTIC_WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
             id: "s3",
             nodeId: "execute",
             phase: "execute",
-            title: "并行编码实现",
-            executor: "cursor",
-            objective: "落地接口契约、业务逻辑与 UI 组件。",
+            title: "前后端并行协同编码",
+            executor: "claude-code",
+            executors: ["claude-code", "cursor"],
+            objective: "Claude Code 与 Cursor 协同落地接口契约、业务逻辑与 UI 组件。",
             tools: ["fs.write", "shell.run"],
           },
           {
@@ -125,7 +127,9 @@ export const AGENTIC_WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
             phase: "reflect",
             title: "自动化审查与反思修正",
             executor: "codex",
-            objective: "执行 lint、typecheck 与回归测试，发现缺陷自动触发反思循环修正。",
+            executors: ["codex", "gemini"],
+            objective:
+              "Codex 执行 lint/typecheck/测试，Gemini 审查架构边界，发现缺陷自动反思修正。",
             tools: ["shell.run"],
           },
           {

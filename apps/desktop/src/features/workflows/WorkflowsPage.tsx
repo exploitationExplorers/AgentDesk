@@ -4,6 +4,7 @@ import {
   AGENTIC_EXECUTOR_META,
   AGENTIC_PHASE_META,
   deriveAgenticBlueprint,
+  stageExecutors,
   type AgenticBlueprint,
   type WorkflowInput,
 } from "@agentdesk/workflow/dsl";
@@ -13,6 +14,7 @@ import { Badge, Button, EmptyState, Glass, LiquidCard, PageSurface, Spinner } fr
 import { api } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
 import { toast } from "../../lib/toast";
+import { AgentBrandStack } from "./AgentBrandAvatar";
 import { architectWorkflow } from "./workflows-api";
 
 export function WorkflowsPage() {
@@ -151,7 +153,7 @@ export function WorkflowsPage() {
             <div className="mt-3.5 grid grid-cols-1 gap-2.5 md:grid-cols-5">
               {draft.blueprint.stages.map((stage) => {
                 const phase = AGENTIC_PHASE_META[stage.phase];
-                const exec = AGENTIC_EXECUTOR_META[stage.executor];
+                const execs = stageExecutors(stage);
                 return (
                   <div
                     key={stage.id}
@@ -164,10 +166,15 @@ export function WorkflowsPage() {
                       >
                         {phase.label}
                       </span>
-                      <span className="font-mono text-[10px] text-muted">{exec.label}</span>
+                      <AgentBrandStack executors={execs} size="xs" />
                     </div>
                     <p className="mt-2 text-[12.5px] font-semibold leading-snug">{stage.title}</p>
-                    <p className="mt-1 line-clamp-2 text-[11px] text-muted">{stage.objective}</p>
+                    <p className="mt-1 line-clamp-2 text-[11px] text-muted">
+                      {stage.objective.replace(/\{\{inputs\.([\w.-]+)\}\}/g, (_m, key: string) => {
+                        const mat = draft.blueprint.requiredMaterials.find((x) => x.key === key);
+                        return mat ? `「${mat.label}」` : `「${key}」`;
+                      })}
+                    </p>
                   </div>
                 );
               })}
@@ -266,7 +273,7 @@ export function WorkflowsPage() {
           <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
             {workflows.data.map((wf) => {
               const bp = deriveAgenticBlueprint(wf);
-              const executors = [...new Set(bp.stages.map((s) => s.executor))];
+              const executors = [...new Set(bp.stages.flatMap((s) => stageExecutors(s)))];
               const lastRun = runs.data?.find((r) => r.workflowId === wf.id);
               return (
                 <LiquidCard key={wf.id} interactive className="flex flex-col p-4">
@@ -290,12 +297,11 @@ export function WorkflowsPage() {
                   <p className="mt-1.5 line-clamp-2 text-[12px] leading-5 text-muted">
                     {wf.description || bp.goal}
                   </p>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {executors.map((ex) => (
-                      <Badge key={ex} tone="brand">
-                        {AGENTIC_EXECUTOR_META[ex].label}
-                      </Badge>
-                    ))}
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <AgentBrandStack executors={executors} size="xs" />
+                    <span className="truncate font-mono text-[11px] text-muted">
+                      {executors.map((ex) => AGENTIC_EXECUTOR_META[ex].label).join(" · ")}
+                    </span>
                     {wf.trigger.type === "schedule" ? (
                       <Badge tone="neutral">
                         <Clock className="h-3 w-3" />
