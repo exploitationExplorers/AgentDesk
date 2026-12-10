@@ -35,7 +35,7 @@ export function inspectFile(file: string, content: Buffer): PublicFileIssue[] {
   const example = /^\.env(?:\..+)?\.example$/.test(name);
   const privatePath =
     (!example && /^\.env(?:\.|$)/.test(name)) ||
-    /(?:^|\/)(?:wechat-daily-report|skills-private|secrets|credentials|\.data|browser-profiles|decrypted|wechat-reports)(?:\/|$)/.test(
+    /(?:^|\/)(?:skills-private|secrets|credentials|\.data|browser-profiles|decrypted)(?:\/|$)/.test(
       path,
     ) ||
     /\.(?:db|sqlite3?)(?:-(?:wal|shm|journal))?$|\.(?:key|pem|p12|pfx)$/.test(name) ||

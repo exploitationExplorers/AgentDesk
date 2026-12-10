@@ -29,7 +29,6 @@ export default tseslint.config(
   {
     ignores: [
       "docs/**",
-      "apps/sidecar/skills/wechat-daily-report/**",
       "**/dist/**",
       "**/dist-cloud/**",
       "**/dist-team/**",

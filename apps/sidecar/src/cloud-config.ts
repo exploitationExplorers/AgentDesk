@@ -86,7 +86,6 @@ export function loadCloudConfig(env: NodeJS.ProcessEnv = process.env): CloudConf
     dataDir,
     masterKey,
     skillDirs: [env.AGENTDESK_SKILLS_DIR ?? resolve(here, "../skills"), join(dataDir, "skills")],
-    wechatReportEnabled: false,
     allowedOrigins: [],
     hostId: RemoteId.parse(env.CLOUD_HOST_ID ?? "cloud"),
     name: env.CLOUD_HOST_NAME ?? "AgentDesk Cloud",

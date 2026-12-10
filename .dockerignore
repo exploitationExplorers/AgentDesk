@@ -23,8 +23,6 @@ release
 **/secrets
 **/credentials
 **/browser-profiles
-**/wechat-reports
-apps/sidecar/skills/wechat-daily-report
 apps/sidecar/skills-private
 apps/desktop/src-tauri/binaries
 **/test-results

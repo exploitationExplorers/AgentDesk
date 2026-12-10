@@ -12,7 +12,6 @@
     "**/playwright-report/**",
     "**/test-results/**",
     "**/vendor/**",
-    "apps/sidecar/skills/wechat-daily-report/**",
     "**/src-tauri/gen/**",
     "**/src-tauri/target/**"
   ],

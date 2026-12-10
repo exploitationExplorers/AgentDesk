@@ -491,7 +491,7 @@ export class EvaluationService {
       const orchestrator = new Orchestrator({
         agents: [
           {
-            ...createAgentDefinitions(false).find((definition) => definition.name === "code")!,
+            ...createAgentDefinitions().find((definition) => definition.name === "code")!,
             title: "隔离评测 Agent",
             description: "执行合成任务",
             tools: registry.list().map((tool) => tool.name),

@@ -29,7 +29,7 @@ test("拒绝本地环境文件、私有技能和运行数据，允许环境模�
     "dev-master.key",
     "data/agentdesk.sqlite-wal",
     "data/browser-profiles/state.json",
-    "apps/sidecar/skills/wechat-daily-report/SKILL.md",
+    "apps/sidecar/skills-private/SKILL.md",
     ".tmp-run.json",
   ]) {
     assert.equal(inspectFile(file, Buffer.from("local")).length, 1, file);

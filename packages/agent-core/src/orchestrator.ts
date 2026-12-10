@@ -88,18 +88,7 @@ const KEYWORD_ROUTES: Array<{ agent: AgentName; words: string[] }> = [
   },
   {
     agent: "code",
-    words: [
-      "cursor",
-      "claude",
-      "打开项目",
-      "写代码",
-      "终端",
-      "微信",
-      "群聊日报",
-      "微信日报",
-      "群日报",
-      "话痨",
-    ],
+    words: ["cursor", "claude", "打开项目", "写代码", "终端"],
   },
   {
     agent: "project",

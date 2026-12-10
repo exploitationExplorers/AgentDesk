@@ -68,7 +68,6 @@ import { CodexExecutorService } from "./services/executors/codex";
 import { CloudRepositorySetup } from "./services/remote/repository-setup";
 import { WorkspaceTransferService } from "./services/workspace-transfer/service";
 import type { RunExecutor } from "./services/tasks";
-import { WechatReportService } from "./services/wechat-report";
 import { WorkflowService } from "./services/workflows";
 export interface Container {
   business: BusinessDatabase;
@@ -97,7 +96,6 @@ export interface Container {
   deploy: DeployService;
   browser: BrowserService;
   skills: SkillRegistry;
-  wechat: WechatReportService | null;
   orchestrator: Orchestrator;
   chat: ChatService;
   collaboration: CollaborationService;
@@ -269,12 +267,7 @@ export async function createContainer(
     }
   });
   const skills = new SkillRegistry();
-  await skills.loadFrom(config.skillDirs, {
-    exclude: config.wechatReportEnabled ? [] : ["wechat-daily-report"],
-  });
-  const wechat = config.wechatReportEnabled
-    ? new WechatReportService(skills, providers, config.dataDir)
-    : null;
+  await skills.loadFrom(config.skillDirs);
   // 工具注册表与工作流服务互相引用：工作流可调用工具，工具也可触发工作流
   const lazy: {
     workflows?: WorkflowService;
@@ -304,7 +297,7 @@ export async function createContainer(
   const remoteRegistry = cloudRunner?.restrictedRegistry(registry);
   const effectiveRegistry = options.cloud ? remoteRegistry! : registry;
   const orchestrator = new Orchestrator({
-    agents: withRepoReading(createAgentDefinitions(config.wechatReportEnabled)),
+    agents: withRepoReading(createAgentDefinitions()),
     registry: effectiveRegistry,
     resolver: providers,
     skills,
@@ -356,7 +349,7 @@ export async function createContainer(
     ? createOrchestratorExecutor({
         getTasks: () => lazyTasks.current!,
         orchestrator: new Orchestrator({
-          agents: withRepoReading(createAgentDefinitions(false)),
+          agents: withRepoReading(createAgentDefinitions()),
           registry: remoteRegistry!,
           resolver: providers,
           skills,
@@ -486,7 +479,6 @@ export async function createContainer(
     deploy,
     browser,
     skills,
-    wechat,
     orchestrator,
     chat,
     collaboration,

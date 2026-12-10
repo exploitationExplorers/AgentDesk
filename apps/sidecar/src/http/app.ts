@@ -23,7 +23,6 @@ import { promptOptimizationRoutes } from "./routes/prompt-optimizations";
 import { systemRoutes } from "./routes/system";
 import { storageRoutes } from "./routes/storage";
 import { taskRoutes } from "./routes/tasks";
-import { wechatRoutes } from "./routes/wechat";
 import { workflowRoutes } from "./routes/workflows";
 import { createWorkbench } from "./workbench";
 import { projectInsightRoutes } from "./routes/project-insights";
@@ -100,7 +99,6 @@ export function createApp(container: Container, options: { webRoot?: string } = 
   app.route("/api", workflowRoutes(container));
   app.route("/api", taskRoutes(container));
   app.route("/api", cliMonitorRoutes());
-  app.route("/api", wechatRoutes(container));
   workbench?.routes(app);
 
   app.notFound((c) =>

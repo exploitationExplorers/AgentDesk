@@ -11,4 +11,3 @@ apps/desktop/src-tauri/gen
 .tmp*
 packages/autoloop-runtime/vendor
 crates/**/target
-apps/sidecar/skills/wechat-daily-report/

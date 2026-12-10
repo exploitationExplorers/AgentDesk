@@ -66,7 +66,6 @@ it("uses the real socket and local runner for selected projects, streams and ret
     dataDir: join(root, "data"),
     masterKey: randomBytes(32).toString("base64"),
     skillDirs: [],
-    wechatReportEnabled: false,
     allowedOrigins: [],
   };
   // 宿主 ID 可在配对之前分配；本测试将完成配对后创建唯一的本地容器。

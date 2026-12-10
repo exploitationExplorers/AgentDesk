@@ -14,7 +14,6 @@ export interface SidecarConfig {
   /** base64 编码的 32 字节主密钥，由 Tauri 从系统钥匙串读取后注入 */
   masterKey: string | null;
   skillDirs: string[];
-  wechatReportEnabled: boolean;
   allowedOrigins: string[];
 }
 
@@ -57,7 +56,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): SidecarConfig 
     dataDir,
     masterKey: env.AGENTDESK_MASTER_KEY || null,
     skillDirs: [builtInSkills, join(dataDir, "skills")],
-    wechatReportEnabled: env.AGENTDESK_WECHAT_REPORT_ENABLED === "true",
     allowedOrigins: [
       "tauri://localhost",
       "http://tauri.localhost",
