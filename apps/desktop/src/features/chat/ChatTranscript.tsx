@@ -12,7 +12,7 @@ import type { useTaskObservation } from "./useTaskObservation";
 function AgentAvatar({ agent }: { agent: AgentName | null }) {
   const meta = AGENT_META[agent ?? "orchestrator"];
   return (
-    <div className="grid h-7 w-7 shrink-0 place-items-center rounded-[10px] border border-brand/10 bg-brand/7 text-brand">
+    <div className="grid h-6 w-6 shrink-0 place-items-center rounded-lg border border-brand/20 bg-brand/10 text-brand">
       <meta.icon className="h-3.5 w-3.5" />
     </div>
   );
@@ -22,7 +22,7 @@ const SavedMessage = memo(function SavedMessage({ message }: { message: ChatMess
   if (message.role === "user")
     return (
       <div className="flex justify-end">
-        <div className="chat-message-user max-w-[90%] whitespace-pre-wrap break-words px-4 py-3 text-[14px] leading-7 sm:max-w-[84%]">
+        <div className="chat-message-user max-w-[90%] whitespace-pre-wrap break-words px-4 py-2.5 text-[14px] leading-7 sm:max-w-[82%]">
           {message.content}
         </div>
       </div>
@@ -33,7 +33,7 @@ const SavedMessage = memo(function SavedMessage({ message }: { message: ChatMess
         <AgentAvatar agent={message.agent} />
         {AGENT_META[message.agent ?? "orchestrator"].label}
       </div>
-      <div className="min-w-0 flex-1 pl-0 sm:pl-9">
+      <div className="min-w-0 flex-1 pl-0 sm:pl-8">
         {message.display?.length ? (
           <ChatTimeline blocks={message.display} />
         ) : (
@@ -74,7 +74,7 @@ export function ChatTranscript({
         <>
           {!messages.some((m) => m.content === live.userMessage && m.role === "user") ? (
             <div className="chat-message-in flex justify-end">
-              <div className="chat-message-user max-w-[90%] whitespace-pre-wrap break-words px-4 py-3 text-[14px] leading-7 sm:max-w-[84%]">
+              <div className="chat-message-user max-w-[90%] whitespace-pre-wrap break-words px-4 py-2.5 text-[14px] leading-7 sm:max-w-[82%]">
                 {live.userMessage}
               </div>
             </div>
@@ -84,7 +84,7 @@ export function ChatTranscript({
               <AgentAvatar agent={live.agent} />
               {AGENT_META[live.agent ?? "orchestrator"].label}
             </div>
-            <div className="min-w-0 flex-1 pl-0 sm:pl-9">
+            <div className="min-w-0 flex-1 pl-0 sm:pl-8">
               <ChatTimeline
                 blocks={live.progress.blocks}
                 phase={live.progress.phase}

@@ -30,9 +30,9 @@
   border-color: var(--chat-line);
 }
 .chat-message-user {
-  border: 1px solid color-mix(in srgb, var(--ad-brand) 9%, var(--ad-border));
-  background: color-mix(in srgb, var(--ad-brand) 5%, var(--ad-surface));
-  border-radius: 20px 20px 6px 20px;
+  border: 1px solid color-mix(in srgb, var(--ad-brand) 16%, var(--ad-border));
+  background: color-mix(in srgb, var(--ad-brand) 7%, var(--ad-surface-2));
+  border-radius: 16px;
 }
 .chat-message-in {
   animation: chat-message-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;

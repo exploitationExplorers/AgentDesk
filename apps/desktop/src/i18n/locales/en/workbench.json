@@ -19,7 +19,12 @@
     "automations": "Automations",
     "skills": "Skills",
     "disk": "Disk",
-    "settings": "Settings"
+    "settings": "Settings",
+    "groups": {
+      "workspace": "Workspace",
+      "build": "Build",
+      "library": "Resources"
+    }
   },
   "brand": {
     "description": "Personal Agent workbench",

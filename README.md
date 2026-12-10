@@ -413,7 +413,7 @@ pnpm --filter @agentdesk/desktop e2e
 pnpm build
 ```
 
-`pnpm analyze:source:check` 对照本地 `HEAD` 检查源码体量和显式 `any`。PR 检查会对照目标分支报告这些变化。Oxc 使用与本地 Orca 基线相同的工具版本。Oxlint 的审计命令会提示圈复杂度超过 12 的函数，Oxfmt 可按改动路径检查。提交仍使用现有 ESLint 和 Prettier 门禁。
+`pnpm analyze:source:check` 对照本地 `HEAD` 检查源码体量和显式 `any`。PR 检查会对照目标分支报告这些变化。Oxc 工具版本由项目依赖与锁文件固定。Oxlint 的审计命令会提示圈复杂度超过 12 的函数，Oxfmt 可按改动路径检查。提交仍使用现有 ESLint 和 Prettier 门禁。
 
 ```sh
 pnpm lint:ox

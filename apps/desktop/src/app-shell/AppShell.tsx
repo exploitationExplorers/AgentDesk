@@ -76,11 +76,11 @@ function WorkbenchShell({ pathname }: { pathname: string }) {
 
   return (
     <TooltipProvider>
-      <div className="lb-app relative flex h-full min-w-0 flex-col lg:flex-row lg:gap-3 lg:p-3">
+      <div className="lb-app relative flex h-full min-w-0 flex-col lg:flex-row">
         {routeSection !== "session-hub" && (
           <div
             lang={i18n.resolvedLanguage}
-            className="pointer-events-none absolute right-3 top-0 z-40 lg:right-5 lg:top-4"
+            className="pointer-events-none absolute right-3 top-0 z-40 lg:right-4 lg:top-2.5"
           >
             <ThemeToggle />
           </div>

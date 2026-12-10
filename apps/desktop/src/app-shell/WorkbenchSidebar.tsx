@@ -25,20 +25,38 @@ import type { HealthInfo } from "@agentdesk/shared";
 import { StatusDot, Tooltip, cn, GlassSurface, GlassSelection } from "@agentdesk/ui";
 import { WorkbenchAvatarButton } from "./WorkbenchAvatarButton";
 
-const navigationItems = [
-  { to: "/welcome", labelKey: "navigation.home", icon: House },
-  { to: "/collaboration", labelKey: "navigation.collaboration", icon: UsersRound },
-  { to: "/", labelKey: "navigation.bot", icon: MessageSquare },
-  { to: "/code", labelKey: "navigation.code", icon: Code2 },
-  { to: "/session-hub", labelKey: "navigation.sessions", icon: PanelsTopLeft },
-  { to: "/projects", labelKey: "navigation.projects", icon: FolderGit2 },
-  { to: "/deploy", labelKey: "navigation.deploy", icon: Rocket },
-  { to: "/feed", labelKey: "navigation.feed", icon: Newspaper },
-  { to: "/learning", labelKey: "navigation.learning", icon: GraduationCap },
-  { to: "/workflows", labelKey: "navigation.workflows", icon: Workflow },
-  { to: "/automations", labelKey: "navigation.automations", icon: Repeat2 },
-  { to: "/skills", labelKey: "navigation.skills", icon: Sparkles },
-  { to: "/disk", labelKey: "navigation.disk", icon: HardDrive },
+const navigationGroups = [
+  {
+    id: "workspace",
+    labelKey: "navigation.groups.workspace",
+    items: [
+      { to: "/welcome", labelKey: "navigation.home", icon: House },
+      { to: "/collaboration", labelKey: "navigation.collaboration", icon: UsersRound },
+      { to: "/", labelKey: "navigation.bot", icon: MessageSquare },
+      { to: "/code", labelKey: "navigation.code", icon: Code2 },
+      { to: "/session-hub", labelKey: "navigation.sessions", icon: PanelsTopLeft },
+    ],
+  },
+  {
+    id: "build",
+    labelKey: "navigation.groups.build",
+    items: [
+      { to: "/projects", labelKey: "navigation.projects", icon: FolderGit2 },
+      { to: "/deploy", labelKey: "navigation.deploy", icon: Rocket },
+      { to: "/workflows", labelKey: "navigation.workflows", icon: Workflow },
+      { to: "/automations", labelKey: "navigation.automations", icon: Repeat2 },
+    ],
+  },
+  {
+    id: "library",
+    labelKey: "navigation.groups.library",
+    items: [
+      { to: "/feed", labelKey: "navigation.feed", icon: Newspaper },
+      { to: "/learning", labelKey: "navigation.learning", icon: GraduationCap },
+      { to: "/skills", labelKey: "navigation.skills", icon: Sparkles },
+      { to: "/disk", labelKey: "navigation.disk", icon: HardDrive },
+    ],
+  },
 ] as const;
 
 function WorkbenchNavItem({
@@ -62,9 +80,9 @@ function WorkbenchNavItem({
       aria-label={collapsed ? label : undefined}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex h-10 shrink-0 items-center gap-3 rounded-xl px-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand focus-visible:-outline-offset-2",
+        "relative flex h-[34px] shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand focus-visible:-outline-offset-2",
         active ? "text-brand" : "text-muted hover:bg-surface-2/70 hover:text-fg",
-        collapsed && "h-10 w-10 justify-center self-center px-0",
+        collapsed && "h-9 w-9 justify-center self-center px-0",
       )}
     >
       <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
@@ -124,32 +142,32 @@ export function WorkbenchSidebar({
       <aside
         lang={i18n.resolvedLanguage}
         className={cn(
-          "lb-navigation fixed inset-y-3 left-3 z-50 min-h-0 shrink-0 flex-col overflow-visible px-2 py-3 lg:relative lg:inset-auto lg:z-20 lg:flex",
+          "lb-navigation fixed inset-y-3 left-3 z-50 min-h-0 shrink-0 flex-col overflow-visible px-2 py-2.5 lg:relative lg:inset-auto lg:z-20 lg:flex lg:rounded-none lg:border-y-0 lg:border-l-0 lg:border-r lg:border-border/80 lg:bg-surface/85 lg:shadow-none",
           mobileNavOpen ? "flex w-[240px]" : "hidden",
-          desktopCollapsed ? "lg:w-[64px]" : "lg:w-[256px]",
+          desktopCollapsed ? "lg:w-[58px]" : "lg:w-[232px]",
         )}
       >
         <div
           className={cn(
-            "mb-3 flex min-h-10 shrink-0 items-center gap-2 px-1.5",
-            navCollapsed && "flex-col justify-center gap-3 px-0",
+            "mb-2 flex min-h-9 shrink-0 items-center gap-2 px-1",
+            navCollapsed && "flex-col justify-center gap-2 px-0",
           )}
         >
           <WorkbenchAvatarButton avatar={avatar} />
           {navCollapsed ? null : (
             <div className="min-w-0 flex-1 leading-tight">
-              <p className="truncate text-[14px] font-semibold tracking-tight">AgentDesk</p>
+              <p className="truncate text-[13.5px] font-semibold tracking-tight">AgentDesk</p>
               <p className="truncate text-[11px] text-subtle">{t("brand.description")}</p>
             </div>
           )}
           <div
-            className={cn("flex shrink-0 items-center gap-0.5", navCollapsed && "flex-col gap-1.5")}
+            className={cn("flex shrink-0 items-center gap-0.5", navCollapsed && "flex-col gap-1")}
           >
             {allowCollapse ? (
               <Tooltip content={collapseLabel}>
                 <button
                   type="button"
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted hover:bg-surface-2 hover:text-fg"
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg"
                   onClick={onToggleSidebar}
                   aria-label={collapseLabel}
                 >
@@ -161,39 +179,74 @@ export function WorkbenchSidebar({
                 </button>
               </Tooltip>
             ) : null}
-            <Tooltip content={t("navigation.search")}>
-              <button
-                type="button"
-                onClick={onOpenSearch}
-                aria-label={t("navigation.search")}
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted hover:bg-surface-2 hover:text-fg"
-              >
-                <Search className="h-4 w-4" />
-              </button>
-            </Tooltip>
+            {navCollapsed ? (
+              <Tooltip content={t("navigation.search")}>
+                <button
+                  type="button"
+                  onClick={onOpenSearch}
+                  aria-label={t("navigation.search")}
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+                >
+                  <Search className="h-4 w-4" />
+                </button>
+              </Tooltip>
+            ) : null}
           </div>
         </div>
 
+        {!navCollapsed ? (
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            aria-label={t("navigation.search")}
+            className="mx-1 mb-2.5 flex h-8 shrink-0 items-center gap-2 rounded-lg border border-border/80 bg-surface-2/65 px-2.5 text-xs text-muted transition-colors hover:border-border-strong hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-brand"
+          >
+            <Search className="h-3.5 w-3.5 shrink-0 text-subtle" />
+            <span className="truncate">{t("navigation.search")}</span>
+            <kbd className="ml-auto rounded border border-border/80 bg-surface px-1.5 py-0.5 font-mono text-[10px] text-subtle">
+              ⌘K
+            </kbd>
+          </button>
+        ) : null}
+
         <nav
           aria-label={t("navigation.label")}
-          className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain py-1 [scrollbar-width:none]"
+          className="relative flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain py-1 [scrollbar-width:none]"
           onClick={onCloseMobile}
         >
           <GlassSelection selector="[aria-current=page]" />
-          {navigationItems.map((item) => (
-            <WorkbenchNavItem
-              key={item.to}
-              to={item.to}
-              active={item.to === "/" ? pathname === "/" : pathname.startsWith(item.to)}
-              label={t(item.labelKey)}
-              collapsed={navCollapsed}
-              icon={item.icon}
-              alert={item.to === "/disk" && lowDisk}
-            />
+          {navigationGroups.map((group, groupIndex) => (
+            <div
+              key={group.id}
+              className={cn(
+                "flex flex-col gap-0.5",
+                groupIndex > 0 && (navCollapsed ? "mt-1.5 pt-1.5" : "mt-2.5"),
+              )}
+            >
+              {groupIndex > 0 && navCollapsed ? (
+                <div className="mx-2 mb-1 h-px bg-border/60" aria-hidden="true" />
+              ) : null}
+              {!navCollapsed ? (
+                <span className="px-2.5 pb-1 text-[10.5px] font-medium tracking-wider text-subtle">
+                  {t(group.labelKey)}
+                </span>
+              ) : null}
+              {group.items.map((item) => (
+                <WorkbenchNavItem
+                  key={item.to}
+                  to={item.to}
+                  active={item.to === "/" ? pathname === "/" : pathname.startsWith(item.to)}
+                  label={t(item.labelKey)}
+                  collapsed={navCollapsed}
+                  icon={item.icon}
+                  alert={item.to === "/disk" && lowDisk}
+                />
+              ))}
+            </div>
           ))}
         </nav>
 
-        <div className="lb-navigation-footer relative mt-3 flex shrink-0 flex-col gap-1 border-t border-border/40 pt-3">
+        <div className="lb-navigation-footer relative mt-2 flex shrink-0 flex-col gap-1 border-t border-border/60 pt-2">
           <GlassSelection selector="[aria-current=page]" />
           {pendingConversationId ? (
             <Link
@@ -202,24 +255,24 @@ export function WorkbenchSidebar({
               title={t("pending.openConversation")}
               aria-label={t("pending.openConversation")}
               className={cn(
-                "mb-1 flex items-center gap-2 rounded-xl bg-surface-2 px-2.5 py-2 text-xs text-brand",
+                "mb-1 flex items-center gap-2 rounded-lg border border-brand/20 bg-brand/10 px-2.5 py-1.5 text-xs text-brand",
                 navCollapsed && "justify-center px-0",
               )}
               onClick={onCloseMobile}
             >
-              <MessageSquare className="h-4 w-4 shrink-0" />
-              {navCollapsed ? null : <span>{t("pending.conversation")}</span>}
+              <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+              {navCollapsed ? null : <span className="truncate">{t("pending.conversation")}</span>}
             </Link>
           ) : pendingActions ? (
             <div
               className={cn(
-                "mb-1 flex items-center gap-2 rounded-xl bg-warning/10 px-2.5 py-2 text-[12px] text-warning",
+                "mb-1 flex items-center gap-2 rounded-lg border border-warning/25 bg-warning/10 px-2.5 py-1.5 text-[12px] text-warning",
                 navCollapsed && "justify-center px-0",
               )}
               title={pendingActionsLabel}
             >
-              <ShieldAlert className="h-4 w-4 shrink-0" />
-              {navCollapsed ? null : <span>{pendingActionsLabel}</span>}
+              <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+              {navCollapsed ? null : <span className="truncate">{pendingActionsLabel}</span>}
             </div>
           ) : null}
           <WorkbenchNavItem
@@ -232,7 +285,7 @@ export function WorkbenchSidebar({
           <Tooltip content={healthLabel}>
             <span
               className={cn(
-                "mt-1 flex h-8 items-center gap-2 px-2.5 text-[11.5px] text-subtle",
+                "mt-0.5 flex h-7 items-center gap-2 px-2.5 text-[11px] text-subtle",
                 navCollapsed && "justify-center px-0",
               )}
             >

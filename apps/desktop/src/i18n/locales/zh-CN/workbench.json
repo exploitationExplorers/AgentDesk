@@ -19,7 +19,12 @@
     "automations": "自动化",
     "skills": "技能",
     "disk": "磁盘",
-    "settings": "设置"
+    "settings": "设置",
+    "groups": {
+      "workspace": "工作区",
+      "build": "工程",
+      "library": "资源"
+    }
   },
   "brand": {
     "description": "个人 Agent 工作台",

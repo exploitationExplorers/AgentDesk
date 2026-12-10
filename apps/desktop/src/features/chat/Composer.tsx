@@ -1,10 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowUp,
-  Brain,
-  FolderGit2,
+  ChevronDown,
   Loader2,
+  Plus,
   Settings2,
   Square,
   Sparkles,
@@ -16,15 +16,12 @@ import type {
   AgentName,
   ConversationContextStatus,
   ModelSelection,
-  Project,
   ReasoningEffort,
 } from "@agentdesk/shared";
 import {
   Button,
   ChoiceMenu,
   DeepAgentComposer,
-  GlassFolder,
-  GlassSurface,
   ReasoningEffortSlider,
   THINKING_DEPTH_TO_EFFORT,
   effortToThinkingDepth,
@@ -34,13 +31,13 @@ import {
 import { ModelBrandIcon } from "../../components/ModelBrandIcon";
 import { AGENT_META } from "../../lib/agents";
 import { api, type SkillInfo } from "../../lib/api";
-import { toast } from "../../lib/toast";
 import { AnchoredPortal } from "./AnchoredPortal";
 import { applyMentionAt, filterMentionSkills, mentionQueryAt } from "./mentions";
 import { SkillMentionMenu } from "./SkillMentionMenu";
 import { EMPTY_CHAT_DRAFT, useChatDrafts } from "./drafts";
 import { usePromptOptimization } from "./usePromptOptimization";
 import { PromptOptimizationPreview } from "./PromptOptimizationPreview";
+import { ProjectFolderPicker, type ComposerProject } from "./ProjectFolderPicker";
 
 const EFFORT_STORAGE_KEY = "agentdesk.composer.reasoningEffort";
 
@@ -57,192 +54,7 @@ function readStoredEffort(): ReasoningEffort {
 
 const AGENT_ORDER: AgentName[] = ["orchestrator", "project", "deploy", "research", "code"];
 
-export type ComposerProject = Pick<Project, "id" | "name" | "path">;
-
-function ProjectFolderPicker({
-  projectId,
-  projectName,
-  onProjectChange,
-  disabled,
-}: {
-  projectId?: string | null;
-  projectName?: string | null;
-  onProjectChange?: (project: ComposerProject | null) => void;
-  disabled?: boolean;
-}) {
-  const id = useId();
-  const root = useRef<HTMLDivElement>(null);
-  const portalRef = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const queryClient = useQueryClient();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [folderOpen, setFolderOpen] = useState(false);
-  const [droppingId, setDroppingId] = useState<string | null>(null);
-  const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
-  const selected = projects.data?.find((project) => project.id === projectId);
-  const label = selected?.name ?? projectName ?? null;
-  const close = (restoreFocus = false) => {
-    setMenuOpen(false);
-    setFolderOpen(false);
-    if (restoreFocus) trigger.current?.focus();
-  };
-  const importLocal = useMutation({
-    mutationFn: async () => {
-      const picked = await api.pickProjectDirectory();
-      if (!picked.path) return null;
-      return api.addProject(picked.path);
-    },
-    onSuccess: (project) => {
-      if (!project) return;
-      void queryClient.invalidateQueries({ queryKey: ["projects"] });
-      onProjectChange?.({ id: project.id, name: project.name, path: project.path });
-      setDroppingId(project.id);
-      setFolderOpen(true);
-      toast("已导入并关联项目", { description: project.path, tone: "success" });
-      window.setTimeout(() => setDroppingId(null), 1000);
-    },
-    onError: (error: Error) => toast(error.message || "导入失败", { tone: "danger" }),
-  });
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const outside = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (root.current?.contains(target) || portalRef.current?.contains(target)) return;
-      close();
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [menuOpen]);
-
-  useEffect(() => {
-    if (disabled) close();
-  }, [disabled]);
-
-  if (!onProjectChange) return null;
-
-  return (
-    <div ref={root} className="relative min-w-0">
-      <div
-        className={cn(
-          "flex h-9 min-w-0 max-w-[180px] items-center rounded-xl transition-colors",
-          label ? "bg-brand/6 text-brand" : "text-muted",
-          disabled && "opacity-50",
-        )}
-      >
-        <button
-          ref={trigger}
-          type="button"
-          aria-label="关联项目"
-          aria-haspopup="dialog"
-          aria-expanded={menuOpen}
-          aria-controls={menuOpen ? id : undefined}
-          disabled={disabled}
-          title={label ? `当前项目：${label}` : "关联项目目录"}
-          onClick={() => (menuOpen ? close() : setMenuOpen(true))}
-          className={cn(
-            "flex min-w-0 flex-1 items-center gap-1.5 rounded-xl py-0 pl-2.5 text-xs font-medium hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-brand disabled:pointer-events-none",
-            label ? "pr-1" : "pr-2.5",
-          )}
-        >
-          <FolderGit2 className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{label ?? "关联项目"}</span>
-        </button>
-        {label ? (
-          <button
-            type="button"
-            aria-label="取消关联项目"
-            title="取消关联项目"
-            disabled={disabled}
-            className="mr-1 grid h-6 w-6 shrink-0 place-items-center rounded-lg text-brand/70 hover:bg-surface-2 hover:text-brand focus-visible:outline-2 focus-visible:outline-brand disabled:pointer-events-none"
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              onProjectChange(null);
-              close();
-            }}
-          >
-            <X className="h-3 w-3" />
-          </button>
-        ) : null}
-      </div>
-      <AnchoredPortal open={menuOpen} anchorRef={root} width={360} gap={12} clip={false}>
-        <div ref={portalRef}>
-          <GlassSurface
-            elevated
-            id={id}
-            role="dialog"
-            aria-label="选择关联项目"
-            className="lb-popover w-full origin-bottom-left overflow-visible rounded-2xl p-3"
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                close(true);
-              }
-            }}
-          >
-            <div className="mb-2 flex items-center justify-between gap-2 px-1">
-              <p className="text-[11px] font-medium text-subtle">选择项目关联当前对话</p>
-              {projectId ? (
-                <button
-                  type="button"
-                  className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-muted hover:bg-surface-2 hover:text-fg"
-                  onClick={() => {
-                    onProjectChange(null);
-                    close(true);
-                  }}
-                >
-                  <X className="h-3 w-3" />
-                  清除
-                </button>
-              ) : null}
-            </div>
-            <div
-              className={`flex justify-center overflow-visible pb-2 ${folderOpen ? "pt-24" : "pt-3"}`}
-            >
-              <GlassFolder
-                label="Projects"
-                scale={0.72}
-                open={folderOpen}
-                onOpenChange={setFolderOpen}
-                selectedId={projectId}
-                droppingId={droppingId}
-                action="more"
-                menuItems={[
-                  {
-                    id: "toggle",
-                    label: folderOpen ? "收起项目" : "展开项目",
-                    onSelect: () => setFolderOpen((value) => !value),
-                  },
-                  {
-                    id: "import",
-                    label: importLocal.isPending ? "正在选择目录…" : "导入本地目录",
-                    onSelect: () => {
-                      if (!importLocal.isPending) importLocal.mutate();
-                    },
-                  },
-                ]}
-                items={(projects.data ?? []).map((project) => ({
-                  id: project.id,
-                  name: project.name,
-                  meta: project.branch ?? project.platform,
-                }))}
-                emptyText={projects.isLoading ? "正在加载项目…" : "暂无登记项目"}
-                onSelect={(nextId) => {
-                  const project = projects.data?.find((item) => item.id === nextId);
-                  if (!project) return;
-                  onProjectChange({ id: project.id, name: project.name, path: project.path });
-                  close(true);
-                }}
-              />
-            </div>
-          </GlassSurface>
-        </div>
-      </AnchoredPortal>
-    </div>
-  );
-}
+export type { ComposerProject };
 
 export function Composer({
   onSend,
@@ -418,6 +230,20 @@ export function Composer({
     ref.current?.focus();
   };
 
+  const insertMentionTrigger = () => {
+    if (streaming || disabled) return;
+    const prefix = text && !/\s$/.test(text) ? `${text} @` : `${text}@`;
+    setText(prefix);
+    setMentionDismissed(false);
+    requestAnimationFrame(() => {
+      const element = ref.current;
+      if (!element) return;
+      element.focus();
+      element.setSelectionRange(prefix.length, prefix.length);
+      setCaret(prefix.length);
+    });
+  };
+
   return (
     <div ref={shellRef} className="relative">
       <AnchoredPortal open={mentionOpen} anchorRef={shellRef} width={352} gap={14}>
@@ -471,13 +297,79 @@ export function Composer({
         aria-label="发送消息"
         aria-autocomplete="list"
         aria-expanded={mentionOpen}
-        placeholder={
-          streaming ? "任务进行中，可先写下接下来的想法…" : "描述你的想法，或输入 @ 选择技能。"
-        }
+        placeholder={streaming ? "任务进行中，可先写下接下来的想法…" : "尽管提问，输入 @ 选择技能"}
         toolbar={
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
+            <button
+              type="button"
+              aria-label="插入技能"
+              title="输入 @ 选择技能"
+              disabled={streaming || disabled}
+              onClick={insertMentionTrigger}
+              className="grid h-7.5 w-7.5 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+            <div ref={effortRoot} className="relative flex min-w-0 items-center">
+              <Link
+                to="/settings"
+                search={{ tab: "bindings" }}
+                aria-label="配置 Agent 模型"
+                title={model ? `当前模型：${model}，点击配置` : "配置 Agent 模型"}
+                className="flex h-7.5 min-w-0 items-center gap-1.5 rounded-full pl-2 pr-1 text-[12.5px] font-medium text-fg transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand"
+              >
+                {model ? (
+                  <ModelBrandIcon
+                    model={model}
+                    baseUrl={provider?.baseUrl}
+                    api={provider?.api}
+                    size={15}
+                  />
+                ) : (
+                  <Settings2 className="h-3.5 w-3.5 shrink-0 text-muted" />
+                )}
+                <span className="max-w-[170px] truncate">{model ?? "配置模型"}</span>
+              </Link>
+              <button
+                ref={effortTrigger}
+                type="button"
+                aria-label={`思考强度：${effortLabel}`}
+                aria-haspopup="dialog"
+                aria-expanded={effortOpen}
+                title={`思考强度：${effortLabel}`}
+                disabled={streaming || disabled || !providerId || !model}
+                onClick={() => setEffortOpen((open) => !open)}
+                className={cn(
+                  "flex h-7.5 items-center gap-0.5 rounded-full px-1.5 text-[12px] transition-colors focus-visible:outline-2 focus-visible:outline-brand",
+                  effortOpen || thinkingDepth !== "medium"
+                    ? "text-brand hover:bg-brand/10"
+                    : "text-muted hover:bg-surface-2 hover:text-fg",
+                  (streaming || disabled || !providerId || !model) && "opacity-50",
+                )}
+              >
+                <span>{effortLabel}</span>
+                <ChevronDown className="h-3 w-3 shrink-0 opacity-75" />
+              </button>
+              <AnchoredPortal open={effortOpen} anchorRef={effortTrigger} width={220} gap={10}>
+                <div
+                  ref={effortPortal}
+                  className="lb-popover rounded-2xl border border-border/70 bg-surface/95 p-3 shadow-[0_18px_48px_-20px_rgba(15,23,42,0.55)] backdrop-blur-md"
+                >
+                  <ReasoningEffortSlider
+                    value={thinkingDepth}
+                    onValueChange={setThinkingDepth}
+                    disabled={streaming || disabled}
+                  />
+                </div>
+              </AnchoredPortal>
+            </div>
+          </div>
+        }
+        action={
+          <>
             <ChoiceMenu
               label="选择 Agent"
+              align="right"
               value={agent}
               options={(onAgentChange ? AGENT_ORDER : [agent]).map((name) => {
                 const meta = AGENT_META[name];
@@ -498,7 +390,7 @@ export function Composer({
                 onAgentChange?.(value);
               }}
               disabled={!onAgentChange || streaming || disabled}
-              className="shrink-0 bg-brand/6 text-brand"
+              className="h-7.5 shrink-0 rounded-full px-2.5 text-[12px] text-muted hover:bg-surface-2 hover:text-fg"
             />
             <ProjectFolderPicker
               projectId={projectId}
@@ -528,86 +420,25 @@ export function Composer({
                 if (optimization.state?.status === "ready") optimization.setPreviewOpen(true);
                 else void optimization.start();
               }}
-              className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-2 text-[11px] text-brand transition-colors hover:bg-brand/8 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40"
+              className="grid h-7.5 w-7.5 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-brand focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40"
             >
               {optimization.state?.status === "pending" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <WandSparkles className="h-3.5 w-3.5" />
               )}
-              <span className="hidden lg:inline">优化提示词</span>
             </button>
-            <span className="mx-1 hidden h-4 w-px bg-border sm:block" aria-hidden="true" />
-            <div ref={effortRoot} className="relative flex min-w-0 items-center">
-              <Link
-                to="/settings"
-                search={{ tab: "bindings" }}
-                aria-label="配置 Agent 模型"
-                title={model ? `当前模型：${model}，点击配置` : "配置 Agent 模型"}
-                className="flex h-9 min-w-0 items-center gap-1.5 rounded-xl px-2 text-[11px] text-muted transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-brand"
-              >
-                {model ? (
-                  <ModelBrandIcon
-                    model={model}
-                    baseUrl={provider?.baseUrl}
-                    api={provider?.api}
-                    size={14}
-                  />
-                ) : (
-                  <Settings2 className="h-3.5 w-3.5 shrink-0" />
-                )}
-                <span className="hidden max-w-[160px] truncate sm:inline">
-                  {model ?? "配置模型"}
-                </span>
-              </Link>
-              <button
-                ref={effortTrigger}
-                type="button"
-                aria-label={`思考强度：${effortLabel}`}
-                aria-haspopup="dialog"
-                aria-expanded={effortOpen}
-                title={`思考强度：${effortLabel}`}
-                disabled={streaming || disabled || !providerId || !model}
-                onClick={() => setEffortOpen((open) => !open)}
-                className={cn(
-                  "ml-0.5 flex h-9 items-center gap-1 rounded-xl px-2 text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-brand",
-                  effortOpen || thinkingDepth !== "medium"
-                    ? "bg-brand/10 text-brand"
-                    : "text-muted hover:bg-surface-2 hover:text-fg",
-                  (streaming || disabled || !providerId || !model) && "opacity-50",
-                )}
-              >
-                <Brain className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden sm:inline">{effortLabel}</span>
-              </button>
-              <AnchoredPortal open={effortOpen} anchorRef={effortTrigger} width={220} gap={10}>
-                <div
-                  ref={effortPortal}
-                  className="lb-popover rounded-2xl border border-border/70 bg-surface/95 p-3 shadow-[0_18px_48px_-20px_rgba(15,23,42,0.55)] backdrop-blur-md"
-                >
-                  <ReasoningEffortSlider
-                    value={thinkingDepth}
-                    onValueChange={setThinkingDepth}
-                    disabled={streaming || disabled}
-                  />
-                </div>
-              </AnchoredPortal>
-            </div>
-          </div>
-        }
-        action={
-          <>
             {percent !== null && onOpenContext ? (
               <button
                 type="button"
                 onClick={onOpenContext}
                 aria-label={`查看上下文预算，已用 ${percent}%`}
                 title={`上下文预算估算：${percent}%`}
-                className="flex h-9 items-center gap-1.5 rounded-xl px-2 text-[11px] tabular-nums text-muted hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand"
+                className="flex h-7.5 items-center gap-1 rounded-full px-2 text-[11px] tabular-nums text-muted hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand"
               >
                 <svg
-                  width="18"
-                  height="18"
+                  width="16"
+                  height="16"
                   viewBox="0 0 20 20"
                   className={percent >= 85 ? "text-warning" : "text-brand"}
                   aria-hidden="true"
@@ -639,7 +470,7 @@ export function Composer({
             ) : null}
             <Button
               type="button"
-              variant={streaming ? "secondary" : "brand"}
+              variant={streaming ? "secondary" : "primary"}
               size="icon"
               onClick={streaming ? onStop : submit}
               disabled={!streaming && (!text.trim() || disabled)}
@@ -649,7 +480,7 @@ export function Composer({
               {streaming ? (
                 <Square className="h-3 w-3 fill-current" />
               ) : (
-                <ArrowUp className="h-4 w-4" />
+                <ArrowUp className="h-4 w-4" strokeWidth={2.2} />
               )}
             </Button>
           </>

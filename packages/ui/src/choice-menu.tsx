@@ -17,6 +17,7 @@ export function ChoiceMenu<T extends string>({
   options,
   onChange,
   disabled,
+  align = "left",
   className,
 }: {
   label: string;
@@ -24,6 +25,7 @@ export function ChoiceMenu<T extends string>({
   options: ChoiceOption<T>[];
   onChange: (value: T) => void;
   disabled?: boolean;
+  align?: "left" | "right";
   className?: string;
 }) {
   const id = useId();
@@ -103,7 +105,10 @@ export function ChoiceMenu<T extends string>({
           id={id}
           role="listbox"
           aria-label={label}
-          className="lb-popover absolute bottom-[calc(100%+12px)] left-0 z-40 w-64 max-w-[calc(100vw-48px)] origin-bottom-left rounded-2xl p-1.5"
+          className={cn(
+            "lb-popover absolute bottom-[calc(100%+12px)] z-40 w-64 max-w-[calc(100vw-48px)] rounded-2xl p-1.5",
+            align === "right" ? "right-0 origin-bottom-right" : "left-0 origin-bottom-left",
+          )}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.preventDefault();

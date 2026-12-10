@@ -1,7 +1,7 @@
 # AgentDesk — Agent Conventions
 
-These conventions apply to any AI coding assistant working in this repository
-(Claude Code, Codex, Cursor, or others) and to human contributors. They take
+These conventions apply to AI coding assistants and human contributors working
+in this repository. They take
 precedence over an assistant's own default/global preferences for this repo
 specifically — a repo-scoped rule is more specific than a general one.
 
@@ -60,7 +60,7 @@ interaction or chat guide.
 
 - Preserve strict TypeScript. Use `unknown` and validate or narrow inputs from HTTP, external processes, and storage. Use `import type` for type-only imports. Keep ordinary types next to the implementation or schema. Use `.d.ts` for actual ambient, module, or public package declarations.
 - Keep new production code free of explicit `any`. If a third-party boundary requires an exception, keep it local and explain the reason. Preserve the existing formatter. Keep bulk formatting and build tool migrations in focused changes.
-- Before a non-trivial TS or TSX change, compare code with the same responsibility in the local Orca checkout when available. Review naming, branching, type boundaries, and component ownership.
+- Before a non-trivial TS or TSX change, inspect AgentDesk implementations with the same responsibility. Follow existing naming, branching, type boundaries, and component ownership.
 - Write new TS and TSX comments in English. Explain why a compatibility, boundary, performance, or security constraint exists. Keep the comment to one line when possible.
 - Split files at ownership boundaries. Use 300 lines for TS, 400 for TSX, 600 for MJS, and 800 for test files as design review targets, excluding comments and blank lines. Review new growth in legacy files. Explain an exception when a cohesive file needs to stay together.
 
@@ -70,3 +70,20 @@ interaction or chat guide.
 - Add regression tests for real permission, migration, concurrency, idempotency, and compatibility invariants. Show UI interaction with a reproducible entry, viewport, and expected outcome.
 - For cross-process or cross-device changes, check cancellation, reconnect, replay, and old clients as applicable. For writes, verify authorization, conflict handling, retry behavior, and the observable result. Scope logs and credentials by project and environment.
 - Describe user impact, verification, performance implications, and rollback in the PR. The repository scripts and CI define the active automated checks.
+
+## AgentDesk development standards
+
+- Name project-maintained skills, workflows, and engineering standards for AgentDesk. Describe rules using this repository's owners, contracts, checks, and acceptance criteria.
+- Use AgentDesk implementations and tests as the reference for project conventions. Use accurate tool, library, and protocol identifiers when describing integrations.
+- Preserve applicable third-party copyright and license notices when maintaining adapted materials.
+
+## AgentDesk development workflows
+
+Project-local workflows live in `.agents/skills/`. Select the relevant workflow for the task without requiring a manual skill command:
+
+- `agentdesk-plan`: plan a substantial feature or refactor around the existing owners and cross-surface contracts.
+- `agentdesk-review`: review a requested diff for evidenced bugs, regressions, and architecture violations.
+- `agentdesk-verify`: choose and run the relevant project checks, then report the actual verification evidence.
+- `agentdesk-security-review`: review security or substantive changes to authentication, approvals, tool execution, credentials, or project isolation.
+
+Existing project conventions, package scripts, and the user's requested scope remain authoritative. See [AgentDesk development standards](.agents/standards/README.md) for workflow selection, invocation examples, and maintenance.

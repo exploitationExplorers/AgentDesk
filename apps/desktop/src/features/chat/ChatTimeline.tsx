@@ -70,7 +70,9 @@ function ElapsedLabel({ active }: { active: boolean }) {
     return () => window.clearInterval(timer);
   }, [active]);
   if (!active || seconds < 1) return null;
-  return <span className="text-[12px] text-subtle">已处理 {formatElapsed(seconds)}</span>;
+  return (
+    <span className="font-mono text-[11px] tabular-nums text-subtle">{formatElapsed(seconds)}</span>
+  );
 }
 
 const TimelineText = memo(function TimelineText({ text }: { text: string }) {
@@ -146,11 +148,11 @@ export const ChatTimeline = memo(function ChatTimeline({
           ) : null}
 
           {completed.length > 0 ? (
-            <div className="rounded-2xl border border-border/60 bg-surface/70 px-3.5 py-2">
+            <div className="rounded-xl border border-border/75 bg-surface/75 px-3 py-1.5">
               <button
                 type="button"
                 onClick={() => setStepsOpen((open) => !open)}
-                className="flex w-full items-center gap-1.5 py-1 text-left text-[12.5px] text-muted hover:text-fg"
+                className="flex w-full items-center gap-2 py-1 text-left text-[12px] font-medium text-muted transition-colors hover:text-fg"
                 aria-expanded={stepsOpen}
               >
                 <Check className="h-3.5 w-3.5 shrink-0 text-success" />
@@ -163,7 +165,7 @@ export const ChatTimeline = memo(function ChatTimeline({
                 />
               </button>
               <AnimatedDisclosure open={stepsOpen}>
-                <div className="mb-1 ml-1 border-l border-border/80 pl-3">
+                <div className="mb-1 ml-1.5 border-l border-border/80 pl-3">
                   {completed.map((block) => (
                     <ActivityRow
                       key={block.id}

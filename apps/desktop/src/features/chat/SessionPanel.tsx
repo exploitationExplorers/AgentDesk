@@ -93,7 +93,7 @@ export function SessionPanel({
     <aside
       aria-label="会话状态"
       style={{ width }}
-      className="lb-glass lb-glass-elevated relative flex h-full max-w-[calc(100vw-24px)] shrink-0 flex-col border-l text-xs"
+      className="relative flex h-full max-w-[calc(100vw-24px)] shrink-0 flex-col border-l border-border/80 bg-surface/95 text-xs backdrop-blur-xl"
     >
       <PanelResizeHandle
         label="调整工作台宽度"
@@ -103,9 +103,9 @@ export function SessionPanel({
         onChange={resize}
         onReset={() => resize(320)}
       />
-      <div className="flex min-h-[64px] shrink-0 items-center gap-2 border-b border-border/60 pl-5 pr-4 lg:pr-28">
+      <div className="flex min-h-[52px] shrink-0 items-center gap-2 border-b border-border/80 pl-5 pr-4 lg:pr-28">
         <h2 className="flex-1 text-[13px] font-semibold">会话状态</h2>
-        <span className="text-muted">
+        <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-muted">
           {data?.activity === "compacting" || compact.isPending
             ? "正在压缩"
             : busy
@@ -118,19 +118,19 @@ export function SessionPanel({
           </Button>
         ) : null}
       </div>
-      <div className="chat-session-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+      <div className="chat-session-body flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3.5">
         {state.error && (
           <p role="alert" className="text-danger">
             {state.error.message}
           </p>
         )}
-        <section className="lb-glass space-y-2">
+        <section className="space-y-2 rounded-xl border border-border/75 bg-bg/50 p-3.5">
           <h3 className="font-medium">工作环境</h3>
           <p className="break-all text-muted">{data?.workspace ?? "尚未关联项目"}</p>
           <p className="break-all text-muted">{context?.model ?? "尚未配置模型"}</p>
         </section>
         {data?.task && (
-          <section className="lb-glass space-y-2">
+          <section className="space-y-2 rounded-xl border border-border/75 bg-bg/50 p-3.5">
             <h3 className="font-medium">
               当前任务 ·{" "}
               {data.task.automationStatus
@@ -151,7 +151,7 @@ export function SessionPanel({
             </Link>
           </section>
         )}
-        <section className="lb-glass space-y-3">
+        <section className="space-y-3 rounded-xl border border-border/75 bg-bg/50 p-3.5">
           <h3 className="font-medium">上下文预算</h3>
           {context ? (
             <>
@@ -223,7 +223,7 @@ export function SessionPanel({
           )}
           {data?.lastCompaction && <p className="text-muted">{data.lastCompaction.message}</p>}
         </section>
-        <section className="lb-glass space-y-2">
+        <section className="space-y-2 rounded-xl border border-border/75 bg-bg/50 p-3.5">
           <h3 className="font-medium">最近一次模型用量</h3>
           {usage ? (
             <>
@@ -247,7 +247,7 @@ export function SessionPanel({
             <p className="text-muted">模型响应后显示真实用量。</p>
           )}
         </section>
-        <section className="lb-glass space-y-2">
+        <section className="space-y-2 rounded-xl border border-border/75 bg-bg/50 p-3.5">
           <h3 className="font-medium">最近使用的工具</h3>
           <p className="break-all leading-5 text-muted">
             {data?.usedTools.join("、") || "暂无工具调用"}

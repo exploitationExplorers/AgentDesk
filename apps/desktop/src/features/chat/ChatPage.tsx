@@ -305,7 +305,7 @@ export function ChatPage() {
               >
                 <div
                   ref={scroll.content}
-                  className="mx-auto flex max-w-[840px] flex-col gap-8 px-5 py-7 sm:px-9 sm:py-10"
+                  className="mx-auto flex max-w-[820px] flex-col gap-6 px-5 py-6 sm:px-8 sm:py-8"
                 >
                   <ChatTranscript
                     messages={messages.data}
@@ -328,7 +328,7 @@ export function ChatPage() {
                   <ArtifactCards artifacts={artifactSidebar.artifacts} onOpen={openArtifact} />
                 </div>
               </div>
-              <div className="chat-dock relative mx-auto w-full max-w-[840px] px-4 pt-3 pb-3 sm:px-8 sm:pb-4">
+              <div className="chat-dock relative mx-auto w-full max-w-[820px] px-4 pt-2 pb-3 sm:px-8 sm:pb-4">
                 <AnimatePresence>
                   {scroll.away ? (
                     <motion.button
