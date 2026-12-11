@@ -5,8 +5,8 @@ import type {
   CollaborationMessage,
   CollaborationRoomDetail,
 } from "@agentdesk/shared";
-import { Badge, Button, EmptyState } from "@agentdesk/ui";
-import { Check, Globe, MessageSquarePlus, Play, RefreshCw, Square, UserPlus } from "lucide-react";
+import { Button, EmptyState } from "@agentdesk/ui";
+import { Check, Globe, MessageSquarePlus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readTeamSessions } from "../team/team-api";
 import { collaborationApi } from "./collaboration-api";
@@ -18,12 +18,14 @@ import {
   collaborationError,
 } from "./CollaborationDialogs";
 import { CollaborationComposer } from "./CollaborationComposer";
+import { CollaborationKnowledgeTab } from "./CollaborationKnowledgeTab";
 import { CollaborationLeftRail } from "./CollaborationLeftRail";
 import { CollaborationApproval, CollaborationMessageRow } from "./CollaborationMessages";
 import { CollaborationRightRail } from "./CollaborationRightRail";
+import { CollaborationRoomHeader } from "./CollaborationRoomHeader";
+import { ConnectAgentPromptDialog } from "./ConnectAgentPromptDialog";
 import { CrossDeviceInviteDialog } from "./CrossDeviceInviteDialog";
 import { meshApi } from "./mesh-api";
-import { osLabel } from "./MeshDiscoveryPanel";
 import "./collaboration.css";
 
 type RoomAction = {
@@ -41,6 +43,9 @@ export function CollaborationPage() {
   const client = useQueryClient();
   const [modal, setModal] = useState<"add" | "create" | "members" | null>(null);
   const [crossDeviceOpen, setCrossDeviceOpen] = useState(false);
+  const [connectPromptOpen, setConnectPromptOpen] = useState(false);
+  const [centerTab, setCenterTab] = useState<"messages" | "knowledge">("messages");
+  const [pulseKey, setPulseKey] = useState(0);
   const [draft, setDraft] = useState("");
   const [mentions, setMentions] = useState<string[]>([]);
   const [replyTo, setReplyTo] = useState<CollaborationMessage | null>(null);
@@ -193,6 +198,7 @@ export function CollaborationPage() {
 
   function handleSubmit() {
     if (!draft.trim() || !activeRoomId || action.isPending) return;
+    setPulseKey((k) => k + 1);
     perform(active ? "message" : "discuss", draft);
   }
 
@@ -206,9 +212,11 @@ export function CollaborationPage() {
         roomsPending={rooms.isPending}
         activeRoomId={activeRoomId}
         teamSessionCount={teamSessions.length}
+        pulseKey={pulseKey}
         onSelectRoom={selectRoom}
         onCreateRoom={() => setModal("create")}
         onAddMember={() => setModal("add")}
+        onConnectPrompt={() => setConnectPromptOpen(true)}
         onManageMembers={() => setModal("members")}
         onInvitePeer={(peer) => invitePeer.mutate(peer.id)}
         onDisconnectPeer={(peerId) => disconnectPeer.mutate(peerId)}
@@ -219,116 +227,92 @@ export function CollaborationPage() {
       <section className="cc-chat-center">
         {room ? (
           <>
-            <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/75 bg-surface/35 px-5 py-3 backdrop-blur-md">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="truncate text-[14.5px] font-semibold text-fg"># {room.name}</h2>
-                  <Badge tone={active ? "brand" : "neutral"}>
-                    第 {room.round} / {room.maxRounds} 轮
-                  </Badge>
-                  {mesh.data?.peers
-                    .filter((p) => p.status === "connected")
-                    .map((p) => (
-                      <Badge key={p.id} tone="success" className="hidden xl:inline-flex">
-                        {osLabel(p.os)} · {p.name} ({p.latencyMs}ms)
-                      </Badge>
-                    ))}
-                </div>
-                {room.topic ? (
-                  <p className="mt-0.5 truncate text-[11.5px] text-muted">{room.topic}</p>
+            <CollaborationRoomHeader
+              room={room}
+              mesh={mesh.data}
+              active={active}
+              centerTab={centerTab}
+              actionPending={action.isPending}
+              remainingRounds={remainingRounds}
+              configured={configured}
+              onTabChange={setCenterTab}
+              onOpenInvite={() => setCrossDeviceOpen(true)}
+              onStop={() => perform("stop")}
+              onDiscuss={() => perform("discuss")}
+            />
+
+            {centerTab === "knowledge" ? (
+              <CollaborationKnowledgeTab
+                roomId={room.id}
+                onCiteInChat={(docName) => {
+                  setCenterTab("messages");
+                  setDraft((prev) => `${prev}请参考群知识库「${docName}」 `);
+                  inputRef.current?.focus();
+                }}
+              />
+            ) : (
+              <div ref={bodyRef} className="cc-messages-scroll">
+                {messages.length === 0 ? (
+                  <EmptyState
+                    title="多 Agent 群聊已就绪"
+                    description="在下方输入需求或 @ 指定智能体，也可以点击右上角「拉入跨设备 Agent」邀请产品或后端同事的 Agent 一起讨论。"
+                  />
+                ) : (
+                  messages.map((msg) => (
+                    <CollaborationMessageRow
+                      key={msg.id}
+                      message={msg}
+                      reply={msg.replyToId ? messageById.get(msg.replyToId) : undefined}
+                      memberNames={memberNameById}
+                      onReply={handleReply}
+                    />
+                  ))
+                )}
+
+                {pendingApprovals.map((approval) => (
+                  <CollaborationApproval key={approval.id} approval={approval} roomId={room.id} />
+                ))}
+
+                {room.status === "awaiting_decision" ? (
+                  <div className="cc-decision-card flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="text-[13.5px] font-semibold text-fg">
+                        ✨ 本轮多 Agent 讨论已完成，等待你拍板
+                      </div>
+                      <div className="mt-0.5 text-[12px] text-muted">
+                        采纳当前共识结论，或要求群内智能体继续深入辩论与核验。
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={action.isPending}
+                        onClick={() => perform("continue")}
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        继续讨论
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        disabled={action.isPending}
+                        onClick={() => perform("agree")}
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        采纳结论
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {action.error ? (
+                  <div className="cc-error px-1" role="alert">
+                    {collaborationError(action.error)}
+                  </div>
                 ) : null}
               </div>
-
-              <div className="flex items-center gap-2">
-                <Button size="sm" variant="secondary" onClick={() => setCrossDeviceOpen(true)}>
-                  <UserPlus className="h-3.5 w-3.5 text-brand" />
-                  拉入跨设备 Agent
-                </Button>
-                {active ? (
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    disabled={action.isPending}
-                    onClick={() => perform("stop")}
-                  >
-                    <Square className="h-3 w-3 fill-current" />
-                    停止讨论
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    disabled={action.isPending || !remainingRounds || !configured}
-                    onClick={() => perform("discuss")}
-                  >
-                    <Play className="h-3 w-3 fill-current" />
-                    {room.round > 0 ? "继续讨论" : "开始多 Agent 讨论"}
-                  </Button>
-                )}
-              </div>
-            </header>
-
-            <div ref={bodyRef} className="cc-messages-scroll">
-              {messages.length === 0 ? (
-                <EmptyState
-                  title="多 Agent 群聊已就绪"
-                  description="在下方输入需求或 @ 指定智能体，也可以点击右上角「拉入跨设备 Agent」邀请产品或后端同事的 Agent 一起讨论。"
-                />
-              ) : (
-                messages.map((msg) => (
-                  <CollaborationMessageRow
-                    key={msg.id}
-                    message={msg}
-                    reply={msg.replyToId ? messageById.get(msg.replyToId) : undefined}
-                    memberNames={memberNameById}
-                    onReply={handleReply}
-                  />
-                ))
-              )}
-
-              {pendingApprovals.map((approval) => (
-                <CollaborationApproval key={approval.id} approval={approval} roomId={room.id} />
-              ))}
-
-              {room.status === "awaiting_decision" ? (
-                <div className="cc-decision-card flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="text-[13.5px] font-semibold text-fg">
-                      ✨ 本轮多 Agent 讨论已完成，等待你拍板
-                    </div>
-                    <div className="mt-0.5 text-[12px] text-muted">
-                      采纳当前共识结论，或要求群内智能体继续深入辩论与核验。
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={action.isPending}
-                      onClick={() => perform("continue")}
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      继续讨论
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      disabled={action.isPending}
-                      onClick={() => perform("agree")}
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      采纳结论
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
-
-              {action.error ? (
-                <div className="cc-error px-1" role="alert">
-                  {collaborationError(action.error)}
-                </div>
-              ) : null}
-            </div>
+            )}
 
             {/* Live Typing Indicator */}
             {activeMember ? (
@@ -386,6 +370,7 @@ export function CollaborationPage() {
 
       {/* Column 3: Squad Presence, Cross-Device Agents & Consensus */}
       <CollaborationRightRail
+        roomId={room?.id}
         members={roomMembers}
         participants={room?.participants ?? []}
         activeMemberId={room?.activeMemberId}
@@ -430,6 +415,12 @@ export function CollaborationPage() {
         open={crossDeviceOpen}
         mesh={mesh.data}
         onOpenChange={setCrossDeviceOpen}
+      />
+      <ConnectAgentPromptDialog
+        open={connectPromptOpen}
+        mesh={mesh.data}
+        roomName={room?.name}
+        onOpenChange={setConnectPromptOpen}
       />
     </div>
   );

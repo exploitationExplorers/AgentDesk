@@ -1,14 +1,18 @@
 import { Hono } from "hono";
-import { MeshJoinInput } from "@agentdesk/shared";
-import { MeshService } from "../../services/mesh";
+import { MeshJoinInput, MeshPublicUrlInput } from "@agentdesk/shared";
+import type { MeshService } from "../../services/mesh";
 
-export function meshRoutes(port: number): Hono {
+export function meshRoutes(mesh: MeshService): Hono {
   const app = new Hono();
-  const mesh = new MeshService(port);
 
   app.get("/mesh/status", (c) => c.json(mesh.status()));
 
   app.post("/mesh/refresh-code", (c) => c.json(mesh.refreshCode()));
+
+  app.post("/mesh/public-url", async (c) => {
+    const input = MeshPublicUrlInput.parse(await c.req.json());
+    return c.json(mesh.setPublicUrl(input.publicUrl));
+  });
 
   app.post("/mesh/join", async (c) => {
     const input = MeshJoinInput.parse(await c.req.json());

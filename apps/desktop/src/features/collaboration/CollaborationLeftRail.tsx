@@ -6,9 +6,10 @@ import type {
   MeshSessionInfo,
 } from "@agentdesk/shared";
 import { Badge, Button, Spinner, cn } from "@agentdesk/ui";
-import { Globe, MessageSquarePlus, Plus, Users } from "lucide-react";
+import { Globe, MessageSquarePlus, Plug, Plus, Users } from "lucide-react";
 import { memo } from "react";
 import { MeshDiscoveryPanel } from "./MeshDiscoveryPanel";
+import { MeshTopologyCanvas } from "./MeshTopologyCanvas";
 
 const STATUS_LABELS: Record<CollaborationStatus, string> = {
   idle: "准备就绪",
@@ -28,9 +29,11 @@ export const CollaborationLeftRail = memo(function CollaborationLeftRail({
   roomsPending,
   activeRoomId,
   teamSessionCount,
+  pulseKey,
   onSelectRoom,
   onCreateRoom,
   onAddMember,
+  onConnectPrompt,
   onManageMembers,
   onInvitePeer,
   onDisconnectPeer,
@@ -42,9 +45,11 @@ export const CollaborationLeftRail = memo(function CollaborationLeftRail({
   roomsPending: boolean;
   activeRoomId?: string;
   teamSessionCount: number;
+  pulseKey?: number;
   onSelectRoom: (id: string) => void;
   onCreateRoom: () => void;
   onAddMember: () => void;
+  onConnectPrompt: () => void;
   onManageMembers: () => void;
   onInvitePeer: (peer: MeshPeer) => void;
   onDisconnectPeer: (peerId: string) => void;
@@ -129,6 +134,8 @@ export const CollaborationLeftRail = memo(function CollaborationLeftRail({
         </div>
       </div>
 
+      <MeshTopologyCanvas mesh={mesh} pulseKey={pulseKey} />
+
       <div className="flex items-center gap-1.5 border-t border-border/70 p-2.5">
         <Button
           size="sm"
@@ -138,6 +145,14 @@ export const CollaborationLeftRail = memo(function CollaborationLeftRail({
         >
           <Plus className="h-3.5 w-3.5" />
           添加 Agent
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={onConnectPrompt}
+          title="复制提示词零配置接入本地 Agent / MCP"
+        >
+          <Plug className="h-3.5 w-3.5 text-brand" />
         </Button>
         <Button size="sm" variant="ghost" onClick={onManageMembers} title="管理全部成员">
           <Users className="h-3.5 w-3.5" />

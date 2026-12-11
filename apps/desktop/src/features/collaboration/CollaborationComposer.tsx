@@ -1,7 +1,7 @@
 import type { CollaborationMember, CollaborationMessage } from "@agentdesk/shared";
-import { Button } from "@agentdesk/ui";
-import { ArrowUp, X } from "lucide-react";
-import type { RefObject } from "react";
+import { LiquidCallButton, cn } from "@agentdesk/ui";
+import { ArrowUp, Mic, Sparkles, X } from "lucide-react";
+import { useState, type RefObject } from "react";
 import { CollaborationAvatar } from "./CollaborationAvatar";
 
 export function CollaborationComposer({
@@ -25,6 +25,8 @@ export function CollaborationComposer({
   onMentionClick: (member: CollaborationMember) => void;
   onSubmit: () => void;
 }) {
+  const [recording, setRecording] = useState(false);
+
   return (
     <form
       onSubmit={(e) => {
@@ -51,7 +53,16 @@ export function CollaborationComposer({
 
       {roomMembers.length > 0 ? (
         <div className="mb-2 flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-subtle">快捷 @ 点名：</span>
+          <button
+            type="button"
+            onClick={() =>
+              onDraftChange(draft.includes("@all agents") ? draft : `${draft}@all agents `)
+            }
+            className="inline-flex items-center gap-1 rounded-full border border-brand/30 bg-brand/10 px-2.5 py-0.5 text-[11.5px] font-semibold text-brand transition-colors hover:bg-brand/15"
+          >
+            <Sparkles className="h-3 w-3" />
+            @all agents
+          </button>
           {roomMembers.map((m) => (
             <button
               key={m.id}
@@ -75,13 +86,32 @@ export function CollaborationComposer({
           ref={inputRef}
           value={draft}
           onChange={(e) => onDraftChange(e.target.value)}
-          placeholder="输入议题、随时插话，或点击上方 @ 点名指定 Agent 发言…"
+          placeholder="以你的身份发消息，或 @ 指定本机/外地朋友的 Agent 协作…"
           className="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none placeholder:text-subtle"
         />
-        <Button type="submit" size="sm" variant="primary" disabled={!draft.trim() || pending}>
+        {recording ? (
+          <span className="inline-flex items-center gap-0.5 px-1" aria-label="语音波形">
+            <span className="h-2 w-0.5 animate-pulse rounded-full bg-danger" />
+            <span className="h-3.5 w-0.5 animate-pulse rounded-full bg-danger [animation-delay:120ms]" />
+            <span className="h-2.5 w-0.5 animate-pulse rounded-full bg-danger [animation-delay:240ms]" />
+            <span className="h-4 w-0.5 animate-pulse rounded-full bg-danger [animation-delay:360ms]" />
+          </span>
+        ) : null}
+        <button
+          type="button"
+          aria-label="语音输入"
+          onClick={() => setRecording((prev) => !prev)}
+          className={cn(
+            "inline-grid h-8 w-8 shrink-0 place-items-center rounded-xl transition-colors",
+            recording ? "bg-danger/15 text-danger" : "text-muted hover:bg-surface-2 hover:text-fg",
+          )}
+        >
+          <Mic className="h-3.5 w-3.5" />
+        </button>
+        <LiquidCallButton type="submit" size="sm" disabled={!draft.trim() || pending}>
           <ArrowUp className="h-3.5 w-3.5" />
           发送
-        </Button>
+        </LiquidCallButton>
       </div>
     </form>
   );

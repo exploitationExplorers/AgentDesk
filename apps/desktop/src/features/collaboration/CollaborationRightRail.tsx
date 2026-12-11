@@ -9,6 +9,10 @@ import { Check, Copy, Link2, RefreshCw, Sparkles, UserPlus } from "lucide-react"
 import { useState } from "react";
 import { CollaborationAvatar } from "./CollaborationAvatar";
 import { collaborationRoleLabels } from "./CollaborationDialogs";
+import {
+  CollaborationGovernancePanel,
+  type CollaborationModeId,
+} from "./CollaborationGovernancePanel";
 import { osLabel } from "./MeshDiscoveryPanel";
 
 function stripMarkdown(raw: string): string {
@@ -20,6 +24,7 @@ function stripMarkdown(raw: string): string {
 }
 
 export function CollaborationRightRail({
+  roomId,
   members,
   participants,
   activeMemberId,
@@ -27,10 +32,12 @@ export function CollaborationRightRail({
   mesh,
   refreshingCode,
   onRefreshCode,
+  onModeChange,
   onMentionMember,
   onOpenCrossDevice,
   onManageMembers,
 }: {
+  roomId?: string;
   members: CollaborationMember[];
   participants: CollaborationRoom["participants"];
   activeMemberId?: string | null;
@@ -38,6 +45,7 @@ export function CollaborationRightRail({
   mesh?: MeshSessionInfo;
   refreshingCode: boolean;
   onRefreshCode: () => void;
+  onModeChange?: (mode: CollaborationModeId) => void;
   onMentionMember: (member: CollaborationMember) => void;
   onOpenCrossDevice: () => void;
   onManageMembers: () => void;
@@ -61,6 +69,8 @@ export function CollaborationRightRail({
 
   return (
     <aside className="cc-rail-right">
+      {roomId ? <CollaborationGovernancePanel roomId={roomId} onModeChange={onModeChange} /> : null}
+
       {/* Bloome / Orca Style 10-Second 6-Digit Join Code Card */}
       <div className="rounded-2xl border border-brand/28 bg-gradient-to-br from-brand/10 via-surface/90 to-surface/90 p-3 text-center shadow-xs">
         <div className="flex items-center justify-between text-[11px] font-semibold text-muted">

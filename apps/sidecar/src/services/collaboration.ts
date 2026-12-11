@@ -13,7 +13,7 @@ import {
   type CollaborationRoomDetail,
   type CollaborationSources,
   type AgentStreamEvent,
-  type ToolCallRecord,
+  type MeshPeer,
 } from "@agentdesk/shared";
 import type { Db } from "../db/client";
 import { businessDatabase, type BusinessDatabase } from "../db/business-database";
@@ -23,6 +23,11 @@ import type { AsyncDocumentRepository, TaskPersistence } from "./storage/async-p
 import type { ProviderService } from "./providers";
 import type { ApprovalService } from "./approvals";
 import type { CollaborationExecutor } from "./collaboration-executor";
+import {
+  extractCollaborationEvidence,
+  presentMeshMember,
+  syncMeshPeerCollaborationMembers,
+} from "./collaboration-mesh-sync";
 
 type Receipt = { id: string; fingerprint: string };
 type ActiveRound = { controller: AbortController; done: Promise<void> };
@@ -36,25 +41,7 @@ const AGENTS: CollaborationSources["agents"] = [
   { id: "deploy", label: "部署助手" },
 ];
 
-function evidence(content: string, calls: ToolCallRecord[]): CollaborationMessage["evidence"] {
-  const urls = new Map<string, "tool" | "citation">();
-  const collect = (text: string, kind: "tool" | "citation") => {
-    for (const match of text.matchAll(/https?:\/\/[^\s<>"'\])}]+/g)) {
-      const raw = match[0].replace(/[.,;，。；]+$/, "");
-      try {
-        const url = new URL(raw);
-        if (url.username || url.password) continue;
-        if (!urls.has(url.href) || kind === "tool") urls.set(url.href, kind);
-      } catch {
-        /* 自然语言中不完整的网址不计入证据。 */
-      }
-      if (urls.size >= 30) break;
-    }
-  };
-  collect(content, "citation");
-  for (const call of calls) if (!call.isError) collect(JSON.stringify(call.result) ?? "", "tool");
-  return [...urls].slice(0, 30).map(([url, kind]) => ({ url, kind }));
-}
+const evidence = extractCollaborationEvidence;
 
 /** 本地群协作复用业务库、Provider 和 Agent 执行器，消息身份始终由服务端构造。 */
 export class CollaborationService {
@@ -75,9 +62,11 @@ export class CollaborationService {
     options: {
       persistence?: Pick<TaskPersistence, "business" | "documents">;
       turnTimeoutMs?: number;
+      mesh?: { isPeerConnected: (peerId: string) => boolean };
     } = {},
   ) {
     this.turnTimeoutMs = options.turnTimeoutMs ?? 180_000;
+    this.mesh = options.mesh;
     this.business =
       options.persistence?.business ??
       businessDatabase((db as Db & { $client: Database.Database }).$client);
@@ -120,6 +109,7 @@ export class CollaborationService {
       .immediate();
   }
   private readonly turnTimeoutMs: number;
+  private readonly mesh?: { isPeerConnected: (peerId: string) => boolean };
 
   sources(): CollaborationSources {
     return {
@@ -140,6 +130,8 @@ export class CollaborationService {
     };
   }
   private presentMember(member: CollaborationMember): CollaborationMember {
+    const remote = presentMeshMember(member, this.mesh);
+    if (remote) return remote;
     const provider = this.sources().providers.find(
       (value) => value.id === member.modelSelection.providerId,
     );
@@ -153,6 +145,10 @@ export class CollaborationService {
         : (provider?.unavailableReason ??
           (provider ? "所选模型已从配置中移除" : "Provider 已移除")),
     };
+  }
+  async syncMeshPeerMembers(peer: MeshPeer): Promise<CollaborationMember[]> {
+    await this.ready;
+    return syncMeshPeerCollaborationMembers(this.members, peer);
   }
   async listMembers(): Promise<CollaborationMember[]> {
     await this.ready;

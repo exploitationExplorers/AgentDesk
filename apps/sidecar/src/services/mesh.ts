@@ -1,8 +1,6 @@
 import crypto from "node:crypto";
 import dgram from "node:dgram";
-import fs from "node:fs";
 import os from "node:os";
-import path from "node:path";
 import {
   AppError,
   ErrorCode,
@@ -13,6 +11,17 @@ import {
   type MeshPeer,
   type MeshSessionInfo,
 } from "@agentdesk/shared";
+import { MeshJobQueue, type MeshJobPayload, type MeshJobResultInput } from "./mesh-job-queue";
+import {
+  detectLanIp,
+  detectLocalExecutors,
+  detectOs,
+  generateSixDigitCode,
+  timingSafeEquals,
+} from "./mesh-net";
+import { MeshRelayServer } from "./mesh-relay";
+
+export type { MeshJobPayload, MeshJobResultInput };
 
 const MESH_UDP_PORT = 17899;
 const BEACON_INTERVAL_MS = 5_000;
@@ -28,59 +37,6 @@ interface BeaconPayload {
   sentAt: number;
 }
 
-function detectOs(): MeshDeviceOs {
-  if (process.platform === "darwin") return "macos";
-  if (process.platform === "win32") return "windows";
-  return "linux";
-}
-
-function detectLanIp(): string {
-  const ifaces = os.networkInterfaces();
-  for (const entries of Object.values(ifaces)) {
-    if (!entries) continue;
-    for (const entry of entries) {
-      if (entry.family === "IPv4" && !entry.internal) {
-        return entry.address;
-      }
-    }
-  }
-  return "127.0.0.1";
-}
-
-function hasBinaryInPath(binNames: readonly string[]): boolean {
-  const pathEnv = process.env.PATH ?? "";
-  const dirs = pathEnv.split(path.delimiter).filter(Boolean);
-  const exts = process.platform === "win32" ? ["", ".exe", ".cmd", ".bat"] : [""];
-  for (const dir of dirs) {
-    for (const bin of binNames) {
-      for (const ext of exts) {
-        if (fs.existsSync(path.join(dir, `${bin}${ext}`))) return true;
-      }
-    }
-  }
-  return false;
-}
-
-function detectLocalExecutors(): MeshExecutorKind[] {
-  const found: MeshExecutorKind[] = [];
-  if (hasBinaryInPath(["claude"])) found.push("claude-code");
-  if (hasBinaryInPath(["codex"])) found.push("codex");
-  if (hasBinaryInPath(["cursor", "agent"])) found.push("cursor");
-  if (hasBinaryInPath(["gemini"])) found.push("gemini");
-  return found.length > 0 ? found : ["orchestrator"];
-}
-
-function generateSixDigitCode(): string {
-  return String(crypto.randomInt(100000, 999999));
-}
-
-function timingSafeEquals(a: string, b: string): boolean {
-  const ab = Buffer.from(a);
-  const bb = Buffer.from(b);
-  if (ab.length !== bb.length) return false;
-  return crypto.timingSafeEqual(ab, bb);
-}
-
 export class MeshService {
   private readonly nodeId = crypto.randomUUID();
   private readonly hostName = os.hostname();
@@ -88,16 +44,69 @@ export class MeshService {
   private readonly localExecutors = detectLocalExecutors();
   private readonly port: number;
   private code = generateSixDigitCode();
+  private customPublicUrl: string | undefined;
   private readonly peers = new Map<string, MeshPeer>();
+  private readonly peerTokens = new Map<string, string>();
+  private readonly jobs = new MeshJobQueue();
+  private readonly joinListeners = new Set<(peer: MeshPeer) => void | Promise<void>>();
+  private readonly relay: MeshRelayServer;
   private socket: dgram.Socket | null = null;
   private timer: NodeJS.Timeout | null = null;
 
   constructor(port: number) {
     this.port = port;
-    // Skip UDP LAN broadcast timers under Vitest so fake-timer assertions remain deterministic.
+    this.relay = new MeshRelayServer(this);
+    // Skip UDP LAN broadcast timers & LAN HTTP relay under Vitest so tests stay deterministic.
     if (!process.env.VITEST && process.env.NODE_ENV !== "test") {
       this.startLanBeacon();
+      this.relay.start();
     }
+  }
+
+  get lanIp(): string {
+    return detectLanIp();
+  }
+
+  get hostDisplayName(): string {
+    return this.hostName;
+  }
+
+  get publicBaseUrl(): string | undefined {
+    return this.customPublicUrl;
+  }
+
+  setPublicUrl(raw: string): MeshSessionInfo {
+    const trimmed = raw.trim().replace(/\/+$/, "");
+    if (!trimmed) {
+      this.customPublicUrl = undefined;
+      return this.status();
+    }
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new AppError(ErrorCode.BadRequest, "公网中继地址必须以 http:// 或 https:// 开头。");
+    }
+    this.customPublicUrl = parsed.origin;
+    return this.status();
+  }
+
+  onPeerJoined(listener: (peer: MeshPeer) => void | Promise<void>): void {
+    this.joinListeners.add(listener);
+  }
+
+  verifyPairingCode(code: string): boolean {
+    const normalized = code.replace(/\D/g, "");
+    return normalized.length === 6 && timingSafeEquals(normalized, this.code);
+  }
+
+  verifyPeerToken(peerId: string, token: string): boolean {
+    const expected = this.peerTokens.get(peerId);
+    if (!expected || !token) return false;
+    return timingSafeEquals(token, expected);
+  }
+
+  isPeerConnected(peerId: string): boolean {
+    const peer = this.peers.get(peerId);
+    return peer?.status === "connected";
   }
 
   private startLanBeacon() {
@@ -184,15 +193,22 @@ export class MeshService {
   status(): MeshSessionInfo {
     this.pruneStalePeers();
     const lanIp = detectLanIp();
-    const hostUrl = `http://${lanIp}:${this.port}`;
+    const relayPort = this.relay.port;
+    const baseUrl = this.customPublicUrl ?? `http://${lanIp}:${relayPort}`;
+    const joinScriptUrl = `${baseUrl}/mesh/join.js?code=${this.code}`;
     return {
       code: this.code,
+      pairingCode: `${this.code.slice(0, 3)}-${this.code.slice(3)}`,
       hostName: this.hostName,
       os: this.osKind,
       lanIp,
-      port: this.port,
-      joinCommand: `npx chuxin-agentdesk join ${this.code} --host ${hostUrl}`,
-      joinUrl: `${hostUrl}/#/collaboration?meshCode=${this.code}`,
+      port: relayPort,
+      publicUrl: this.customPublicUrl,
+      inviteUrl: `${baseUrl}/join/${this.code}`,
+      installUrl: `${baseUrl}/install.md?code=${this.code}`,
+      mcpUrl: `${baseUrl}/mcp`,
+      joinCommand: `node -e "fetch('${joinScriptUrl}').then(r=>r.text()).then(eval)"`,
+      joinUrl: joinScriptUrl,
       localExecutors: this.localExecutors,
       peers: [...this.peers.values()],
     };
@@ -204,12 +220,14 @@ export class MeshService {
   }
 
   join(input: MeshJoinInput): MeshJoinResult {
-    const normalized = input.code.replace(/\D/g, "");
-    if (!timingSafeEquals(normalized, this.code)) {
+    if (!this.verifyPairingCode(input.code)) {
       throw new AppError(ErrorCode.Unauthorized, "加入口令无效或已刷新，请核对 6 位数字口令。");
     }
-    const id = `peer-${crypto.randomUUID().slice(0, 8)}`;
+    // Reuse existing peer id if the same deviceName reconnects.
+    const existing = [...this.peers.values()].find((p) => p.name === input.deviceName);
+    const id = existing?.id ?? `peer-${crypto.randomUUID().slice(0, 8)}`;
     const now = new Date().toISOString();
+    const token = crypto.randomBytes(24).toString("hex");
     const peer: MeshPeer = {
       id,
       name: input.deviceName,
@@ -219,15 +237,42 @@ export class MeshService {
       latencyMs: 3,
       executors: input.executors,
       status: "connected",
-      connectedAt: now,
+      connectedAt: existing?.connectedAt ?? now,
       lastSeenAt: now,
     };
     this.peers.set(id, peer);
+    this.peerTokens.set(id, token);
+    for (const listener of this.joinListeners) {
+      void Promise.resolve(listener(peer)).catch(() => {});
+    }
     return {
       peer,
-      token: crypto.randomBytes(24).toString("hex"),
+      token,
       hostName: this.hostName,
     };
+  }
+
+  pollNextJob(peerId: string, timeoutMs: number): Promise<MeshJobPayload | null> {
+    const peer = this.peers.get(peerId);
+    if (peer) peer.lastSeenAt = new Date().toISOString();
+    return this.jobs.pollNext(peerId, timeoutMs);
+  }
+
+  dispatchJob(
+    peerId: string,
+    input: Omit<MeshJobPayload, "jobId" | "peerId">,
+    signal: AbortSignal,
+  ): Promise<{ text: string }> {
+    if (!this.isPeerConnected(peerId)) {
+      return Promise.reject(
+        new AppError(ErrorCode.ProviderUnavailable, "远端设备当前未在线，请先在对方终端保持接入。"),
+      );
+    }
+    return this.jobs.dispatch(peerId, input, signal);
+  }
+
+  submitJobResult(jobId: string, token: string, body: MeshJobResultInput): boolean {
+    return this.jobs.submitResult(jobId, (peerId) => this.verifyPeerToken(peerId, token), body);
   }
 
   invitePeer(id: string): MeshPeer {
@@ -242,11 +287,21 @@ export class MeshService {
       lastSeenAt: new Date().toISOString(),
     };
     this.peers.set(id, updated);
+    for (const listener of this.joinListeners) {
+      void Promise.resolve(listener(updated)).catch(() => {});
+    }
     return updated;
   }
 
   disconnectPeer(id: string): void {
     this.peers.delete(id);
+    this.peerTokens.delete(id);
+    this.jobs.clearPeer(id);
+  }
+
+  close() {
+    this.stopLanBeacon();
+    this.relay.close();
   }
 
   stopLanBeacon() {

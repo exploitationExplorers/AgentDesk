@@ -47,6 +47,7 @@ export async function startSidecar(
       close: () =>
         (closing ??= (async () => {
           container.scheduler.stop();
+          container.mesh.close();
           try {
             await new Promise<void>((resolve, reject) => {
               if (!server) return resolve();

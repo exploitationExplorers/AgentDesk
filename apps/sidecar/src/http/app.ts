@@ -94,7 +94,7 @@ export function createApp(container: Container, options: { webRoot?: string } = 
   app.route("/api", collaborationRoutes(container));
   app.route("/api", agentCatalogRoutes());
   app.route("/api", missionControlRoutes(container));
-  app.route("/api", meshRoutes(config.port));
+  app.route("/api", meshRoutes(container.mesh));
   app.route("/team-api/v1", teamRoutes(container.team, { allowedOrigins: config.allowedOrigins }));
   app.post("/api/team/rooms", async (c) =>
     c.json(await container.team.create(await c.req.json()), 201),

@@ -21,6 +21,7 @@ export {
 } from "./liquid-theme-toggle";
 export { LiquidSwitch, type LiquidSwitchProps } from "./liquid-switch";
 export { LiquidBackdrop, LiquidCard, type LiquidCardProps } from "./liquid-card";
+export { LiquidCallButton, type LiquidCallButtonProps } from "./liquid-call-button";
 export * from "./motion";
 export { usePrefersReducedMotion } from "./use-prefers-reduced-motion";
 export * from "./choice-menu";
