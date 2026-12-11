@@ -16,6 +16,7 @@ import type { ReactNode } from "react";
 import { AppMark, useAppAvatar } from "../../components/AppMark";
 import { api } from "../../lib/api";
 import { compactNumber, greeting, todayLocal } from "../../lib/format";
+import { PinnedCommandsBar } from "./PinnedCommandsBar";
 
 interface SuggestionItem {
   title: string;
@@ -117,6 +118,7 @@ export function HomeHero({
           </Link>
         ) : null}
 
+        <PinnedCommandsBar onRunPrompt={(prompt) => onPick(prompt)} />
         {composer}
 
         {/* Apple Liquid Glass 2x2 Quick Action Bento Grid */}

@@ -24,6 +24,7 @@ import {
 } from "@agentdesk/ui";
 import { api } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
+import { useSuperbench } from "../../stores/superbench";
 import { toast } from "../../lib/toast";
 import { conversationsApi } from "./conversations-api";
 import { ConversationEditor, GroupEditor } from "./ConversationDialogs";
@@ -275,7 +276,16 @@ export function ConversationList({ activeId }: { activeId?: string }) {
                 >
                   <button
                     type="button"
-                    onClick={() => void navigate({ to: "/", search: { c: conversation.id } })}
+                    title="点击打开；按住 ⌘ / Ctrl 点击分屏对照"
+                    onClick={(event) => {
+                      if (event.metaKey || event.ctrlKey) {
+                        event.preventDefault();
+                        useSuperbench.getState().setSplitConversationId(conversation.id);
+                        toast(`已分屏打开「${conversation.title}」`, { tone: "info" });
+                        return;
+                      }
+                      void navigate({ to: "/", search: { c: conversation.id } });
+                    }}
                     className="min-w-0 flex-1 px-2.5 py-2 text-left"
                     aria-current={conversation.id === activeId ? "page" : undefined}
                   >

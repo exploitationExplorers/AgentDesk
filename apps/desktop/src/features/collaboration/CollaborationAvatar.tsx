@@ -1,26 +1,23 @@
-import type { AgentName } from "@agentdesk/shared";
-import claudeIcon from "../session-hub/assets/claude-desktop.png";
-import codexIcon from "../session-hub/assets/codex.png";
-import cursorIcon from "../session-hub/assets/cursor.png";
-import geminiIcon from "../session-hub/assets/gemini.png";
+import type { AgentBaseId, AgentName } from "@agentdesk/shared";
+import { AgentBaseIcon } from "../../components/AgentBaseIcon";
 
-const AGENT_BRAND_ICON: Record<AgentName, string> = {
-  code: claudeIcon,
-  research: geminiIcon,
-  project: cursorIcon,
-  reviewer: codexIcon,
-  deploy: codexIcon,
-  orchestrator: "/agentdesk.svg",
-};
-
-function resolveIcon(agent: AgentName, name?: string): string {
+function resolveBaseId(agent: AgentName, name?: string): AgentBaseId | null {
   const lower = (name ?? "").toLowerCase();
-  if (lower.includes("claude")) return claudeIcon;
-  if (lower.includes("codex") || lower.includes("gpt") || lower.includes("openai"))
-    return codexIcon;
-  if (lower.includes("cursor")) return cursorIcon;
-  if (lower.includes("gemini")) return geminiIcon;
-  return AGENT_BRAND_ICON[agent];
+  if (lower.includes("claude")) return "claude-code";
+  if (lower.includes("codex") || lower.includes("gpt") || lower.includes("openai")) return "codex";
+  if (lower.includes("cursor")) return "cursor";
+  if (lower.includes("gemini")) return "gemini-cli";
+  if (lower.includes("deepseek")) return "deepseek-harness";
+  if (lower.includes("kimi")) return "kimi-code";
+  if (lower.includes("trae")) return "trae-cli";
+  if (lower.includes("qoder")) return "qoder";
+  if (lower.includes("kiro")) return "kiro-cli";
+  if (lower.includes("minimax")) return "minimax-code";
+  if (agent === "code") return "claude-code";
+  if (agent === "research") return "gemini-cli";
+  if (agent === "project") return "cursor";
+  if (agent === "reviewer" || agent === "deploy") return "codex";
+  return null;
 }
 
 export function CollaborationAvatar({
@@ -39,9 +36,14 @@ export function CollaborationAvatar({
       </span>
     );
   }
+  const baseId = resolveBaseId(agent, name);
   return (
     <span className={`cc-avatar ${className}`} title={name ?? agent}>
-      <img src={resolveIcon(agent, name)} alt={name ?? agent} draggable={false} />
+      {baseId ? (
+        <AgentBaseIcon id={baseId} size={18} />
+      ) : (
+        <img src="/agentdesk.svg" alt={name ?? agent} draggable={false} />
+      )}
     </span>
   );
 }

@@ -1,24 +1,13 @@
 import { AGENTIC_EXECUTOR_META, type AgenticExecutor } from "@agentdesk/workflow/dsl";
 import { cn } from "@agentdesk/ui";
-import claudeIcon from "../session-hub/assets/claude-desktop.png";
-import codexIcon from "../session-hub/assets/codex.png";
-import cursorIcon from "../session-hub/assets/cursor.png";
-import geminiIcon from "../session-hub/assets/gemini.png";
-
-const EXECUTOR_ICON_SRC: Record<AgenticExecutor, string> = {
-  "claude-code": claudeIcon,
-  codex: codexIcon,
-  cursor: cursorIcon,
-  gemini: geminiIcon,
-  orchestrator: "/agentdesk.svg",
-};
+import { AgentBaseIcon } from "../../components/AgentBaseIcon";
 
 const EXECUTOR_SURFACE: Record<AgenticExecutor, string> = {
-  "claude-code": "rgba(217, 119, 87, 0.16)",
-  codex: "rgba(16, 185, 129, 0.16)",
-  cursor: "rgba(59, 130, 246, 0.16)",
-  gemini: "rgba(139, 92, 246, 0.16)",
-  orchestrator: "rgba(100, 116, 139, 0.18)",
+  "claude-code": "rgba(217, 119, 87, 0.14)",
+  codex: "rgba(16, 185, 129, 0.14)",
+  cursor: "rgba(59, 130, 246, 0.14)",
+  gemini: "rgba(139, 92, 246, 0.14)",
+  orchestrator: "rgba(100, 116, 139, 0.16)",
 };
 
 export function AgentBrandAvatar({
@@ -37,6 +26,7 @@ export function AgentBrandAvatar({
       : size === "sm"
         ? "h-6 w-6 rounded-[8px] p-0.5"
         : "h-8 w-8 rounded-[10px] p-1";
+  const px = size === "xs" ? 13 : size === "sm" ? 15 : 19;
 
   return (
     <span
@@ -47,12 +37,20 @@ export function AgentBrandAvatar({
         borderColor: `color-mix(in srgb, ${meta.color} 36%, transparent)`,
       }}
     >
-      <img
-        src={EXECUTOR_ICON_SRC[executor]}
-        alt={meta.label}
-        className="h-full w-full rounded-[inherit] object-contain"
-        draggable={false}
-      />
+      {executor === "orchestrator" ? (
+        <img
+          src="/agentdesk.svg"
+          alt={meta.label}
+          className="h-full w-full rounded-[inherit] object-contain"
+          draggable={false}
+        />
+      ) : (
+        <AgentBaseIcon
+          id={executor === "gemini" ? "gemini-cli" : executor}
+          size={px}
+          className="shrink-0"
+        />
+      )}
     </span>
   );
 }

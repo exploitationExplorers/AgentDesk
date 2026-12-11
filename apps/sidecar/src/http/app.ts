@@ -6,7 +6,11 @@ import type { Container } from "../container";
 import { browserRoutes } from "./routes/browser";
 import { diskRoutes } from "./routes/disk";
 import { chatRoutes } from "./routes/chat";
+import { miniAssistRoutes } from "./routes/mini-assist";
+import { agentCatalogRoutes } from "./routes/agent-catalog";
+import { missionControlRoutes } from "./routes/mission-control";
 import { collaborationRoutes } from "./routes/collaboration";
+import { meshRoutes } from "./routes/mesh";
 import { teamRoutes } from "./routes/team";
 import { cliMonitorRoutes } from "./routes/cli-monitor";
 import { deployRoutes } from "./routes/deploy";
@@ -86,7 +90,11 @@ export function createApp(container: Container, options: { webRoot?: string } = 
   app.route("/api", deployRoutes(container));
   app.route("/api", browserRoutes(container));
   app.route("/api", chatRoutes(container));
+  app.route("/api", miniAssistRoutes(container));
   app.route("/api", collaborationRoutes(container));
+  app.route("/api", agentCatalogRoutes());
+  app.route("/api", missionControlRoutes(container));
+  app.route("/api", meshRoutes(config.port));
   app.route("/team-api/v1", teamRoutes(container.team, { allowedOrigins: config.allowedOrigins }));
   app.post("/api/team/rooms", async (c) =>
     c.json(await container.team.create(await c.req.json()), 201),

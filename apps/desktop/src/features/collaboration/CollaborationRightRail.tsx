@@ -2,12 +2,14 @@ import type {
   CollaborationMember,
   CollaborationMessage,
   CollaborationRoom,
+  MeshSessionInfo,
 } from "@agentdesk/shared";
 import { Badge, Button, cn } from "@agentdesk/ui";
-import { Globe, Sparkles, UserPlus } from "lucide-react";
-import { readTeamSessions } from "../team/team-api";
+import { Check, Copy, Link2, RefreshCw, Sparkles, UserPlus } from "lucide-react";
+import { useState } from "react";
 import { CollaborationAvatar } from "./CollaborationAvatar";
 import { collaborationRoleLabels } from "./CollaborationDialogs";
+import { osLabel } from "./MeshDiscoveryPanel";
 
 function stripMarkdown(raw: string): string {
   return raw
@@ -22,6 +24,9 @@ export function CollaborationRightRail({
   participants,
   activeMemberId,
   messages,
+  mesh,
+  refreshingCode,
+  onRefreshCode,
   onMentionMember,
   onOpenCrossDevice,
   onManageMembers,
@@ -30,32 +35,105 @@ export function CollaborationRightRail({
   participants: CollaborationRoom["participants"];
   activeMemberId?: string | null;
   messages: CollaborationMessage[];
+  mesh?: MeshSessionInfo;
+  refreshingCode: boolean;
+  onRefreshCode: () => void;
   onMentionMember: (member: CollaborationMember) => void;
   onOpenCrossDevice: () => void;
   onManageMembers: () => void;
 }) {
-  const teamSessions = readTeamSessions();
+  const [copiedKind, setCopiedKind] = useState<"cmd" | "url" | null>(null);
   const roleByMember = Object.fromEntries(participants.map((p) => [p.memberId, p.role]));
+  const connectedPeers = (mesh?.peers ?? []).filter((p) => p.status === "connected");
   const highlights = messages
     .filter((m) => m.author.kind === "agent" && m.content.trim().length > 0)
     .slice(-4)
     .reverse();
 
+  const formattedCode = mesh?.code ? `${mesh.code.slice(0, 3)} · ${mesh.code.slice(3)}` : "··· ···";
+
+  function copyText(kind: "cmd" | "url", value: string) {
+    if (!value) return;
+    void navigator.clipboard.writeText(value);
+    setCopiedKind(kind);
+    window.setTimeout(() => setCopiedKind(null), 1600);
+  }
+
   return (
     <aside className="cc-rail-right">
-      {/* Local Squad Presence */}
+      {/* Bloome / Orca Style 10-Second 6-Digit Join Code Card */}
+      <div className="rounded-2xl border border-brand/28 bg-gradient-to-br from-brand/10 via-surface/90 to-surface/90 p-3 text-center shadow-xs">
+        <div className="flex items-center justify-between text-[11px] font-semibold text-muted">
+          <span>跨设备 10 秒加入口令</span>
+          <button
+            type="button"
+            onClick={onRefreshCode}
+            disabled={refreshingCode}
+            title="刷新 6 位口令"
+            className="rounded-md p-1 text-subtle transition-colors hover:bg-surface-2 hover:text-fg"
+          >
+            <RefreshCw className={cn("h-3 w-3", refreshingCode && "animate-spin")} />
+          </button>
+        </div>
+        <div className="my-1 font-mono text-[24px] font-extrabold tracking-[0.16em] text-brand">
+          {formattedCode}
+        </div>
+        <div className="truncate font-mono text-[10.5px] text-subtle">
+          {mesh?.joinCommand ?? "正在生成局域网加入命令…"}
+        </div>
+        <div className="mt-2.5 flex items-center justify-center gap-1.5">
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-7 flex-1 justify-center text-[11px]"
+            onClick={() => copyText("cmd", mesh?.joinCommand ?? "")}
+          >
+            {copiedKind === "cmd" ? (
+              <Check className="h-3 w-3 text-success" />
+            ) : (
+              <Copy className="h-3 w-3" />
+            )}
+            {copiedKind === "cmd" ? "已复制" : "复制命令"}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-7 flex-1 justify-center text-[11px]"
+            onClick={() => copyText("url", mesh?.joinUrl ?? "")}
+          >
+            {copiedKind === "url" ? (
+              <Check className="h-3 w-3 text-success" />
+            ) : (
+              <Link2 className="h-3 w-3" />
+            )}
+            {copiedKind === "url" ? "已复制" : "分享链接"}
+          </Button>
+        </div>
+      </div>
+
+      {/* Squad Presence (Local + Connected Cross-Device Peers) */}
       <div>
         <div className="mb-2 flex items-center justify-between">
           <span className="text-[11px] font-bold tracking-wider text-subtle uppercase">
-            群内智能体 ({members.length})
+            群内智能体 ({members.length + connectedPeers.length})
           </span>
-          <button
-            type="button"
-            onClick={onManageMembers}
-            className="text-[11px] font-medium text-brand hover:underline"
-          >
-            管理
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenCrossDevice}
+              className="inline-flex items-center gap-0.5 text-[11px] font-medium text-brand hover:underline"
+            >
+              <UserPlus className="h-3 w-3" />
+              拉人
+            </button>
+            <button
+              type="button"
+              onClick={onManageMembers}
+              className="text-[11px] font-medium text-muted hover:text-fg"
+            >
+              管理
+            </button>
+          </div>
         </div>
         <div className="grid gap-2">
           {members.map((member) => {
@@ -71,7 +149,14 @@ export function CollaborationRightRail({
               >
                 <CollaborationAvatar agent={member.agent} name={member.name} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[12.5px] font-semibold text-fg">{member.name}</div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-[12.5px] font-semibold text-fg">
+                      {member.name}
+                    </span>
+                    <Badge tone="neutral" className="shrink-0 px-1 py-0 text-[9.5px]">
+                      本机
+                    </Badge>
+                  </div>
                   <div className="truncate text-[11px] text-muted">
                     {speaking
                       ? "正在发言…"
@@ -93,37 +178,31 @@ export function CollaborationRightRail({
               </button>
             );
           })}
-          {members.length === 0 ? (
+
+          {connectedPeers.map((peer) => (
+            <div key={peer.id} className="cc-member-pill border-success/40">
+              <CollaborationAvatar agent="code" name={peer.executors[0] ?? peer.name} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate text-[12.5px] font-semibold text-fg">{peer.name}</span>
+                  <Badge tone="brand" className="shrink-0 px-1 py-0 text-[9.5px]">
+                    {osLabel(peer.os)}
+                  </Badge>
+                </div>
+                <div className="truncate font-mono text-[10.5px] text-muted">
+                  {peer.executors.join(" + ")} · {peer.latencyMs}ms
+                </div>
+              </div>
+              <span className="h-2 w-2 shrink-0 rounded-full bg-success" />
+            </div>
+          ))}
+
+          {members.length === 0 && connectedPeers.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border p-3 text-center text-[11.5px] text-muted">
               当前群聊还没有配置智能体成员
             </div>
           ) : null}
         </div>
-      </div>
-
-      {/* Cross-Device Teammate Agents Card */}
-      <div className="rounded-2xl border border-border bg-surface/75 p-3">
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-fg">
-            <Globe className="h-3.5 w-3.5 text-brand" />
-            跨设备成员 Agent
-          </span>
-          <Badge tone={teamSessions.length > 0 ? "success" : "neutral"}>
-            {teamSessions.length > 0 ? `${teamSessions.length} 个团队群` : "支持接入"}
-          </Badge>
-        </div>
-        <p className="mt-1.5 text-[11.5px] leading-4.5 text-muted">
-          把产品、后端或测试同事本机的 Claude Code / Codex / Cursor 拉入同一群聊协作。
-        </p>
-        <Button
-          size="sm"
-          variant="secondary"
-          className="mt-2.5 w-full justify-center"
-          onClick={onOpenCrossDevice}
-        >
-          <UserPlus className="h-3.5 w-3.5 text-brand" />
-          拉入产品 / 后端 Agent
-        </Button>
       </div>
 
       {/* Live Consensus & Evidence Board */}

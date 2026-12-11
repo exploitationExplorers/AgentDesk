@@ -7,6 +7,31 @@
       "label": "Model providers",
       "description": "Manage model services and connections."
     },
+    "agents": {
+      "label": "Agent bases",
+      "description": "Auto-detect 20 coding Agent CLIs and backend runtime locations."
+    },
+    "agentBases": {
+      "title": "20 Agent Bases Auto-Discovery",
+      "installedBadge": "{{installed}} / {{total}} Installed",
+      "subtitle": "Supports 20 coding Agent CLIs with unified permission gates, seamless handoff, and @ delegation.",
+      "filterAll": "All 20",
+      "filterInstalled": "Installed ({{count}})",
+      "rescan": "Rescan",
+      "detectedPath": "Detected: {{path}}",
+      "notFoundPath": "Not found in PATH",
+      "ready": "Ready",
+      "notInstalled": "Not installed",
+      "capabilities": "{{vendor}} · ⇄ Handoff · @ Delegate",
+      "runtimeTitle": "Backend Runtime Location (UI Stays Local)",
+      "runtimeSubtitle": "Run projects and Agent CLIs locally, inside Windows WSL2, or on a remote Linux server while keeping the native Liquid Glass UI.",
+      "runtimeLocal": "Local Machine",
+      "runtimeLocalDesc": "Sidecar and all Agent CLIs run on this computer",
+      "runtimeWsl": "Windows WSL2",
+      "runtimeWslDesc": "Keep the UI native while projects and Agents run inside WSL2",
+      "runtimeSsh": "Remote Linux Server",
+      "runtimeSshDesc": "Connect via SSH or Tailscale to run Agents and worktrees remotely"
+    },
     "bindings": {
       "label": "Agent models",
       "description": "Choose models and fallback providers for each Agent."

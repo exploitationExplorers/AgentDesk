@@ -23,6 +23,10 @@ const dashboardRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/dashboard",
 });
+const inboxRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/inbox",
+});
 const teamRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/team",
@@ -122,6 +126,9 @@ dashboardRoute.update({
     "DashboardPage",
   ),
 });
+inboxRoute.update({
+  component: lazyRouteComponent(() => import("./features/inbox/InboxPage"), "InboxPage"),
+});
 teamRoute.update({
   component: lazyRouteComponent(() => import("./features/team/TeamPage"), "TeamPage"),
 });
@@ -190,6 +197,7 @@ const routeTree = rootRoute.addChildren([
   chatRoute,
   welcomeRoute,
   dashboardRoute,
+  inboxRoute,
   teamRoute,
   collaborationRoute,
   projectsRoute,

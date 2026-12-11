@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   Bot,
   Brain,
+  Cpu,
   FlaskConical,
   GitBranch,
   HardDrive,
@@ -28,6 +29,7 @@ import "./settings.css";
 interface SettingsSection {
   value:
     | "providers"
+    | "agents"
     | "bindings"
     | "git"
     | "reach"
@@ -50,6 +52,12 @@ const SECTIONS: readonly SettingsSection[] = [
     component: lazy(() =>
       import("./providers/ProvidersTab").then((m) => ({ default: m.ProvidersTab })),
     ),
+  },
+  {
+    value: "agents",
+    icon: Cpu,
+    badgeBg: "linear-gradient(135deg, #10B981, #0EA5E9)",
+    component: lazy(() => import("./AgentBasesTab").then((m) => ({ default: m.AgentBasesTab }))),
   },
   {
     value: "bindings",

@@ -5,6 +5,7 @@ import { Sparkles } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { api } from "../../lib/api";
 import { formatBytes, greeting, timeAgo } from "../../lib/format";
+import { SuperbenchOverviewCard } from "../chat/SuperbenchInspectorCard";
 import { useUi } from "../../stores/ui";
 import { pendingApprovalsQuery } from "../approvals/approval-queries";
 import { conversationsApi } from "../chat/conversations-api";
@@ -256,6 +257,11 @@ export function DashboardPage() {
             </div>
           </div>
         </LiquidCard>
+      </div>
+
+      {/* Aggregated Session Todos & Scheduled Queue */}
+      <div className="mt-4">
+        <SuperbenchOverviewCard />
       </div>
     </PageSurface>
   );

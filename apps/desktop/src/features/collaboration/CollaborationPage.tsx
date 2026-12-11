@@ -8,7 +8,6 @@ import type {
 } from "@agentdesk/shared";
 import { Badge, Button, EmptyState, Spinner, cn } from "@agentdesk/ui";
 import {
-  ArrowUp,
   Check,
   Globe,
   MessageSquarePlus,
@@ -18,7 +17,6 @@ import {
   Square,
   UserPlus,
   Users,
-  X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { readTeamSessions } from "../team/team-api";
@@ -30,9 +28,12 @@ import {
   CreateCollaborationRoom,
   collaborationError,
 } from "./CollaborationDialogs";
+import { CollaborationComposer } from "./CollaborationComposer";
 import { CollaborationApproval, CollaborationMessageRow } from "./CollaborationMessages";
 import { CollaborationRightRail } from "./CollaborationRightRail";
 import { CrossDeviceInviteDialog } from "./CrossDeviceInviteDialog";
+import { meshApi } from "./mesh-api";
+import { MeshDiscoveryPanel, osLabel } from "./MeshDiscoveryPanel";
 import "./collaboration.css";
 
 const STATUS_LABELS: Record<CollaborationStatus, string> = {
@@ -81,6 +82,24 @@ export function CollaborationPage() {
     queryKey: ["collaboration", "rooms"],
     queryFn: collaborationApi.rooms,
     refetchInterval: 5_000,
+  });
+  const mesh = useQuery({
+    queryKey: ["mesh", "status"],
+    queryFn: meshApi.status,
+    refetchInterval: 4_000,
+    retry: false,
+  });
+  const refreshCode = useMutation({
+    mutationFn: meshApi.refreshCode,
+    onSuccess: (next) => client.setQueryData(["mesh", "status"], next),
+  });
+  const invitePeer = useMutation({
+    mutationFn: (peerId: string) => meshApi.invitePeer(peerId),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["mesh", "status"] }),
+  });
+  const disconnectPeer = useMutation({
+    mutationFn: (peerId: string) => meshApi.disconnectPeer(peerId),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["mesh", "status"] }),
   });
 
   // Auto-select the first room when landing on /collaboration without a ?room= param.
@@ -187,6 +206,14 @@ export function CollaborationPage() {
           </Button>
         </div>
 
+        <MeshDiscoveryPanel
+          mesh={mesh.data}
+          invitingId={invitePeer.isPending ? (invitePeer.variables ?? null) : null}
+          onInvitePeer={(peer) => invitePeer.mutate(peer.id)}
+          onDisconnectPeer={(peerId) => disconnectPeer.mutate(peerId)}
+          onOpenManualJoin={() => setCrossDeviceOpen(true)}
+        />
+
         <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2.5">
           {rooms.isPending ? (
             <div className="grid place-items-center py-8">
@@ -282,6 +309,13 @@ export function CollaborationPage() {
                   <Badge tone={active ? "brand" : "neutral"}>
                     第 {room.round} / {room.maxRounds} 轮
                   </Badge>
+                  {mesh.data?.peers
+                    .filter((p) => p.status === "connected")
+                    .map((p) => (
+                      <Badge key={p.id} tone="success" className="hidden xl:inline-flex">
+                        {osLabel(p.os)} · {p.name} ({p.latencyMs}ms)
+                      </Badge>
+                    ))}
                 </div>
                 {room.topic ? (
                   <p className="mt-0.5 truncate text-[11.5px] text-muted">{room.topic}</p>
@@ -402,69 +436,17 @@ export function CollaborationPage() {
             ) : null}
 
             {/* Bloome-style @Mention Bar & Glass Composer */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleSubmit();
-              }}
-              className="shrink-0 border-t border-border/75 bg-surface/35 px-5 py-3 backdrop-blur-md"
-            >
-              {replyTo ? (
-                <div className="mb-2 flex items-center justify-between rounded-xl border border-border bg-surface-2/75 px-3 py-1.5 text-[11.5px] text-muted">
-                  <span className="truncate">
-                    回复 <b className="text-fg">{replyTo.author.name}</b>：{replyTo.content}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="取消引用"
-                    onClick={() => setReplyTo(null)}
-                    className="ml-2 text-subtle hover:text-fg"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ) : null}
-
-              {roomMembers.length > 0 ? (
-                <div className="mb-2 flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] text-subtle">快捷 @ 点名：</span>
-                  {roomMembers.map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => handleMentionClick(m)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/85 py-0.5 pr-2.5 pl-1 text-[11.5px] font-medium text-fg transition-colors hover:border-brand hover:text-brand"
-                    >
-                      <CollaborationAvatar
-                        agent={m.agent}
-                        name={m.name}
-                        className="h-4 w-4 rounded-sm p-0.5"
-                      />
-                      <span>@{m.name}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-
-              <div className="lb-glass flex items-center gap-2 rounded-2xl p-1.5 pl-3.5 focus-within:ring-2 focus-within:ring-brand/30">
-                <input
-                  ref={inputRef}
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder="输入议题、随时插话，或点击上方 @ 点名指定 Agent 发言…"
-                  className="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none placeholder:text-subtle"
-                />
-                <Button
-                  type="submit"
-                  size="sm"
-                  variant="primary"
-                  disabled={!draft.trim() || action.isPending}
-                >
-                  <ArrowUp className="h-3.5 w-3.5" />
-                  发送
-                </Button>
-              </div>
-            </form>
+            <CollaborationComposer
+              inputRef={inputRef}
+              draft={draft}
+              replyTo={replyTo}
+              roomMembers={roomMembers}
+              pending={action.isPending}
+              onDraftChange={setDraft}
+              onClearReply={() => setReplyTo(null)}
+              onMentionClick={handleMentionClick}
+              onSubmit={handleSubmit}
+            />
           </>
         ) : (
           <div className="grid h-full place-items-center p-8">
@@ -494,6 +476,9 @@ export function CollaborationPage() {
         participants={room?.participants ?? []}
         activeMemberId={room?.activeMemberId}
         messages={messages}
+        mesh={mesh.data}
+        refreshingCode={refreshCode.isPending}
+        onRefreshCode={() => refreshCode.mutate()}
         onMentionMember={handleMentionClick}
         onOpenCrossDevice={() => setCrossDeviceOpen(true)}
         onManageMembers={() => setModal("members")}
@@ -527,7 +512,11 @@ export function CollaborationPage() {
           onClose={() => setModal(null)}
         />
       ) : null}
-      <CrossDeviceInviteDialog open={crossDeviceOpen} onOpenChange={setCrossDeviceOpen} />
+      <CrossDeviceInviteDialog
+        open={crossDeviceOpen}
+        mesh={mesh.data}
+        onOpenChange={setCrossDeviceOpen}
+      />
     </div>
   );
 }

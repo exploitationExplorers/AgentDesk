@@ -4,6 +4,7 @@ import {
   GraduationCap,
   Code2,
   HardDrive,
+  Inbox,
   PanelsTopLeft,
   House,
   MessageSquare,
@@ -31,6 +32,7 @@ const navigationGroups = [
     labelKey: "navigation.groups.workspace",
     items: [
       { to: "/dashboard", labelKey: "navigation.home", icon: House },
+      { to: "/inbox", labelKey: "navigation.inbox", icon: Inbox },
       { to: "/collaboration", labelKey: "navigation.collaboration", icon: UsersRound },
       { to: "/", labelKey: "navigation.bot", icon: MessageSquare },
       { to: "/code", labelKey: "navigation.code", icon: Code2 },

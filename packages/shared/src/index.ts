@@ -37,4 +37,7 @@ export * from "./chat-display";
 export * from "./chat-progress";
 export * from "./agentdesk-segments";
 export * from "./contracts/device";
+export * from "./contracts/agent-catalog";
+export * from "./contracts/inbox";
+export * from "./contracts/mesh";
 export * from "./team-execution";

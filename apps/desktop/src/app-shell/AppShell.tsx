@@ -24,6 +24,7 @@ import { WorkbenchSidebar } from "./WorkbenchSidebar";
 
 const ROUTE_TITLE_KEY = {
   dashboard: "navigation.home",
+  inbox: "navigation.inbox",
   collaboration: "navigation.collaboration",
   team: "navigation.collaboration",
   home: "navigation.bot",

@@ -10,6 +10,57 @@
   color: var(--ad-fg);
 }
 
+/* AirDrop-Style LAN Radar Rings */
+.cc-radar-rings {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  margin: 2px auto 8px;
+  display: grid;
+  place-items: center;
+}
+
+.cc-radar-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--ad-brand);
+  opacity: 0;
+  animation: ccRadarPing 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.cc-radar-ring:nth-child(2) {
+  animation-delay: 0.8s;
+}
+
+.cc-radar-ring:nth-child(3) {
+  animation-delay: 1.6s;
+}
+
+@keyframes ccRadarPing {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+.cc-radar-core {
+  position: relative;
+  z-index: 2;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--ad-brand);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 16px color-mix(in srgb, var(--ad-brand) 48%, transparent);
+}
+
 /* Column 1: Rooms & Cross-Device Squads */
 .cc-rail-left {
   display: flex;

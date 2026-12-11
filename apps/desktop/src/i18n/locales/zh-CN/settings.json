@@ -7,6 +7,31 @@
       "label": "模型 Provider",
       "description": "管理可用的模型服务和连接方式。"
     },
+    "agents": {
+      "label": "Agent 底座",
+      "description": "自动探测 20 种编程 Agent CLI 与后端运行位置。"
+    },
+    "agentBases": {
+      "title": "20 种 Agent 底座自动探测（装了哪个用哪个）",
+      "installedBadge": "已安装 {{installed}} / {{total}}",
+      "subtitle": "支持全部 20 种主流编程 Agent 底座，统一权限门禁，彼此支持无损移交（Handoff）与 @ 委派。",
+      "filterAll": "全部 20 种",
+      "filterInstalled": "本机已安装 ({{count}})",
+      "rescan": "重新扫描",
+      "detectedPath": "已检测到：{{path}}",
+      "notFoundPath": "未在 PATH 中检测到",
+      "ready": "已就绪",
+      "notInstalled": "未安装",
+      "capabilities": "{{vendor}} · ⇄ 移交 · @ 委派",
+      "runtimeTitle": "后端运行位置（界面留在本机）",
+      "runtimeSubtitle": "将项目仓库与 Agent CLI 放在本机、Windows WSL2 或远程 Linux 服务器上运行，桌面端保留流畅的液态玻璃交互界面。",
+      "runtimeLocal": "本机运行",
+      "runtimeLocalDesc": "Sidecar 与所有 Agent CLI 运行在当前电脑",
+      "runtimeWsl": "Windows WSL2",
+      "runtimeWslDesc": "界面留在本机，项目与 Agent 运行在 WSL Linux 发行版内",
+      "runtimeSsh": "远程 Linux 服务器",
+      "runtimeSshDesc": "通过 SSH / Tailscale 连接远端开发机运行 Agent 与 Worktree"
+    },
     "bindings": {
       "label": "Agent 模型",
       "description": "为不同 Agent 选择模型与备用服务。"

@@ -2,12 +2,14 @@ import { useState } from "react";
 import type { Artifact, Task } from "@agentdesk/shared";
 import { AnimatePresence } from "@agentdesk/ui";
 import { automationStatusLabel } from "../automations/status";
+import { useSuperbench } from "../../stores/superbench";
 import {
   ChatArtifactPanel,
   LiveDocumentPanel,
   LivePresentationPanel,
   visibleArtifacts,
 } from "./ChatArtifacts";
+import { SplitConversationPane } from "./SplitConversationPane";
 import type { useTaskObservation } from "./useTaskObservation";
 
 type Observation = ReturnType<typeof useTaskObservation>;
@@ -93,6 +95,8 @@ export function ChatArtifactSidebar({
   onSelect: (id: string | null) => void;
 }) {
   const { document, presentation, progress, selectedArtifact, artifacts } = sidebar;
+  const splitId = useSuperbench((s) => s.splitConversationId);
+  const setSplitId = useSuperbench((s) => s.setSplitConversationId);
   const close = () => onSelect(null);
   return (
     <AnimatePresence initial={false} mode="wait">
@@ -113,6 +117,12 @@ export function ChatArtifactSidebar({
           artifacts={artifacts}
           onSelect={onSelect}
           onClose={close}
+        />
+      ) : splitId ? (
+        <SplitConversationPane
+          key={`split-${splitId}`}
+          conversationId={splitId}
+          onClose={() => setSplitId(null)}
         />
       ) : null}
     </AnimatePresence>

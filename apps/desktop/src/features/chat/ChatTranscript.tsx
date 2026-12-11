@@ -1,5 +1,7 @@
 import { memo } from "react";
+import { useRef } from "react";
 import { AlertTriangle } from "lucide-react";
+import { SelectionMiniAssist } from "./SelectionMiniAssist";
 import { chatMessageContent, type AgentName, type ChatMessage } from "@agentdesk/shared";
 import { Markdown } from "../../components/Markdown";
 import { AGENT_META } from "../../lib/agents";
@@ -65,8 +67,10 @@ export function ChatTranscript({
   running: boolean;
   waiting?: "question" | "action";
 }) {
+  const rootRef = useRef<HTMLDivElement>(null);
   return (
-    <>
+    <div ref={rootRef} className="contents">
+      <SelectionMiniAssist containerRef={rootRef} />
       {messages.map((message) => (
         <SavedMessage key={message.id} message={message} />
       ))}
@@ -113,6 +117,6 @@ export function ChatTranscript({
           />
         </div>
       ) : null}
-    </>
+    </div>
   );
 }
