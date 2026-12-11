@@ -1,24 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import type {
   CollaborationMember,
   CollaborationMessage,
   CollaborationRoomDetail,
-  CollaborationStatus,
 } from "@agentdesk/shared";
-import { Badge, Button, EmptyState, Spinner, cn } from "@agentdesk/ui";
-import {
-  Check,
-  Globe,
-  MessageSquarePlus,
-  Play,
-  Plus,
-  RefreshCw,
-  Square,
-  UserPlus,
-  Users,
-} from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Badge, Button, EmptyState } from "@agentdesk/ui";
+import { Check, Globe, MessageSquarePlus, Play, RefreshCw, Square, UserPlus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readTeamSessions } from "../team/team-api";
 import { collaborationApi } from "./collaboration-api";
 import { CollaborationAvatar } from "./CollaborationAvatar";
@@ -29,23 +18,13 @@ import {
   collaborationError,
 } from "./CollaborationDialogs";
 import { CollaborationComposer } from "./CollaborationComposer";
+import { CollaborationLeftRail } from "./CollaborationLeftRail";
 import { CollaborationApproval, CollaborationMessageRow } from "./CollaborationMessages";
 import { CollaborationRightRail } from "./CollaborationRightRail";
 import { CrossDeviceInviteDialog } from "./CrossDeviceInviteDialog";
 import { meshApi } from "./mesh-api";
-import { MeshDiscoveryPanel, osLabel } from "./MeshDiscoveryPanel";
+import { osLabel } from "./MeshDiscoveryPanel";
 import "./collaboration.css";
-
-const STATUS_LABELS: Record<CollaborationStatus, string> = {
-  idle: "准备就绪",
-  running: "热议中",
-  waiting_approval: "待审批",
-  awaiting_decision: "等你拍板",
-  accepted: "已采纳",
-  cancelled: "已停止",
-  interrupted: "已中断",
-  failed: "未完成",
-};
 
 type RoomAction = {
   kind: "discuss" | "message" | "stop" | "agree" | "continue";
@@ -77,16 +56,19 @@ export function CollaborationPage() {
     queryKey: ["collaboration", "members"],
     queryFn: collaborationApi.members,
     refetchInterval: 10_000,
+    refetchIntervalInBackground: false,
   });
   const rooms = useQuery({
     queryKey: ["collaboration", "rooms"],
     queryFn: collaborationApi.rooms,
-    refetchInterval: 5_000,
+    refetchInterval: 6_000,
+    refetchIntervalInBackground: false,
   });
   const mesh = useQuery({
     queryKey: ["mesh", "status"],
     queryFn: meshApi.status,
-    refetchInterval: 4_000,
+    refetchInterval: 5_000,
+    refetchIntervalInBackground: false,
     retry: false,
   });
   const refreshCode = useMutation({
@@ -110,14 +92,24 @@ export function CollaborationPage() {
     queryFn: ({ signal }) => collaborationApi.detail(activeRoomId!, signal),
     enabled: Boolean(activeRoomId),
     refetchInterval: (query) =>
-      ["running", "waiting_approval"].includes(query.state.data?.room.status ?? "") ? 700 : 3_000,
+      ["running", "waiting_approval"].includes(query.state.data?.room.status ?? "") ? 700 : 5_000,
+    refetchIntervalInBackground: false,
   });
 
   const room = detail.data?.room;
-  const roomMembers = detail.data?.members ?? [];
+  const roomMembers = useMemo(() => detail.data?.members ?? [], [detail.data?.members]);
   const allMembers = members.data ?? [];
-  const messages = detail.data?.messages ?? [];
+  const messages = useMemo(() => detail.data?.messages ?? [], [detail.data?.messages]);
   const pendingApprovals = detail.data?.pendingApprovals ?? [];
+  const messageById = useMemo(() => new Map(messages.map((item) => [item.id, item])), [messages]);
+  const memberNameById = useMemo(
+    () => new Map(roomMembers.map((item) => [item.id, item.name])),
+    [roomMembers],
+  );
+  const handleReply = useCallback((target: CollaborationMessage) => {
+    setReplyTo(target);
+    inputRef.current?.focus();
+  }, []);
   const active = room?.status === "running" || room?.status === "waiting_approval";
   const activeMember = roomMembers.find((m) => m.id === room?.activeMemberId);
   const configured = roomMembers.every((m) => m.available);
@@ -156,15 +148,24 @@ export function CollaborationPage() {
     },
   });
 
+  const prevRoomRef = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (bodyRef.current) {
-      bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+    const el = bodyRef.current;
+    if (!el) return;
+    const roomChanged = prevRoomRef.current !== activeRoomId;
+    prevRoomRef.current = activeRoomId;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (roomChanged || distanceFromBottom < 140) {
+      el.scrollTop = el.scrollHeight;
     }
-  }, [messages.length, pendingApprovals.length, room?.status]);
+  }, [activeRoomId, messages.length, pendingApprovals.length, room?.status]);
 
-  function selectRoom(id: string) {
-    void navigate({ to: "/collaboration", search: { room: id } });
-  }
+  const selectRoom = useCallback(
+    (id: string) => {
+      void navigate({ to: "/collaboration", search: { room: id } });
+    },
+    [navigate],
+  );
 
   function perform(kind: RoomAction["kind"], content?: string) {
     if (!activeRoomId || action.isPending) return;
@@ -198,105 +199,21 @@ export function CollaborationPage() {
   return (
     <div className="cc-studio">
       {/* Column 1: Multi-Agent Rooms & Cross-Device Team Switcher */}
-      <aside className="cc-rail-left">
-        <div className="flex items-center justify-between border-b border-border/70 px-3.5 py-3">
-          <span className="text-[13px] font-semibold text-fg">多 Agent 群聊</span>
-          <Button size="icon" variant="ghost" onClick={() => setModal("create")} title="新建群聊">
-            <MessageSquarePlus className="h-4 w-4 text-brand" />
-          </Button>
-        </div>
-
-        <MeshDiscoveryPanel
-          mesh={mesh.data}
-          invitingId={invitePeer.isPending ? (invitePeer.variables ?? null) : null}
-          onInvitePeer={(peer) => invitePeer.mutate(peer.id)}
-          onDisconnectPeer={(peerId) => disconnectPeer.mutate(peerId)}
-          onOpenManualJoin={() => setCrossDeviceOpen(true)}
-        />
-
-        <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2.5">
-          {rooms.isPending ? (
-            <div className="grid place-items-center py-8">
-              <Spinner />
-            </div>
-          ) : rooms.data?.length ? (
-            rooms.data.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => selectRoom(item.id)}
-                className={cn("cc-room-item", activeRoomId === item.id && "is-active")}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-[13px] font-semibold text-fg"># {item.name}</span>
-                  <Badge
-                    tone={
-                      item.status === "running"
-                        ? "brand"
-                        : item.status === "awaiting_decision"
-                          ? "warning"
-                          : item.status === "accepted"
-                            ? "success"
-                            : "neutral"
-                    }
-                    className="shrink-0 px-1.5 py-0 text-[10px]"
-                  >
-                    {STATUS_LABELS[item.status]}
-                  </Badge>
-                </div>
-                <div className="mt-1 truncate text-[11px] text-muted">
-                  {item.topic || `${item.participants.length} 个智能体成员`}
-                </div>
-              </button>
-            ))
-          ) : (
-            <div className="rounded-xl border border-dashed border-border p-4 text-center text-[12px] text-muted">
-              还没有群聊，点击右上角创建一个多 Agent 讨论群。
-            </div>
-          )}
-
-          {/* Cross-Device Team Rooms Section */}
-          <div className="pt-3">
-            <div className="mb-1.5 flex items-center justify-between px-1 text-[10.5px] font-bold tracking-wider text-subtle uppercase">
-              <span>跨设备团队群</span>
-              <span>{teamSessions.length}</span>
-            </div>
-            <Link
-              to="/team"
-              search={{}}
-              className="cc-room-item flex items-center justify-between gap-2 no-underline"
-            >
-              <span className="inline-flex items-center gap-2 text-[12.5px] font-medium text-fg">
-                <Globe className="h-3.5 w-3.5 text-brand" />
-                跨设备项目群聊
-              </span>
-              <Badge tone="brand" className="px-1.5 py-0 text-[10px]">
-                进入
-              </Badge>
-            </Link>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 border-t border-border/70 p-2.5">
-          <Button
-            size="sm"
-            variant="secondary"
-            className="flex-1 justify-center"
-            onClick={() => setModal("add")}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            添加 Agent
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setModal("members")}
-            title="管理全部成员"
-          >
-            <Users className="h-3.5 w-3.5" />
-          </Button>
-        </div>
-      </aside>
+      <CollaborationLeftRail
+        mesh={mesh.data}
+        invitingId={invitePeer.isPending ? (invitePeer.variables ?? null) : null}
+        rooms={rooms.data}
+        roomsPending={rooms.isPending}
+        activeRoomId={activeRoomId}
+        teamSessionCount={teamSessions.length}
+        onSelectRoom={selectRoom}
+        onCreateRoom={() => setModal("create")}
+        onAddMember={() => setModal("add")}
+        onManageMembers={() => setModal("members")}
+        onInvitePeer={(peer) => invitePeer.mutate(peer.id)}
+        onDisconnectPeer={(peerId) => disconnectPeer.mutate(peerId)}
+        onOpenManualJoin={() => setCrossDeviceOpen(true)}
+      />
 
       {/* Column 2: Central Bloome-Style Live Discussion Stream */}
       <section className="cc-chat-center">
@@ -362,12 +279,9 @@ export function CollaborationPage() {
                   <CollaborationMessageRow
                     key={msg.id}
                     message={msg}
-                    messages={messages}
-                    members={roomMembers}
-                    onReply={(target) => {
-                      setReplyTo(target);
-                      inputRef.current?.focus();
-                    }}
+                    reply={msg.replyToId ? messageById.get(msg.replyToId) : undefined}
+                    memberNames={memberNameById}
+                    onReply={handleReply}
                   />
                 ))
               )}

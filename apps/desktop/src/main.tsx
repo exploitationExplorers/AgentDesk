@@ -24,7 +24,13 @@ if (isTauri()) {
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 15_000, refetchOnWindowFocus: false, retry: 1 },
+    queries: {
+      staleTime: 15_000,
+      gcTime: 5 * 60_000,
+      refetchOnWindowFocus: false,
+      refetchIntervalInBackground: false,
+      retry: 1,
+    },
   },
 });
 

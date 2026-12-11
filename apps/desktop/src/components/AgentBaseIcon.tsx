@@ -3,7 +3,6 @@ import {
   Antigravity,
   ClaudeCode,
   CodeBuddy,
-  Codex,
   Cursor,
   DeepSeek,
   GeminiCLI,
@@ -12,6 +11,7 @@ import {
   Kimi,
   Kiro,
   Minimax,
+  OpenAI,
   OpenCode,
   Pi,
   Qoder,
@@ -37,7 +37,16 @@ export function AgentBaseIcon({
     case "claude-code":
       return <ClaudeCode.Color size={size} className={className} />;
     case "codex":
-      return <Codex.Color size={size} className={className} />;
+      return (
+        <span
+          aria-label="Codex (OpenAI)"
+          role="img"
+          className={`inline-flex shrink-0 items-center justify-center rounded-full bg-black text-white ${className ?? ""}`}
+          style={{ width: size, height: size }}
+        >
+          <OpenAI size={Math.max(10, Math.round(size * 0.72))} aria-hidden="true" />
+        </span>
+      );
     case "cursor":
       return <Cursor size={size} className={className} />;
     case "opencode":

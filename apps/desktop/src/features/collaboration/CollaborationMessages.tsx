@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, CornerUpLeft, ExternalLink, Loader2 } from "lucide-react";
-import { useState } from "react";
-import type { Approval, CollaborationMember, CollaborationMessage } from "@agentdesk/shared";
+import { memo, useState } from "react";
+import type { Approval, CollaborationMessage } from "@agentdesk/shared";
 import { Markdown } from "../../components/Markdown";
 import { RunningLightBorder } from "../../components/execution-light/ExecutionLight";
 import { api } from "../../lib/api";
@@ -19,21 +19,27 @@ function evidenceUrl(value: string): URL | null {
   }
 }
 
-export function CollaborationMessageRow({
+function stripMarkdownPreview(value: string): string {
+  return value
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/[#>*_`~]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 160);
+}
+
+export const CollaborationMessageRow = memo(function CollaborationMessageRow({
   message,
-  messages,
-  members,
+  reply,
+  memberNames,
   onReply,
 }: {
   message: CollaborationMessage;
-  messages: CollaborationMessage[];
-  members: CollaborationMember[];
+  reply?: CollaborationMessage;
+  memberNames: ReadonlyMap<string, string>;
   onReply: (message: CollaborationMessage) => void;
 }) {
   const owner = message.author.kind === "owner";
-  const reply = message.replyToId
-    ? messages.find((item) => item.id === message.replyToId)
-    : undefined;
   const time = new Date(message.createdAt);
   if (message.author.kind === "system")
     return <div className="cc-system-message">{message.content}</div>;
@@ -43,7 +49,10 @@ export function CollaborationMessageRow({
       className={`cc-message ${owner ? "cc-message-owner" : ""}`}
       data-message-id={message.id}
     >
-      <CollaborationAvatar agent={owner ? undefined : message.author.agent} />
+      <CollaborationAvatar
+        agent={owner ? undefined : message.author.agent}
+        name={owner ? undefined : message.author.name}
+      />
       <div className="cc-message-content">
         <div className="cc-who">
           <b>{owner ? "你" : message.author.name}</b>
@@ -55,7 +64,7 @@ export function CollaborationMessageRow({
           {message.role ? <span>{collaborationRoleLabels[message.role]}</span> : null}
         </div>
         <div className="cc-bubble">
-          <RunningLightBorder active={message.status === "streaming"} color="#9270be" />
+          {message.status === "streaming" ? <RunningLightBorder active color="#9270be" /> : null}
           {reply ? (
             <button
               className="cc-quote"
@@ -70,7 +79,7 @@ export function CollaborationMessageRow({
               }
             >
               <b>{reply.author.name}</b>
-              <span>{reply.content.slice(0, 160)}</span>
+              <span>{stripMarkdownPreview(reply.content)}</span>
             </button>
           ) : null}
           {message.content ? (
@@ -81,7 +90,7 @@ export function CollaborationMessageRow({
           {message.mentionIds.length ? (
             <div className="cc-message-mentions">
               {message.mentionIds.map((id) => (
-                <span key={id}>@{members.find((member) => member.id === id)?.name ?? "成员"}</span>
+                <span key={id}>@{memberNames.get(id) ?? "成员"}</span>
               ))}
             </div>
           ) : null}
@@ -127,7 +136,7 @@ export function CollaborationMessageRow({
       </div>
     </article>
   );
-}
+});
 
 export function CollaborationApproval({
   approval,

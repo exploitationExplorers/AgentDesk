@@ -1,17 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import type {
-  AgentName,
-  CollaborationMember,
-  CollaborationRole,
-  CollaborationRoom,
-  CollaborationSources,
-} from "@agentdesk/shared";
+import type { CollaborationMember, CollaborationRole, CollaborationRoom } from "@agentdesk/shared";
 import { Badge, Button, Dialog, Field, Input, Textarea, cn } from "@agentdesk/ui";
-import { Check, Plus } from "lucide-react";
+import { Check } from "lucide-react";
 import { useState } from "react";
 import { collaborationApi } from "./collaboration-api";
 import { CollaborationAvatar } from "./CollaborationAvatar";
+export { AddCollaborationMember } from "./AddCollaborationMemberDialog";
 
 export const collaborationRoleLabels: Record<CollaborationRole, string> = {
   research: "调研资料",
@@ -25,160 +19,6 @@ export function collaborationError(error: unknown): string {
 
 const SELECT_CLASS =
   "h-9 w-full rounded-xl border border-border bg-surface-2/80 px-3 text-[13px] text-fg outline-none transition-colors focus:border-brand";
-
-export function AddCollaborationMember({
-  sources,
-  onClose,
-  onAdded,
-}: {
-  sources: CollaborationSources;
-  onClose: () => void;
-  onAdded: (member: CollaborationMember) => void;
-}) {
-  const client = useQueryClient();
-  const available = sources.providers.filter((provider) => provider.available);
-  const [name, setName] = useState("");
-  const [agent, setAgent] = useState<AgentName>(sources.agents[0]?.id ?? "research");
-  const [providerId, setProviderId] = useState(available[0]?.id ?? "");
-  const provider = available.find((item) => item.id === providerId);
-  const [model, setModel] = useState(provider?.defaultModel ?? provider?.models[0] ?? "");
-
-  const add = useMutation({
-    mutationFn: () =>
-      collaborationApi.addMember({
-        name: name.trim(),
-        agent,
-        modelSelection: { providerId, model: model.trim() },
-      }),
-    onSuccess: (member) => {
-      void client.invalidateQueries({ queryKey: ["collaboration", "members"] });
-      onAdded(member);
-      onClose();
-    },
-  });
-
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-      title="添加智能体成员"
-      description="给它起个名字并选择擅长的 Agent 能力与底层模型，即可拉入任意多 Agent 群聊。"
-    >
-      {!available.length ? (
-        <div className="grid gap-3 rounded-2xl border border-border bg-surface-2/60 p-4">
-          <div className="text-[14px] font-semibold text-fg">先连接一个模型 Provider</div>
-          <p className="text-[12.5px] leading-5 text-muted">
-            群聊成员使用你在 AgentDesk 中配置的模型服务。配置完成后即可协同调研、编码和核验。
-          </p>
-          {sources.providers.map((item) => (
-            <p key={item.id} className="text-[12px] text-subtle">
-              {item.name}：{item.unavailableReason ?? "当前不可用"}
-            </p>
-          ))}
-          <div>
-            <Button variant="primary" size="sm" asChild onClick={onClose}>
-              <Link to="/settings" search={{ tab: "providers" }}>
-                前往配置模型
-              </Link>
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <form
-          className="grid gap-3.5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!add.isPending) add.mutate();
-          }}
-        >
-          <Field label="成员名称">
-            <Input
-              autoFocus
-              maxLength={80}
-              required
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="例如：Claude Code 架构师 / Codex 测试专员"
-            />
-          </Field>
-
-          <Field label="Agent 能力">
-            <select
-              className={SELECT_CLASS}
-              value={agent}
-              onChange={(event) => setAgent(event.target.value as AgentName)}
-            >
-              {sources.agents.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label="模型服务">
-              <select
-                className={SELECT_CLASS}
-                value={providerId}
-                onChange={(event) => {
-                  setProviderId(event.target.value);
-                  const next = available.find((item) => item.id === event.target.value);
-                  setModel(next?.defaultModel ?? next?.models[0] ?? "");
-                }}
-              >
-                {available.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-
-            <Field label="模型">
-              <select
-                aria-label="模型"
-                required
-                className={SELECT_CLASS}
-                value={model}
-                onChange={(event) => setModel(event.target.value)}
-              >
-                {provider?.models.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-
-          {add.error ? (
-            <p className="text-[12px] text-danger" role="alert">
-              {collaborationError(add.error)}
-            </p>
-          ) : null}
-
-          <div className="mt-1 flex items-center justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={onClose}>
-              取消
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              loading={add.isPending}
-              disabled={!name.trim() || !model.trim() || !providerId}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              添加成员
-            </Button>
-          </div>
-        </form>
-      )}
-    </Dialog>
-  );
-}
 
 export function CreateCollaborationRoom({
   members,

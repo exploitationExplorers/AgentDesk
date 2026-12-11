@@ -1,21 +1,49 @@
 import type {
   AgentBaseId,
+  HubTool,
   InboxSummaryItem,
   KanbanStage,
   MissionControlSnapshot,
+  Provider,
   QuotaForecastItem,
   Task,
   WorktreeTaskCard,
 } from "@agentdesk/shared";
 import type { Container } from "../container";
-import type { AgentCatalogService } from "./agent-catalog";
+import { SessionHub } from "./session-hub";
+import { sessionSources } from "./session-hub/sources";
 
-function inferBaseFromAgent(agent?: string | null): AgentBaseId {
-  if (agent === "code") return "claude-code";
-  if (agent === "project") return "cursor";
-  if (agent === "research") return "gemini-cli";
-  if (agent === "deploy" || agent === "reviewer") return "codex";
-  return "claude-code";
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
+function inferBaseFromProvider(providers: readonly Provider[]): AgentBaseId {
+  const active = providers.find((p) => p.enabled && p.hasKey) ?? providers[0];
+  const hint =
+    `${active?.name ?? ""} ${active?.baseUrl ?? ""} ${active?.defaultModel ?? ""}`.toLowerCase();
+  if (hint.includes("gemini") || hint.includes("google")) return "gemini-cli";
+  if (hint.includes("cursor")) return "cursor";
+  if (hint.includes("claude") || hint.includes("anthropic")) return "claude-code";
+  if (hint.includes("deepseek")) return "deepseek-harness";
+  if (hint.includes("kimi") || hint.includes("moonshot")) return "kimi-code";
+  return "codex";
+}
+
+function hubToolToBase(tool: HubTool): { baseId: AgentBaseId; name: string } | null {
+  switch (tool) {
+    case "codex":
+      return { baseId: "codex", name: "Codex" };
+    case "cursor":
+      return { baseId: "cursor", name: "Cursor" };
+    case "gemini":
+    case "gemini-desktop":
+      return { baseId: "gemini-cli", name: "Gemini" };
+    case "antigravity":
+      return { baseId: "antigravity", name: "Antigravity" };
+    case "claude":
+    case "claude-desktop":
+      return { baseId: "claude-code", name: "Claude Code" };
+    default:
+      return null;
+  }
 }
 
 function mapTaskToStage(status: Task["status"]): KanbanStage {
@@ -57,17 +85,24 @@ function statusLabelFor(status: Task["status"]): string {
   }
 }
 
+function formatRecentAgo(timestampMs: number): string {
+  const diffMin = Math.max(1, Math.round((Date.now() - timestampMs) / 60_000));
+  if (diffMin < 60) return `${diffMin} 分钟前活跃`;
+  const diffHours = Math.round(diffMin / 60);
+  if (diffHours < 24) return `${diffHours} 小时前活跃`;
+  const diffDays = Math.round(diffHours / 24);
+  return `${diffDays} 天前活跃`;
+}
+
 export async function buildMissionControlSnapshot(
   container: Container,
-  catalog: AgentCatalogService,
 ): Promise<MissionControlSnapshot> {
   const [pendingApprovals, tasks] = await Promise.all([
     container.approvals.list("pending"),
     container.tasks.list(),
   ]);
   const providers = container.providers.list();
-  const detected = catalog.scan(false);
-
+  const defaultBaseId = inferBaseFromProvider(providers);
   const inbox: InboxSummaryItem[] = [];
 
   for (const approval of pendingApprovals) {
@@ -79,7 +114,7 @@ export async function buildMissionControlSnapshot(
       source: approval.kind === "question" ? "Agent 卡点求助" : "高风险操作审批门禁",
       approvalId: approval.id,
       conversationId: approval.conversationId,
-      baseId: "claude-code",
+      baseId: defaultBaseId,
       createdAt: approval.createdAt,
     });
   }
@@ -87,7 +122,6 @@ export async function buildMissionControlSnapshot(
   const kanban: WorktreeTaskCard[] = tasks.slice(0, 24).map((task) => {
     const stage = mapTaskToStage(task.status);
     const branch = `wt/${task.id.slice(0, 8)}`;
-    const baseId = inferBaseFromAgent(task.agent);
 
     if (
       task.status === "awaiting_review" ||
@@ -113,7 +147,7 @@ export async function buildMissionControlSnapshot(
         taskId: task.id,
         conversationId: task.conversationId,
         worktreeBranch: branch,
-        baseId,
+        baseId: defaultBaseId,
         createdAt: task.updatedAt,
       });
     }
@@ -123,46 +157,71 @@ export async function buildMissionControlSnapshot(
       title: task.title || task.goal.slice(0, 48),
       stage,
       branch,
-      baseId,
+      baseId: defaultBaseId,
       statusLabel: statusLabelFor(task.status),
       updatedAt: task.updatedAt,
       conversationId: task.conversationId,
     };
   });
 
-  const enabledProviders = providers.filter((p) => p.enabled && p.hasKey);
-  const installedBases = detected.agents.filter((a) => a.installed);
-  const baseCandidates: readonly { id: AgentBaseId; label: string }[] =
-    installedBases.length > 0
-      ? installedBases.slice(0, 4).map((a) => ({ id: a.id, label: a.name }))
-      : [
-          { id: "claude-code", label: "Claude Code" },
-          { id: "codex", label: "Codex" },
-          { id: "cursor", label: "Cursor" },
-          { id: "gemini-cli", label: "Gemini CLI" },
-        ];
+  // Compute REAL 30-day usage directly from indexed local SessionHub activity (no synthetic/unused agents).
+  const cutoffMs = Date.now() - THIRTY_DAYS_MS;
+  const usageMap = new Map<AgentBaseId, { name: string; count: number; latestMs: number }>();
 
-  const recentActivityFactor = Math.min(68, tasks.length * 6);
-  const quotas: QuotaForecastItem[] = baseCandidates.map((item, idx) => {
-    const usedPercent = Math.min(92, Math.max(12, recentActivityFactor + idx * 11 + 14));
-    const remainingHours = Math.max(1, Math.round(((100 - usedPercent) / 100) * 10));
-    const status = usedPercent >= 85 ? "critical" : usedPercent >= 65 ? "warning" : "healthy";
-    return {
-      id: `quota-${item.id}`,
-      name: item.label,
-      baseId: item.id,
-      usedPercent,
-      estimatedRemaining: usedPercent >= 85 ? `< ${remainingHours}h` : `约 ${remainingHours}h`,
-      note:
-        enabledProviders.length > 1
-          ? `已配置 ${enabledProviders.length} 个 Provider · 支持自动切换`
-          : enabledProviders.length === 1
-            ? `${enabledProviders[0]?.name ?? "默认 Provider"} · 运行中`
-            : "请在设置中配置模型 Provider",
-      status,
-      failoverReady: enabledProviders.length > 1,
-    };
-  });
+  try {
+    const hub = new SessionHub(container.dbHandle, sessionSources(container));
+    const snapshot = await hub.index(false, false);
+    for (const session of snapshot.local.sessions) {
+      const updatedMs = session.updatedAt;
+      if (!Number.isFinite(updatedMs) || updatedMs < cutoffMs) continue;
+      const mapped = hubToolToBase(session.tool);
+      if (!mapped) continue;
+      const prev = usageMap.get(mapped.baseId);
+      if (prev) {
+        prev.count += 1;
+        prev.latestMs = Math.max(prev.latestMs, updatedMs);
+      } else {
+        usageMap.set(mapped.baseId, { name: mapped.name, count: 1, latestMs: updatedMs });
+      }
+    }
+  } catch {
+    // Gracefully fall back to active provider activity if session index is unavailable.
+  }
+
+  const enabledProviders = providers.filter((p) => p.enabled && p.hasKey);
+  const sortedUsage = [...usageMap.entries()]
+    .sort((a, b) => b[1].latestMs - a[1].latestMs)
+    .slice(0, 4);
+  const totalRecentSessions = sortedUsage.reduce((sum, [, item]) => sum + item.count, 0);
+
+  const quotas: QuotaForecastItem[] =
+    sortedUsage.length > 0
+      ? sortedUsage.map(([baseId, item]) => {
+          const share =
+            totalRecentSessions > 0
+              ? Math.max(5, Math.round((item.count / totalRecentSessions) * 100))
+              : 0;
+          return {
+            id: `quota-${baseId}`,
+            name: item.name,
+            baseId,
+            usedPercent: share,
+            estimatedRemaining: `近30天 ${item.count} 次`,
+            note: formatRecentAgo(item.latestMs),
+            status: "healthy",
+            failoverReady: enabledProviders.length > 1,
+          };
+        })
+      : enabledProviders.slice(0, 4).map((p) => ({
+          id: `quota-${p.id}`,
+          name: p.name,
+          baseId: defaultBaseId,
+          usedPercent: Math.min(100, tasks.length * 10),
+          estimatedRemaining: `${tasks.length} 个任务`,
+          note: `${p.defaultModel} · 运行中`,
+          status: "healthy",
+          failoverReady: enabledProviders.length > 1,
+        }));
 
   const activeWorktrees = kanban.filter(
     (k) => k.stage === "running" || k.stage === "review",
