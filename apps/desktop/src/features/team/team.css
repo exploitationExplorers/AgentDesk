@@ -1,5 +1,153 @@
 .team-page {
-  color-scheme: light;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: var(--ad-fg);
+}
+
+.team-page .cc-workspace {
+  display: grid;
+  grid-template-columns: 72px 264px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.team-page .cc-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 8px;
+  border-right: 1px solid var(--ad-border);
+  background: color-mix(in srgb, var(--ad-surface-2) 55%, transparent);
+}
+
+.team-page .cc-rail-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 56px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ad-muted);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.team-page .cc-rail-item:hover {
+  background: var(--ad-surface);
+  color: var(--ad-fg);
+}
+
+.team-page .cc-rail-item.is-active {
+  background: var(--ad-surface);
+  border-color: color-mix(in srgb, var(--ad-brand) 30%, var(--ad-border));
+  color: var(--ad-brand);
+  font-weight: 600;
+}
+
+.team-page .cc-sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--ad-border);
+  background: color-mix(in srgb, var(--ad-surface-2) 38%, transparent);
+}
+
+.team-page .cc-sidebar-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 10px;
+}
+
+.team-page .cc-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 24px;
+}
+
+.team-page .cc-empty-state {
+  margin: auto;
+  max-width: 440px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px;
+  border-radius: 22px;
+  border: 1px solid var(--ad-border);
+  background: color-mix(in srgb, var(--ad-surface) 82%, transparent);
+  backdrop-filter: blur(22px);
+}
+
+.team-page .cc-empty-state h2 {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.team-page .cc-empty-state p {
+  font-size: 13px;
+  color: var(--ad-muted);
+  line-height: 1.6;
+}
+
+.team-page .cc-primary,
+.team-page .cc-outline-button,
+.team-page .cc-text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.team-page .cc-primary {
+  background: var(--ad-brand);
+  color: #ffffff;
+  border: 1px solid transparent;
+}
+
+.team-page .cc-outline-button {
+  background: var(--ad-surface);
+  color: var(--ad-fg);
+  border: 1px solid var(--ad-border);
+}
+
+.team-page .cc-text-button {
+  background: transparent;
+  color: var(--ad-brand);
+  border: none;
+}
+
+.team-page .cc-modal-form {
+  display: grid;
+  gap: 12px;
+}
+
+.team-page .cc-modal-note {
+  font-size: 12px;
+  color: var(--ad-muted);
+}
+
+.team-page .cc-action-error {
+  font-size: 12px;
+  color: var(--ad-danger);
 }
 .team-page .team-room-header :is(.cc-primary, .cc-outline-button),
 .team-page .team-task-top .cc-primary {

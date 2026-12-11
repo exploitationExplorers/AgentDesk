@@ -24,6 +24,8 @@ import { WorkbenchSidebar } from "./WorkbenchSidebar";
 
 const ROUTE_TITLE_KEY = {
   dashboard: "navigation.home",
+  collaboration: "navigation.collaboration",
+  team: "navigation.collaboration",
   home: "navigation.bot",
   code: "navigation.code",
   "session-hub": "navigation.sessions",
@@ -46,8 +48,8 @@ function isRouteSectionKey(value: string): value is RouteSectionKey {
 
 export function AppShell() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  // The standalone team route does not subscribe to local workbench services.
-  if (pathname === "/team") return <Outlet />;
+  // Standalone team-host builds render /team without local workbench chrome.
+  if (pathname === "/team" && import.meta.env.VITE_AGENTDESK_MODE === "team") return <Outlet />;
   return <WorkbenchShell pathname={pathname} />;
 }
 
@@ -101,7 +103,7 @@ function WorkbenchShell({ pathname }: { pathname: string }) {
   }, [glassBlur]);
   useEffect(() => setMobileNavOpen(false), [routeSection]);
 
-  if (routeSection === "welcome" || routeSection === "collaboration") {
+  if (routeSection === "welcome") {
     return (
       <TooltipProvider>
         <div className="h-full min-h-0 min-w-0">
