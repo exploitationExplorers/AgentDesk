@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@agentdesk/shared": "workspace:*",
+    "@expo/vector-icons": "15.1.1",
     "expo": "55.0.32",
     "expo-constants": "~55.0.17",
     "expo-crypto": "~55.0.19",

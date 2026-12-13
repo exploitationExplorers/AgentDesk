@@ -1,0 +1,502 @@
+.welcome-page .phone * {
+  box-sizing: border-box;
+}
+.welcome-page .phone {
+  --mint: #7affd2;
+  --muted: #a3aeaf;
+  --line: #ffffff19;
+  --paper: #0d1214;
+  width: min(36dvh, 32vw);
+  aspect-ratio: 0.488;
+  font:
+    500 min(1.42dvh, 15px)/1.42 -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    sans-serif;
+  border-radius: 3.65em;
+  padding: 0.76em;
+  background: #07080a;
+  box-shadow:
+    inset 0 0 0 0.1em #232527,
+    inset 0 0 0 0.25em #d4d6d8,
+    inset 0 0 0 0.32em #646668,
+    0 1.7em 3em #101c2929;
+  color: white;
+}
+.welcome-page .phone:before,
+.welcome-page .phone:after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  background: #000;
+  left: 35%;
+  width: 30%;
+  height: 3.6%;
+  top: 2.6%;
+  border-radius: 3em;
+}
+.welcome-page .phone:after {
+  background: #fff;
+  top: auto;
+  bottom: 2.5%;
+  height: 0.27em;
+}
+.welcome-page .showroom .phone {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  width: min(46.36dvh, 435px);
+  height: min(95dvh, 892px);
+  font-size: min(1.8dvh, 17px);
+}
+.welcome-page .mobileUI {
+  height: 100%;
+  border-radius: 2.95em;
+  background: var(--paper);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-size: 1em;
+  isolation: isolate;
+  text-align: left;
+}
+.welcome-page .mobileUI button,
+.welcome-page .mobileUI input {
+  font: inherit;
+  color: inherit;
+  border: none;
+  background: none;
+  cursor: pointer;
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  text-align: inherit;
+  transition: transform 0.2s;
+}
+.welcome-page .mobileUI button:active {
+  transform: scale(0.96);
+}
+.welcome-page .mobileUI button:hover {
+  color: var(--mint);
+}
+.welcome-page .mobileUI svg:not(.p-wave) {
+  width: 1.42em;
+  height: 1.42em;
+  flex: none;
+  stroke: currentColor;
+  fill: none;
+}
+.welcome-page .mobileUI img {
+  width: 2.4em;
+  border-radius: 27%;
+  flex: none;
+}
+.welcome-page .mobileUI small {
+  font:
+    500 0.81em/1.4 -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    sans-serif;
+  color: var(--muted);
+  display: block;
+}
+.welcome-page .mobileUI h2,
+.welcome-page .mobileUI h3 {
+  margin: 0.35em 0 0.7em;
+  letter-spacing: 0;
+  font-size: 1.68em;
+  color: white;
+  text-wrap: balance;
+  line-height: 1.22;
+}
+.welcome-page .mobileUI h3 {
+  font-size: 1em;
+  margin: 1.6em 0 1em;
+}
+.welcome-page .p-clock,
+.welcome-page .p-clock span,
+.welcome-page .p-top,
+.welcome-page .p-heading,
+.welcome-page .p-who,
+.welcome-page .p-event,
+.welcome-page .p-tabs,
+.welcome-page .p-stats,
+.welcome-page .p-vote,
+.welcome-page .p-verdict,
+.welcome-page .mobileUI form {
+  display: flex;
+  align-items: center;
+  gap: 0.62em;
+}
+.welcome-page .p-clock {
+  padding: 1.06em 1.95em 0.7em;
+  justify-content: space-between;
+  font-size: 0.92em;
+  font-weight: 650;
+}
+.welcome-page .p-clock span {
+  gap: 0.27em;
+  font-size: 0.84em;
+}
+.welcome-page .p-top {
+  font-size: 1.2em;
+  font-weight: 670;
+  gap: 0.45em;
+  padding: 0.8em 1em;
+}
+.welcome-page .p-top img {
+  width: 1.6em;
+}
+.welcome-page .p-top small {
+  font-size: 0.58em;
+  margin-right: auto;
+  color: #a8b3b4;
+}
+.welcome-page .p-top button {
+  font-size: 0.74em;
+  position: relative;
+  min-width: 2.2em;
+  min-height: 2.2em;
+}
+.welcome-page .p-top button i {
+  position: absolute;
+  top: 0.26em;
+  right: 0.33em;
+  width: 0.52em;
+  height: 0.52em;
+  border-radius: 100%;
+  background: #ffac78;
+}
+.welcome-page .p-view {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  flex: 1;
+  padding: 0 1.35em 0.55em;
+  scrollbar-width: none;
+  animation: p-rise 0.35s ease-out;
+}
+.welcome-page .p-bay {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin: 0 -1.35em;
+  padding: 1.15em 1.35em 0.9em;
+  background: radial-gradient(ellipse at 86% 45%, #15483e, transparent 64%);
+}
+.welcome-page .p-bay > small {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  color: var(--mint);
+}
+.welcome-page .p-bay i {
+  height: 0.56em;
+  width: 0.56em;
+  background: currentColor;
+  border-radius: 100%;
+  box-shadow: 0 0 0.9em currentColor;
+}
+.welcome-page .p-bay h2 {
+  font-size: 1.95em;
+  margin: 0.18em 0 2.33em;
+}
+.welcome-page .p-bay > img {
+  position: absolute;
+  right: 1.2em;
+  top: 0.8em;
+  width: 34%;
+  transform: rotate(9deg);
+  filter: drop-shadow(0 0.6em 0.7em #001b1a80);
+  animation: p-hover 3.5s infinite alternate ease-in-out;
+}
+.welcome-page .p-wave {
+  width: 110%;
+  height: 10em;
+  position: absolute;
+  top: 2.3em;
+  left: -5%;
+  z-index: -1;
+  opacity: 0.8;
+  animation: p-flow 5s ease-in-out infinite alternate;
+}
+.welcome-page .p-stats {
+  justify-content: space-between;
+}
+.welcome-page .p-stats button {
+  flex: 1;
+  display: grid;
+  gap: 0.27em;
+  justify-content: start;
+  line-height: 1.24;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.welcome-page .p-stats button + button {
+  border-left: 1px solid var(--line);
+  padding-left: 1.7em;
+}
+.welcome-page .p-stats b {
+  font-size: 1.92em;
+  color: white;
+  font-weight: 550;
+  line-height: 1;
+}
+.welcome-page .p-stats button:last-child b {
+  color: #ffbd84;
+}
+.welcome-page .mobileUI .p-alert,
+.welcome-page .mobileUI .p-row {
+  width: 100%;
+  gap: 0.9em;
+  text-align: left;
+  justify-content: start;
+  padding: 0.92em 0;
+  font-size: 0.97em;
+}
+.welcome-page .mobileUI .p-alert {
+  background: #ffb77212;
+  border: 1px solid #efb87430;
+  border-radius: 8px;
+  padding: 0.88em 1em;
+  margin: 0.85em 0 1.4em;
+}
+.welcome-page .p-alert svg,
+.welcome-page .p-alert small {
+  color: #ffbf84;
+}
+.welcome-page .p-alert svg:first-child {
+  font-size: 1.4em;
+}
+.welcome-page .p-alert span,
+.welcome-page .p-row span {
+  flex: 1;
+  min-width: 0;
+}
+.welcome-page .p-row b,
+.welcome-page .p-alert b {
+  font-weight: 550;
+}
+.welcome-page .p-row small {
+  margin-top: 0.26em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.welcome-page .p-heading {
+  justify-content: space-between;
+  padding: 0.22em 0 0.4em;
+  font-size: 1.05em;
+}
+.welcome-page .p-heading button {
+  font-size: 0.75em;
+  color: var(--muted);
+  gap: 0.15em;
+}
+.welcome-page .p-row + .p-row {
+  border-top: 1px solid var(--line);
+}
+.welcome-page .p-row > svg,
+.welcome-page .p-event svg,
+.welcome-page .p-verdict {
+  color: var(--mint);
+}
+.welcome-page .p-eq {
+  display: flex;
+  align-items: center;
+  gap: 0.14em;
+  width: 1.4em;
+  justify-content: center;
+  height: 1.5em;
+}
+.welcome-page .p-eq i {
+  height: 0.95em;
+  width: 0.17em;
+  border-radius: 1em;
+  background: var(--mint);
+  animation: p-meter 0.8s infinite alternate ease-in-out;
+}
+.welcome-page .p-eq i:nth-child(2) {
+  animation-delay: -0.6s;
+}
+.welcome-page .p-eq i:nth-child(3) {
+  animation-delay: -0.36s;
+}
+.welcome-page .p-eq i:last-child {
+  animation-delay: -0.2s;
+}
+.welcome-page .p-tabs {
+  padding: 0.82em 1.1em 1.65em;
+  border-top: 1px solid var(--line);
+  background: #111719;
+}
+.welcome-page .p-tabs button {
+  flex: 1;
+  flex-direction: column;
+  font-size: 0.78em;
+  gap: 0.38em;
+  color: var(--muted);
+  min-height: 3em;
+}
+.welcome-page .p-tabs button svg {
+  font-size: 1.28em;
+}
+.welcome-page .p-tabs button[aria-pressed="true"],
+.welcome-page .mobileUI .p-back {
+  color: var(--mint);
+}
+.welcome-page .mobileUI .p-back {
+  font-size: 0.9em;
+  margin: 0.6em 0 1.3em;
+  min-height: 2em;
+}
+.welcome-page .p-who img {
+  width: 1.9em;
+}
+.welcome-page .p-who {
+  font-size: 0.92em;
+  color: var(--muted);
+}
+.welcome-page .p-event {
+  align-items: flex-start;
+  padding: 0.64em 0;
+  gap: 0.85em;
+  position: relative;
+}
+.welcome-page .p-event small {
+  margin-top: 0.25em;
+}
+.welcome-page .p-event:has(+ .p-event):after {
+  content: "";
+  position: absolute;
+  background: #6eecc355;
+  top: 2.29em;
+  bottom: -0.36em;
+  left: 0.68em;
+  width: 1px;
+}
+.welcome-page .p-view[data-page="2"] {
+  display: flex;
+  flex-direction: column;
+}
+.welcome-page .p-view[data-page="2"] > * {
+  flex-shrink: 0;
+}
+.welcome-page .p-view[data-page="2"] .p-vote {
+  margin-top: auto;
+  padding: 1em 0;
+}
+.welcome-page .p-view[data-page="2"] .proposed {
+  background: #72ffd10d;
+  border-left: 2px solid var(--mint);
+  padding: 1em;
+}
+.welcome-page .p-view[data-page="2"] .p-shield {
+  margin: 1em 0 0.48em;
+}
+.welcome-page .mobileUI .p-view {
+  overflow-x: hidden;
+}
+.welcome-page .mobileUI .p-view .p-back {
+  align-self: flex-start;
+}
+.welcome-page .mobileUI .p-view h2 {
+  font-family: inherit;
+}
+.welcome-page .mobileUI form {
+  position: sticky;
+  bottom: 0;
+  border: 1px solid #c2ffe032;
+  background: #192525;
+  padding: 0.5em;
+  border-radius: 8px;
+  margin-top: 1.4em;
+}
+.welcome-page .mobileUI input {
+  flex: 1;
+  min-width: 0;
+  cursor: text;
+  padding: 0.4em;
+  outline-color: var(--mint);
+}
+.welcome-page .mobileUI form button,
+.welcome-page .p-vote button:last-child {
+  background: var(--mint);
+  color: #0d2320;
+  padding: 0.72em;
+  border-radius: 7px;
+}
+.welcome-page .mobileUI form button:hover,
+.welcome-page .p-vote button:last-child:hover {
+  background: #afffe4;
+  color: black;
+}
+.welcome-page .p-messages p {
+  margin: 1em 0 0 12%;
+  border-left: 2px solid var(--mint);
+  padding: 0.3em 0.85em;
+  overflow-wrap: anywhere;
+  color: #c9efe6;
+}
+.welcome-page .p-shield {
+  font-size: 2em;
+  color: #ffbf84;
+  margin: 0.4em 0;
+}
+.welcome-page .p-compare {
+  padding: 1.19em 0;
+  line-height: 1.65;
+  border-top: 1px solid var(--line);
+}
+.welcome-page .p-compare small {
+  margin-bottom: 0.43em;
+}
+.welcome-page .proposed small {
+  color: var(--mint);
+}
+.welcome-page .p-vote,
+.welcome-page .p-verdict {
+  margin-top: 1.6em;
+}
+.welcome-page .p-vote button {
+  flex: 1;
+  background: #23292c;
+  border-radius: 7px;
+  min-height: 3.3em;
+}
+@keyframes p-flow {
+  to {
+    transform: translate(-4%, 5%) scale(1.12, 0.74);
+  }
+}
+@keyframes p-meter {
+  to {
+    transform: scaleY(0.25);
+  }
+}
+@keyframes p-hover {
+  to {
+    transform: translateY(0.78em) rotate(-6deg);
+  }
+}
+@keyframes p-rise {
+  from {
+    opacity: 0.3;
+    transform: translateY(0.65em);
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  .welcome-page .phone {
+    width: 22.5dvh;
+    font-size: 0.88dvh;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome-page .mobileUI * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

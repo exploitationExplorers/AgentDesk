@@ -1,4 +1,18 @@
 {
+  "overview": "Overview",
+  "review": "Review",
+  "live": "Live",
+  "activity": "Team activity",
+  "allTasks": "All tasks",
+  "pending": "Pending",
+  "waiting": "Awaiting review",
+  "cancel": "Cancel",
+  "forgetConfirm": "Disconnect this project and remove its access from this device?",
+  "language": "简中",
+  "joinHint": "Enter the server address and a one-time invitation or device pairing code from your team.",
+  "ownerOnly": "Approvals are available on a project owner’s paired device.",
+  "team": "Agent team",
+  "switchProject": "Switch project",
   "followUp": {
     "title": "Task follow-ups",
     "draftLabel": "Message for the project discussion",

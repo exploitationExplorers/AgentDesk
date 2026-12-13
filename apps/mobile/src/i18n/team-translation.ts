@@ -1,4 +1,5 @@
 import { useLocales } from "expo-localization";
+import { createContext, useContext } from "react";
 import english from "./en/team.json";
 import chinese from "./zh-CN/team.json";
 
@@ -8,6 +9,8 @@ export function teamTranslation(languageCode: string | null | undefined): typeof
   return languageCode === "zh" ? catalogs.zh : catalogs.en;
 }
 
+export const TeamLanguage = createContext<"zh" | "en" | undefined>(undefined);
 export function useTeamTranslation(): typeof english {
-  return teamTranslation(useLocales()[0]?.languageCode);
+  const system = useLocales()[0]?.languageCode;
+  return teamTranslation(useContext(TeamLanguage) ?? system);
 }

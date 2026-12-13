@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { once } from "node:events";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { CollaborationRoomDetail, Provider } from "@agentdesk/shared";
 
 const sidecar = "http://127.0.0.1:17950/api";
@@ -153,6 +153,37 @@ test("真实成员接入、建群、三阶段执行、引用、点名与用户�
   expect(errors).toEqual([]);
 });
 
+async function expectOpeningCrew(page: Page) {
+  await expect(page.locator(".opening-sky")).toHaveCSS("opacity", "1");
+  await expect(page.locator(".orbit ellipse")).toHaveCount(2);
+  await expect(page.locator(".mac .screen")).toBeHidden();
+  await expect(page.locator(".welcome-page")).toHaveClass(/spatial/);
+  const crew = page.locator(".hitboxes button:visible");
+  await expect(crew).toHaveCount(3);
+  // A mounted canvas can be transparent if a projected coordinate was invalid on first load.
+  await expect
+    .poll(async () => {
+      const snapshot = await page.screenshot({ scale: "css" });
+      return crew.evaluateAll(async (targets, png) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const context = document.createElement("canvas").getContext("2d")!;
+        return targets.filter((target) => {
+          const { left, top, width, height } = target.getBoundingClientRect();
+          context.drawImage(image, left, top, width, height, 0, 0, 16, 16);
+          const pixels = context.getImageData(0, 0, 16, 16).data;
+          let darkPixels = 0;
+          for (let offset = 0; offset < pixels.length; offset += 4) {
+            if (pixels[offset + 1]! < 100) darkPixels++;
+          }
+          return darkPixels > 15;
+        }).length;
+      }, snapshot.toString("base64"));
+    })
+    .toBe(3);
+}
+
 test("首页保留滚动舞台，切换功能预览并通过统一入口访问协作", async ({ page }, testInfo) => {
   test.setTimeout(45_000);
   const errors: string[] = [];
@@ -162,111 +193,103 @@ test("首页保留滚动舞台，切换功能预览并通过统一入口访问�
   await expect(page).toHaveURL(/#\/welcome$/);
   await page.evaluate(() => document.fonts.ready);
   const scroll = page.locator("[data-welcome-scroll]");
-  await scroll.evaluate((element) => {
-    const stage = element.querySelector<HTMLElement>("#stageWrap")!;
-    element.scrollTop = stage.offsetTop + (stage.offsetHeight - element.clientHeight) * 0.71;
-  });
-  await expect(page.locator("#chat")).toHaveCSS("opacity", "1");
-  await expect(page.locator("#side")).toHaveCSS("opacity", "1");
-  await expect(page.getByAltText("工作流画布中的步骤连线")).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("welcome-group-verification.png") });
-  const explorer = page.locator("#cases");
-  await explorer.evaluate((section) =>
-    section.scrollIntoView({ block: "start", behavior: "instant" }),
+  const timeline = page.locator(".chapters");
+  await expect(timeline.getByRole("button")).toHaveCount(10);
+  const chapterHeight = await scroll.evaluate(
+    (element) => (element.scrollHeight - element.clientHeight) / 9,
   );
-  await expect(explorer.getByRole("link", { name: "打开 Bot" })).toBeInViewport();
-  await expect(explorer.locator(".mac-model[data-rendered] canvas")).toBeVisible();
-  const stage = explorer.locator(".tour-stage");
-  const waitForProgress = (progress: number) =>
-    expect
-      .poll(async () => Number(await stage.getAttribute("data-desk-progress")))
-      .toBeCloseTo(progress, 2);
-  const directory = explorer.getByRole("navigation", { name: "探索工作台目录" });
-  const codeChapter = directory.getByRole("button", { name: "项目与编码" });
-  await codeChapter.hover();
-  await expect(explorer.getByRole("button", { name: "对话与会话" })).toHaveAttribute(
+  await page.mouse.move(720, 500);
+  await page.mouse.wheel(0, chapterHeight);
+  await expect(timeline.getByRole("button", { name: "工作台" })).toHaveAttribute(
     "aria-current",
     "step",
   );
-  await codeChapter.click();
-  await waitForProgress(1);
-  await expect(explorer.getByRole("link", { name: "编码工作台" })).toBeInViewport();
-  const demo = explorer.getByRole("group", { name: "场景演示" });
-  const chooseProject = demo.getByRole("button", { name: "选择项目" });
-  await expect(chooseProject).toHaveAttribute("aria-expanded", "true", { timeout: 9_000 });
-  const reviewRun = demo.getByRole("button", { name: "复查执行" });
-  await reviewRun.press("Enter");
-  await expect(reviewRun).toHaveAttribute("aria-expanded", "true");
-  await expect(chooseProject).toHaveAttribute("aria-expanded", "false");
-  await expect(stage).toHaveAttribute("data-demo-editor", "2");
-  await expect(demo.getByRole("button", { name: "继续自动演示" })).toBeVisible();
-  await explorer.getByRole("button", { name: "工作流与自动化" }).press("Enter");
-  await expect(explorer.getByRole("link", { name: "自动化", exact: true })).toBeInViewport();
-  await expect(explorer.getByRole("link", { name: "自动化", exact: true })).toHaveAttribute(
-    "href",
-    /#\/automations$/,
+  await expect(page.locator(".welcome-page")).toHaveClass(/spatial/);
+  await expect(page.locator(".opening-sky")).toBeHidden();
+  await page.screenshot({ path: testInfo.outputPath("welcome-workbench.png") });
+  await page.mouse.wheel(0, -chapterHeight);
+  await expectOpeningCrew(page);
+  await page.getByRole("button", { name: "观看协作演示" }).click();
+  await expect(page.locator(".opening-sky")).toBeHidden();
+  await page.keyboard.press("PageDown");
+  await expect(page.locator(".mac .content img")).toHaveAttribute("alt", "团队协作");
+  await expect
+    .poll(() => scroll.evaluate((element) => element.scrollTop))
+    .toBeCloseTo(2 * chapterHeight, 0);
+  await page.mouse.wheel(0, -chapterHeight);
+  await expect(timeline.getByRole("button", { name: "工作台" })).toHaveAttribute(
+    "aria-current",
+    "step",
   );
-  // Revisit the phone from a later chapter to catch overlapping or displaced scenes.
-  await directory.getByRole("button", { name: "手机工作台" }).click();
-  await waitForProgress(2);
-  const phone = explorer.locator(".phone-body");
-  await expect(explorer.locator(".object-phone")).toHaveCSS("opacity", "1");
+  await timeline.getByRole("button", { name: "移动端" }).click();
+  const phone = page.locator(".phone");
+  await expect(phone).toHaveCSS("opacity", "1");
   const bounds = await phone.boundingBox();
   expect(bounds).not.toBeNull();
   const center = (bounds!.x + bounds!.width / 2) / 1440;
   expect(center).toBeGreaterThan(0.69);
   expect(center).toBeLessThan(0.86);
-  await expect(phone).toHaveCSS("transform", "none");
-  await demo.getByRole("button", { name: "接着处理" }).click();
-  await expect(phone.locator(".phone-detail")).toHaveCSS("opacity", "1");
   await page.screenshot({ path: testInfo.outputPath("phone-layout.png") });
-  // Scrub partway toward the laptop and revisit the same frame from the opposite direction.
-  await page.mouse.move(720, 500);
-  const chapterHeight = (await explorer.locator(".tour-chapter").first().boundingBox())!.height;
-  await page.mouse.wheel(0, -chapterHeight / 2);
-  await waitForProgress(1.5);
-  const midway = (await phone.boundingBox())!.x;
-  await page.screenshot({ path: testInfo.outputPath("desk-handoff.png") });
-  expect(Math.abs(midway - bounds!.x)).toBeGreaterThan(40);
-  await page.mouse.wheel(0, -chapterHeight / 2);
-  await waitForProgress(1);
-  expect(Math.abs((await phone.boundingBox())!.x - midway)).toBeGreaterThan(40);
-  await page.mouse.wheel(0, chapterHeight / 2);
-  await waitForProgress(1.5);
-  expect(Math.abs((await phone.boundingBox())!.x - midway)).toBeLessThan(2);
-  await codeChapter.click();
-  await waitForProgress(1);
-  await expect(explorer.locator(".object-phone")).toHaveCSS("opacity", "0");
-  const copy = await explorer.locator(".tour-copy").filter({ hasText: "从想法" }).boundingBox();
-  const art = await explorer.locator(".tour-art").boundingBox();
-  expect(art!.x + art!.width).toBeLessThanOrEqual(copy!.x);
-  await page.screenshot({ path: testInfo.outputPath("coding-layout.png") });
-  await page.locator("#how").scrollIntoViewIfNeeded();
-  await expect(page.getByRole("heading", { name: "三步就能开始。" })).toBeVisible();
-  for (const element of await page.locator("#how [data-r]").all()) {
-    await expect(element).toHaveCSS("filter", "none");
-  }
-  await page.screenshot({ path: testInfo.outputPath("welcome-three-steps.png") });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/#/welcome");
-  await expect(explorer.locator(".mac-model")).toHaveCount(0);
-  await directory.getByRole("button", { name: "手机工作台" }).click();
-  await expect(explorer.getByAltText("手机远程任务界面")).toBeVisible();
-  await page.getByRole("button", { name: "菜单", exact: true }).click();
-  const menu = page.getByRole("dialog", { name: "菜单", exact: true });
-  await expect(menu).toBeVisible();
-  await menu.getByRole("link", { name: "进入工作台", exact: true }).click();
+  await expect(phone).toBeInViewport();
+  await page.locator("header").getByRole("link", { name: "进入工作台", exact: true }).click();
   await expect(page).toHaveURL(/#\/$/);
   await page.getByRole("button", { name: "打开主导航" }).click();
   const nav = page.getByRole("navigation", { name: "主导航" });
   await expect(nav.getByRole("link", { name: /^(群聊|团队开发)$/ })).toHaveCount(0);
   await nav.getByRole("link", { name: "团队协作", exact: true }).click();
   await expect(page).toHaveURL(/#\/collaboration/);
-  await expect(page.getByRole("tab", { name: "聊天", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "团队开发", exact: true }).click();
+  await page.getByRole("button", { name: "接入跨设备 Agent", exact: true }).click();
+  await page.getByRole("link", { name: "进入团队站", exact: true }).click();
   await expect(page).toHaveURL(/#\/team/);
   await expect(page.getByRole("link", { name: "本地群聊" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("正式欢迎页保留十幕时间轴、3D工作台和手机演示交互", async ({ page }) => {
+  test.setTimeout(45_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/welcome");
+  await expectOpeningCrew(page);
+  await page.getByRole("button", { name: "观看协作演示" }).click();
+  await expect(page.locator(".mac .content img")).toHaveAttribute("alt", "首页");
+  await expect(page.locator(".opening-sky")).toBeHidden();
+  await page.locator('.chapters button[aria-label="编码"]').click();
+  await expect(page.locator(".mac .content img")).toHaveAttribute("alt", "项目");
+  const display = page.locator(".mac .content img");
+  await expect(display).toHaveAttribute("alt", "编码工作台", { timeout: 8_000 });
+  await expect(display).toHaveAttribute("alt", "协作视图", { timeout: 8_000 });
+  await page.locator('main section[aria-current="true"] .steps button[data-step="1"]').click();
+  await expect(page.locator(".mac .content img")).toHaveAttribute("alt", "编码工作台");
+  await page.locator(".inspect").click();
+  await expect(page.locator(".viewer")).toBeVisible();
+  await page.locator(".viewerTools select").selectOption("settings");
+  await expect(page.locator('.chapters button[aria-label="技能"]')).toHaveAttribute(
+    "aria-current",
+    "step",
+  );
+  await expect(page.locator(".viewer img")).toHaveAttribute("alt", "设置");
+  await page.locator(".viewerTools select").selectOption("graph");
+  await expect(page.locator(".viewer img")).toHaveAttribute("alt", "协作视图");
+  await page.keyboard.press("Escape");
+  await page.locator('.chapters button[aria-label="移动端"]').click();
+  await expect(page.locator(".p-view")).toHaveAttribute("data-page", "0");
+  await page.locator('.p-view [data-task="0"]').click();
+  await expect(page.locator(".p-view")).toContainText("读取订单导出需求");
+  await page.locator(".p-view input").fill("请检查空列表");
+  await page.locator(".p-view form button").click();
+  await expect(page.locator(".p-messages")).toContainText("请检查空列表");
+  await page.locator('.p-tabs [data-tab="2"]').click();
+  await page.locator('[data-choice="1"]').click();
+  await expect(page.locator(".p-verdict")).toContainText("已批准");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.chapters button[aria-label="工作台"]').click();
+  await expect(page.locator('.mac .content img[aria-hidden="false"]')).toBeVisible();
+  await page.locator('.chapters button[aria-label="概览"]').click();
+  await expectOpeningCrew(page);
   expect(errors).toEqual([]);
 });
 

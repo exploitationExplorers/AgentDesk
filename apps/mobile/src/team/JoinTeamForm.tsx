@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Button, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { useTeamTranslation } from "../i18n/team-translation";
-import { teamLayout } from "./team-layout";
+import { colors, teamLayout } from "./team-layout";
 
 export interface TeamInvitation {
   address: string;
@@ -25,8 +25,11 @@ export function JoinTeamForm({
     if (await onJoin({ address, name, code })) setCode("");
   }
 
+  const disabled = busy || !address.trim() || !name.trim() || !code.trim();
   return (
     <View style={teamLayout.section}>
+      <Text style={teamLayout.heading}>{labels.join}</Text>
+      <Text style={teamLayout.muted}>{labels.joinHint}</Text>
       <TextInput
         accessibilityLabel={labels.address}
         autoCapitalize="none"
@@ -34,6 +37,7 @@ export function JoinTeamForm({
         keyboardType="url"
         editable={!busy}
         placeholder={labels.address}
+        placeholderTextColor={colors.muted}
         style={teamLayout.input}
         value={address}
         onChangeText={setAddress}
@@ -43,6 +47,7 @@ export function JoinTeamForm({
         editable={!busy}
         maxLength={80}
         placeholder={labels.name}
+        placeholderTextColor={colors.muted}
         style={teamLayout.input}
         value={name}
         onChangeText={setName}
@@ -54,16 +59,20 @@ export function JoinTeamForm({
         editable={!busy}
         maxLength={256}
         placeholder={labels.code}
+        placeholderTextColor={colors.muted}
         secureTextEntry
         style={teamLayout.input}
         value={code}
         onChangeText={setCode}
       />
-      <Button
-        disabled={busy || !address.trim() || !name.trim() || !code.trim()}
+      <Pressable
+        accessibilityRole="button"
+        disabled={disabled}
+        style={[teamLayout.button, disabled && teamLayout.disabled]}
         onPress={() => void submit()}
-        title={busy ? labels.connecting : labels.join}
-      />
+      >
+        <Text style={teamLayout.buttonText}>{busy ? labels.connecting : labels.join}</Text>
+      </Pressable>
     </View>
   );
 }

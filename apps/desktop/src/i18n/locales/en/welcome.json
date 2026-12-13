@@ -1,18 +1,179 @@
 {
-  "sceneDescription": {
-    "laptop": "Start a conversation and let your agent read code or run a task. Check progress from your phone when you step away.",
-    "editor": "Find a repository, explore its source, and hand the changes to a coding agent.",
-    "phone": "Connect the Expo app to a self-hosted team site to follow task runs and ask follow-up questions. Paired owner devices can handle approvals. For personal projects, use the remote workbench in your phone browser.",
-    "sessions": "Search Codex, Cursor, and Claude Code sessions by PR number, branch, or keyword. Reopen the session in its original tool.",
-    "collaboration": "See the lead agent assign work and subagents run in parallel. Follow progress on the map and open the results when they are ready.",
-    "board": "Create a multi-repository project from a JSON template, assign tasks by repository, and review deliveries. Local runners can use reviewed project excerpts with source and version information.",
-    "canvas": "Connect steps on the canvas and schedule recurring tasks.",
-    "console": "Choose a deployment recipe, follow its logs, and check which local files are taking up space.",
-    "journal": "Find topics in the technology feed, plan your learning, and test your knowledge with interview practice."
+  "title": "AgentDesk — Your AI team",
+  "nav": [
+    "Overview",
+    "Workspace",
+    "Teamwork",
+    "Coding",
+    "Sessions",
+    "Workflows",
+    "Learning",
+    "Skills",
+    "Mobile",
+    "Get started"
+  ],
+  "docs": "Docs",
+  "enter": "Open workspace",
+  "tour": "Watch the team",
+  "scroll": "Scroll to explore",
+  "back": "Back to top",
+  "prev": "Previous",
+  "next": "Next",
+  "language": "简中",
+  "wave": "Say hi to",
+  "hero": [
+    "One workspace,",
+    "one AI team.",
+    "Bring Claude Code, Codex and Gemini together. Go from a group chat to reviewed changes, all in one local workspace."
+  ],
+  "label": "Local-first · Multi-agent workspace",
+  "connect": "Works with",
+  "zoom": "Explore the full screen",
+  "browse": "Switch module",
+  "modules": [
+    "Home",
+    "Inbox",
+    "Team collaboration",
+    "Bot",
+    "Code",
+    "Session hub",
+    "Projects",
+    "Deploy",
+    "Workflows",
+    "Automations",
+    "Trending",
+    "Learning",
+    "Skills",
+    "Disk",
+    "Settings",
+    "Collaboration view"
+  ],
+  "details": [
+    "Start with your projects and pick up recent work.",
+    "Find requests that need a decision and open the task behind each one.",
+    "Bring agents into one thread, assign the work and read their replies side by side.",
+    "Work through an edge case with a single assistant before sharing the plan.",
+    "Keep the repository, agent conversation and file changes in view together.",
+    "Search across local agent histories and reopen the conversation you need.",
+    "Choose a project to see its repositories and the context your team shares.",
+    "Trace a deployment through build logs and service health checks.",
+    "Connect tasks on a canvas and inspect what each step receives.",
+    "Schedule recurring checks and look back through earlier runs.",
+    "Scan trending projects and follow the links to their sources.",
+    "Organize the material you want to study and track your progress.",
+    "Inspect installed skills and choose which routines to reuse.",
+    "See where local tools and their caches use the most space.",
+    "Configure model providers and tailor the workspace to your team.",
+    "Follow the handoff between agents on a shared execution graph."
+  ],
+  "scenes": [
+    [
+      "Workspace",
+      "Your day,",
+      "in one view.",
+      "Catch up on recent work and find the decisions waiting for you."
+    ],
+    [
+      "Teamwork",
+      "One question,",
+      "a whole team.",
+      "Give the team one brief. Take the details into a separate conversation when you need to."
+    ],
+    [
+      "Coding",
+      "From a repo",
+      "to a team.",
+      "Open the project, write code and follow each agent’s progress."
+    ],
+    [
+      "Sessions",
+      "Find the thread.",
+      "Keep the work.",
+      "Explore conversations and storage across your local tools."
+    ],
+    [
+      "Workflows",
+      "Build once.",
+      "Run on time.",
+      "Take a process from a visual plan to a scheduled run and a deployment."
+    ],
+    [
+      "Learning",
+      "Find an idea.",
+      "Go deeper.",
+      "Explore new projects and make room for focused study."
+    ],
+    [
+      "Skills",
+      "Your tools,",
+      "your rules.",
+      "Give your agents reusable skills and choose the models they work with."
+    ],
+    [
+      "AgentDesk Mobile",
+      "Step away.",
+      "Stay in control.",
+      "Follow a running task, ask the team a question and review a proposed change on your paired device."
+    ],
+    [
+      "AgentDesk",
+      "Ready for",
+      "your first task?",
+      "Start a local workspace, bring your favorite agents and give them a project to work on."
+    ]
+  ],
+  "launch": "Open AgentDesk",
+  "intro": "Install the local workspace with Node.js 22.12+ and Git. Open the address printed in your terminal.",
+  "local": "Open local workspace",
+  "demoLink": "Explore demo",
+  "close": "Close",
+  "again": "Replay tour",
+  "pocket": {
+    "tabs": ["Overview", "Tasks", "Review"],
+    "projects": "Projects",
+    "live": "Live",
+    "demo": "Demo",
+    "back": "Back",
+    "language": "简中",
+    "active": "In progress",
+    "submitted": "Submitted",
+    "waiting": "Awaiting review",
+    "reviewed": "Reviewed",
+    "jobs": ["Export orders as CSV", "Verify access rules", "Check the release notes"],
+    "counts": ["Running", "Submitted", "Pending"],
+    "recent": "Team activity",
+    "all": "View all",
+    "reviewTitle": "Update project goal",
+    "before": "Current goal",
+    "after": "Proposed goal",
+    "current": "Support order export for the web app.",
+    "proposed": "Add CSV export and verify role permissions before release.",
+    "owner": "Project owner",
+    "approve": "Approve",
+    "reject": "Reject",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "reset": "Replay",
+    "history": "Execution log",
+    "ask": "Ask about this task",
+    "send": "Send",
+    "sent": "In project discussion",
+    "logs": [
+      ["Read the export requirements", "Added the CSV formatter", "Testing empty order lists"],
+      ["Mapped the member roles", "Added access checks", "Verifying read-only access"],
+      ["Read the latest changes", "Checked links and examples", "Submitted for review"]
+    ],
+    "open": "Open task",
+    "reviewHint": "Project settings",
+    "team": "Agent team",
+    "ready": "No pending requests",
+    "descriptions": [
+      "See project activity and incoming requests.",
+      "Open a task to follow execution and ask a question.",
+      "Compare the current and proposed values before deciding."
+    ],
+    "project": "Orbit Studio"
   },
-  "guides": {
-    "mobile": "Expo app setup",
-    "remote": "Remote workbench setup",
-    "knowledge": "Shared knowledge guide"
-  }
+  "enterInstall": "Install workspace",
+  "github": "GitHub"
 }

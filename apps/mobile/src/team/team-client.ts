@@ -20,6 +20,10 @@ import { createTeamRequest, teamOrigin, TeamClientError, type TeamFetch } from "
 export { teamOrigin, TeamClientError, type TeamIssue } from "./team-http";
 
 const TeamProjectSnapshot = TeamDetail.pick({ room: true, me: true }).extend({
+  members: TeamDetail.shape.members.element
+    .pick({ id: true, roomId: true, name: true, executor: true })
+    .array()
+    .optional(),
   messages: z.preprocess(
     (value) =>
       Array.isArray(value)
@@ -38,7 +42,12 @@ const TeamProjectSnapshot = TeamDetail.pick({ room: true, me: true }).extend({
       status: true,
       instructions: true,
       progress: true,
-    }).strip(),
+    })
+      .extend({
+        assigneeId: TeamTask.shape.assigneeId.optional(),
+        updatedAt: TeamTask.shape.updatedAt.optional(),
+      })
+      .strip(),
   ),
 });
 export type TeamProjectSnapshot = z.infer<typeof TeamProjectSnapshot>;
@@ -200,6 +209,7 @@ export function createTeamClient(fetchTeam: TeamFetch) {
         detail.me.id !== memberId ||
         detail.me.roomId !== roomId ||
         detail.room.id !== roomId ||
+        detail.members?.some((member) => member.roomId !== roomId) ||
         detail.tasks.some((task) => task.roomId !== roomId) ||
         detail.messages.some((message) => message.roomId !== roomId)
       ) {

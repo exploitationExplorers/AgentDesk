@@ -299,6 +299,9 @@ importers:
       '@agentdesk/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@expo/vector-icons':
+        specifier: 15.1.1
+        version: 15.1.1(expo-font@55.0.8)(react-native@0.83.10(@babel/core@7.29.17)(@types/react@19.3.0)(react@19.2.0))(react@19.2.0)
       expo:
         specifier: 55.0.32
         version: 55.0.32(@babel/core@7.29.17)(@expo/dom-webview@55.0.6)(@expo/metro-runtime@55.0.12)(expo-router@55.0.18)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.10(@babel/core@7.29.17)(@types/react@19.3.0)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)

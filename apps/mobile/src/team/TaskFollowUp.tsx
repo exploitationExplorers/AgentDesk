@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
+import Feather from "@expo/vector-icons/Feather";
 import { randomUUID } from "expo-crypto";
 import {
   TeamMessageContentLimit,
@@ -8,7 +9,7 @@ import {
 } from "@agentdesk/shared";
 import { useTeamTranslation } from "../i18n/team-translation";
 import { TeamClientError, type TeamConnection } from "./team-client";
-import { teamLayout } from "./team-layout";
+import { colors, teamLayout } from "./team-layout";
 import { teamClient } from "./use-team-project";
 
 interface TaskFollowUpProps {
@@ -85,31 +86,38 @@ export function TaskFollowUp({
       {available && messages.length === 0 && <Text style={teamLayout.muted}>{labels.empty}</Text>}
       {available &&
         messages.map((message) => (
-          <View key={message.id} style={teamLayout.row}>
+          <View key={message.id} style={teamLayout.notice}>
             <Text style={teamLayout.muted}>{new Date(message.createdAt).toLocaleString()}</Text>
             <Text selectable style={teamLayout.text}>
               {message.content}
             </Text>
           </View>
         ))}
-      <TextInput
-        accessibilityLabel={labels.draftLabel}
-        placeholder={labels.placeholder}
-        style={teamLayout.input}
-        editable={status !== "sending"}
-        maxLength={TeamMessageContentLimit}
-        multiline
-        value={draft}
-        onChangeText={(value) => {
-          setDraft(value);
-          setStatus("idle");
-        }}
-      />
-      <Button
-        title={status === "sending" ? labels.sending : labels.send}
-        disabled={!canSend}
-        onPress={() => void send()}
-      />
+      <View style={teamLayout.actions}>
+        <TextInput
+          accessibilityLabel={labels.draftLabel}
+          placeholder={labels.placeholder}
+          style={[teamLayout.input, teamLayout.flex, { maxHeight: 150 }]}
+          placeholderTextColor={colors.muted}
+          editable={status !== "sending"}
+          maxLength={TeamMessageContentLimit}
+          multiline
+          value={draft}
+          onChangeText={(value) => {
+            setDraft(value);
+            setStatus("idle");
+          }}
+        />
+        <Pressable
+          accessibilityRole="button"
+          style={[teamLayout.button, !canSend && teamLayout.disabled]}
+          accessibilityLabel={status === "sending" ? labels.sending : labels.send}
+          disabled={!canSend}
+          onPress={() => void send()}
+        >
+          <Feather name="send" size={20} color={colors.ink} />
+        </Pressable>
+      </View>
       {!available && <Text style={teamLayout.muted}>{labels.unavailable}</Text>}
       {status === "sent" && (
         <Text accessibilityLiveRegion="polite" style={teamLayout.muted}>

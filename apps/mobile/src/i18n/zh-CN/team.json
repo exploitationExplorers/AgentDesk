@@ -1,4 +1,18 @@
 {
+  "overview": "概览",
+  "review": "审批",
+  "live": "同步中",
+  "activity": "团队动态",
+  "allTasks": "全部任务",
+  "pending": "待审批",
+  "waiting": "等待你审批",
+  "cancel": "取消",
+  "forgetConfirm": "要断开项目并移除此设备的访问权限吗？",
+  "language": "EN",
+  "joinHint": "输入团队服务地址，以及团队提供的一次性邀请码或设备配对码。",
+  "ownerOnly": "请使用项目所有者已配对的设备进行审批。",
+  "team": "Agent 团队",
+  "switchProject": "切换项目",
   "followUp": {
     "title": "任务追问",
     "draftLabel": "发到项目讨论的消息",

@@ -1,8 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocalSearchParams } from "expo-router";
-import { Button, ScrollView, Text, View } from "react-native";
+import {
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  Text,
+  View,
+} from "react-native";
+import { useLocales } from "expo-localization";
+import Feather from "@expo/vector-icons/Feather";
+import { ProjectBanner } from "./ProjectBanner";
+import brand from "./assets/brand.png";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useTeamTranslation } from "../i18n/team-translation";
+import { TeamLanguage, useTeamTranslation } from "../i18n/team-translation";
 import { JoinTeamForm, type TeamInvitation } from "./JoinTeamForm";
 import { TeamProject } from "./TeamProject";
 import { TeamClientError, type TeamConnection, type TeamIssue } from "./team-client";
@@ -12,7 +25,7 @@ import {
   saveConnection,
   teamConnectionLimit,
 } from "./team-connection-store";
-import { teamLayout } from "./team-layout";
+import { colors, teamLayout } from "./team-layout";
 import { teamClient } from "./use-team-project";
 import { parseTeamApprovalTarget } from "./team-approval-target";
 import { registerTeamNotifications } from "./team-notifications";
@@ -20,6 +33,16 @@ import { registerTeamNotifications } from "./team-notifications";
 type WorkbenchIssue = TeamIssue | "storageFailed" | "saveFailed";
 
 export function TeamWorkbench() {
+  const system = useLocales()[0]?.languageCode;
+  const [language, setLanguage] = useState<"zh" | "en">(system === "zh" ? "zh" : "en");
+  return (
+    <TeamLanguage.Provider value={language}>
+      <Workspace toggleLanguage={() => setLanguage(language === "zh" ? "en" : "zh")} />
+    </TeamLanguage.Provider>
+  );
+}
+
+function Workspace({ toggleLanguage }: { toggleLanguage: () => void }) {
   const params = useLocalSearchParams();
   const approvalTarget = parseTeamApprovalTarget(params);
   const labels = useTeamTranslation();
@@ -125,6 +148,7 @@ export function TeamWorkbench() {
     if (expired) {
       setConnections((saved) => saved?.filter((entry) => entry.memberId !== discardedId) ?? null);
       setMemberId(null);
+      setOpenedApproval(undefined);
       setIssue("sessionExpired");
     }
     // Mutations run from mutually exclusive screens; an in-progress removal already deletes this credential.
@@ -134,6 +158,7 @@ export function TeamWorkbench() {
     if (!expired) setIssue(null);
     try {
       await removeConnection(discardedId);
+      setOpenedApproval(undefined);
       setConnections((saved) => saved?.filter((entry) => entry.memberId !== discardedId) ?? null);
       setMemberId(null);
     } catch {
@@ -175,7 +200,11 @@ export function TeamWorkbench() {
 
   return (
     <SafeAreaView style={teamLayout.screen}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={teamLayout.content}>
+      <StatusBar barStyle="light-content" />
+      <KeyboardAvoidingView
+        style={teamLayout.flex}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
         {issueText && (
           <Text accessibilityRole="alert" style={teamLayout.error}>
             {issueText}
@@ -190,6 +219,7 @@ export function TeamWorkbench() {
           <TeamProject
             key={`${selected.memberId}:${openedApproval ?? ""}`}
             connection={selected}
+            toggleLanguage={toggleLanguage}
             busy={busy}
             approvalId={openedApproval}
             onBack={() => {
@@ -200,19 +230,36 @@ export function TeamWorkbench() {
             onForget={() => void disconnect(selected)}
           />
         ) : (
-          <View style={teamLayout.section}>
-            <Text accessibilityRole="header" style={teamLayout.title}>
-              {labels.projects}
-            </Text>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={teamLayout.content}
+          >
+            <View style={teamLayout.spread}>
+              <View style={teamLayout.actions}>
+                <Image source={brand} style={{ width: 29, height: 29 }} />
+                <Text style={teamLayout.heading}>AgentDesk</Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={toggleLanguage}
+                style={teamLayout.iconButton}
+              >
+                <Text style={teamLayout.text}>{labels.language}</Text>
+              </Pressable>
+            </View>
+            <ProjectBanner title={labels.projects} subtitle={labels.team} />
             {connections === null ? (
               issue ? (
-                <Button
-                  title={labels.refresh}
+                <Pressable
+                  accessibilityRole="button"
+                  style={teamLayout.button}
                   onPress={() => {
                     setIssue(null);
                     setLoadVersion((version) => version + 1);
                   }}
-                />
+                >
+                  <Text style={teamLayout.buttonText}>{labels.refresh}</Text>
+                </Pressable>
               ) : (
                 <Text style={teamLayout.muted}>{labels.loading}</Text>
               )
@@ -222,17 +269,22 @@ export function TeamWorkbench() {
                   <Text style={teamLayout.muted}>{labels.noProjects}</Text>
                 )}
                 {connections.map((connection) => (
-                  <View key={connection.memberId} style={teamLayout.row}>
-                    <Button
-                      disabled={busy}
-                      title={connection.roomName}
-                      onPress={() => {
-                        setIssue(null);
-                        setMemberId(connection.memberId);
-                      }}
-                    />
-                    <Text style={teamLayout.muted}>{connection.origin}</Text>
-                  </View>
+                  <Pressable
+                    key={connection.memberId}
+                    accessibilityRole="button"
+                    style={[teamLayout.row, teamLayout.spread]}
+                    disabled={busy}
+                    onPress={() => {
+                      setIssue(null);
+                      setMemberId(connection.memberId);
+                    }}
+                  >
+                    <View style={teamLayout.flex}>
+                      <Text style={teamLayout.heading}>{connection.roomName}</Text>
+                      <Text style={teamLayout.muted}>{connection.origin}</Text>
+                    </View>
+                    <Feather name="chevron-right" size={19} color={colors.mint} />
+                  </Pressable>
                 ))}
                 {connections.length < teamConnectionLimit ? (
                   <JoinTeamForm busy={busy} onJoin={join} />
@@ -241,9 +293,9 @@ export function TeamWorkbench() {
                 )}
               </>
             )}
-          </View>
+          </ScrollView>
         )}
-      </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

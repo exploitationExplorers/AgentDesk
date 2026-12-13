@@ -1,179 +1,152 @@
-import { useEffect, useState } from "react";
-import { AppState, Button, Pressable, Text, View } from "react-native";
-import type { TeamMobileApprovalInput, TeamOperation } from "@agentdesk/shared";
+import Feather from "@expo/vector-icons/Feather";
+import { Pressable, Text, View } from "react-native";
 import { useTeamTranslation } from "../i18n/team-translation";
-import { type TeamConnection, TeamClientError } from "./team-client";
-import { teamLayout } from "./team-layout";
-import { teamClient } from "./use-team-project";
+import { colors, teamLayout as layout } from "./team-layout";
+import type { useTeamApprovals } from "./use-team-approvals";
 
-type ApprovalState =
-  { state: "loading" | "error" } | { state: "ready"; operations: TeamOperation[] };
-
-const approvalTimeoutMs = 12_000;
-const approvalRefreshMs = 15_000;
+type Approvals = ReturnType<typeof useTeamApprovals>;
 
 export function TeamApprovals({
-  connection,
-  initialId,
-  onExpired,
+  approvals,
+  overview,
+  onOpen,
 }: {
-  connection: TeamConnection;
-  initialId?: string;
-  onExpired: (memberId: string) => void;
+  approvals: Approvals;
+  overview: boolean;
+  onOpen: (id?: string) => void;
 }) {
-  const labels = useTeamTranslation().approvals;
-  const [operationId, setOperationId] = useState(initialId);
-  const [snapshot, setSnapshot] = useState<ApprovalState>({ state: "loading" });
-  const [decision, setDecision] = useState<TeamMobileApprovalInput["action"]>();
-  const [refreshVersion, setRefreshVersion] = useState(0);
-
-  useEffect(() => {
-    let request: AbortController | undefined;
-    let active = AppState.currentState !== "background" && AppState.currentState !== "inactive";
-    async function refresh(action?: TeamMobileApprovalInput["action"]) {
-      if (!active || request) return;
-      const current = new AbortController();
-      request = current;
-      const timeout = setTimeout(() => current.abort(), approvalTimeoutMs);
-      try {
-        const operations = operationId
-          ? [await readApproval(operationId, current.signal, action)]
-          : await teamClient.approvals(connection, current.signal);
-        if (request !== current) return;
-        if (current.signal.aborted) throw new Error("Approval request expired");
-        setSnapshot({ state: "ready", operations });
-      } catch (error) {
-        if (request !== current) return;
-        setSnapshot({ state: "error" });
-        if (isSessionExpired(error)) {
-          active = false;
-          onExpired(connection.memberId);
-        }
-      } finally {
-        clearTimeout(timeout);
-        if (request === current) {
-          request = undefined;
-          setDecision(undefined);
-        }
-      }
-    }
-    async function readApproval(
-      id: string,
-      signal: AbortSignal,
-      action?: TeamMobileApprovalInput["action"],
-    ) {
-      if (action) {
-        try {
-          return await teamClient.decideApproval(connection, id, { action }, signal);
-        } catch (error) {
-          if (signal.aborted || isSessionExpired(error)) throw error;
-          // The decision may have reached the server before the connection dropped.
-        }
-      }
-      return teamClient.approval(connection, id, signal);
-    }
-    void refresh(decision);
-    const timer = setInterval(() => void refresh(), approvalRefreshMs);
-    const listener = AppState.addEventListener("change", (state) => {
-      active = state === "active";
-      if (active) void refresh();
-      else {
-        request?.abort();
-        request = undefined;
-        setDecision(undefined);
-        setSnapshot({ state: "loading" });
-      }
-    });
-    return () => {
-      clearInterval(timer);
-      listener.remove();
-      request?.abort();
-      request = undefined;
-    };
-  }, [connection, decision, onExpired, operationId, refreshVersion]);
-
+  const copy = useTeamTranslation();
+  const labels = copy.approvals;
+  const { snapshot, operationId, decision, setDecision } = approvals;
+  const operation =
+    snapshot.state === "ready"
+      ? snapshot.operations.find((item) => item.id === operationId)
+      : undefined;
+  if (overview && snapshot.state === "ready" && !snapshot.operations.length) return null;
   return (
-    <View style={teamLayout.section}>
-      <Text accessibilityRole="header" style={teamLayout.heading}>
-        {labels.title}
-      </Text>
-      {operationId && !decision && (
-        <Button
-          title={labels.all}
-          onPress={() => {
-            setSnapshot({ state: "loading" });
-            setOperationId(undefined);
-          }}
-        />
-      )}
-      {snapshot.state === "loading" && <Text style={teamLayout.muted}>{labels.loading}</Text>}
+    <View style={[layout.section, !overview && layout.flex]}>
+      {!overview &&
+        (operationId ? (
+          <Pressable
+            accessibilityRole="button"
+            disabled={Boolean(decision)}
+            style={layout.actions}
+            onPress={() => onOpen()}
+          >
+            <Feather name="arrow-left" size={18} color={colors.mint} />
+            <Text style={layout.link}>{labels.all}</Text>
+          </Pressable>
+        ) : (
+          <Text accessibilityRole="header" style={layout.title}>
+            {labels.all}
+          </Text>
+        ))}
+      {snapshot.state === "loading" && <Text style={layout.muted}>{labels.loading}</Text>}
       {snapshot.state === "error" && (
         <>
-          <Text accessibilityRole="alert" style={teamLayout.error}>
+          <Text accessibilityRole="alert" style={layout.error}>
             {labels.error}
           </Text>
-          <Button
-            title={labels.reload}
-            onPress={() => setRefreshVersion((version) => version + 1)}
-          />
+          <Pressable accessibilityRole="button" onPress={() => approvals.open(operationId)}>
+            <Text style={layout.link}>{labels.reload}</Text>
+          </Pressable>
         </>
       )}
-      {snapshot.state === "ready" && snapshot.operations.length === 0 && (
-        <Text style={teamLayout.muted}>{labels.empty}</Text>
+      {snapshot.state === "ready" && !snapshot.operations.length && (
+        <Text style={layout.muted}>{labels.empty}</Text>
       )}
       {snapshot.state === "ready" &&
-        snapshot.operations.map((operation) => (
-          <View key={operation.id} style={teamLayout.row}>
-            <Pressable
-              accessibilityRole="button"
-              disabled={operationId === operation.id}
-              onPress={() => {
-                setSnapshot({ state: "loading" });
-                setOperationId(operation.id);
-              }}
-            >
-              <Text style={teamLayout.text}>{labels.tool[operation.tool]}</Text>
-              <Text style={teamLayout.muted}>
-                {operation.preview.connector?.targetName ?? operation.preview.targetId}
+        !operationId &&
+        snapshot.operations.slice(0, overview ? 1 : undefined).map((item) => (
+          <Pressable
+            key={item.id}
+            accessibilityRole="button"
+            onPress={() => onOpen(item.id)}
+            style={[
+              layout.actions,
+              {
+                padding: 16,
+                borderWidth: 1,
+                borderColor: "#483a30",
+                borderRadius: 10,
+                backgroundColor: "#201e1b",
+              },
+            ]}
+          >
+            <Feather name="shield" size={26} color={colors.orange} />
+            <View style={layout.flex}>
+              <Text style={[layout.muted, { color: colors.orange }]}>
+                {overview
+                  ? copy.waiting
+                  : (item.preview.connector?.targetName ?? item.preview.targetId)}
               </Text>
-            </Pressable>
-            {operationId === operation.id && (
-              <>
-                <Text style={teamLayout.muted}>
-                  {operation.preview.connector?.environment ?? labels.project}
-                </Text>
-                <Text style={teamLayout.muted}>{labels.before}</Text>
-                <Text selectable style={teamLayout.text}>
-                  {operation.preview.before.value || labels.noValue}
-                </Text>
-                <Text style={teamLayout.muted}>{labels.after}</Text>
-                <Text selectable style={teamLayout.text}>
-                  {operation.preview.after || labels.noValue}
-                </Text>
-                {operation.status === "pending" ? (
-                  <View style={teamLayout.actions}>
-                    <Button
-                      disabled={Boolean(decision)}
-                      title={labels.approve}
-                      onPress={() => setDecision("approve")}
-                    />
-                    <Button
-                      disabled={Boolean(decision)}
-                      title={labels.reject}
-                      onPress={() => setDecision("reject")}
-                    />
-                  </View>
-                ) : (
-                  <Text style={teamLayout.muted}>{labels.status[operation.status]}</Text>
-                )}
-              </>
-            )}
-          </View>
+              <Text style={layout.heading}>{labels.tool[item.tool]}</Text>
+            </View>
+            <Feather name="chevron-right" color={colors.orange} size={19} />
+          </Pressable>
         ))}
+      {operation && (
+        <>
+          <Feather name="shield" size={42} color={colors.orange} />
+          <Text style={layout.muted}>
+            {operation.preview.connector?.environment ?? labels.project} ·{" "}
+            {operation.preview.connector?.targetName ?? operation.preview.targetId}
+          </Text>
+          <Text accessibilityRole="header" style={layout.title}>
+            {labels.tool[operation.tool]}
+          </Text>
+          <View style={layout.row}>
+            <Text style={layout.muted}>{labels.before}</Text>
+            <Text selectable style={layout.text}>
+              {operation.preview.before.value || labels.noValue}
+            </Text>
+          </View>
+          <View style={layout.notice}>
+            <Text style={layout.link}>{labels.after}</Text>
+            <Text selectable style={layout.text}>
+              {operation.preview.after || labels.noValue}
+            </Text>
+          </View>
+          <View style={layout.flex} />
+          {operation.status === "pending" ? (
+            <View style={layout.actions}>
+              {(["reject", "approve"] as const).map((action) => (
+                <Pressable
+                  key={action}
+                  accessibilityRole="button"
+                  disabled={Boolean(decision)}
+                  onPress={() => setDecision(action)}
+                  style={[
+                    layout.button,
+                    layout.flex,
+                    action === "reject" && layout.secondary,
+                    !!decision && layout.disabled,
+                  ]}
+                >
+                  <Feather
+                    name={action === "reject" ? "x" : "check"}
+                    size={19}
+                    color={action === "reject" ? colors.text : colors.ink}
+                  />
+                  <Text
+                    style={[
+                      layout.buttonText,
+                      { flexShrink: 1 },
+                      action === "reject" && { color: colors.text },
+                    ]}
+                  >
+                    {labels[action]}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : (
+            <Text accessibilityLiveRegion="polite" style={layout.link}>
+              {labels.status[operation.status]}
+            </Text>
+          )}
+        </>
+      )}
     </View>
   );
-}
-
-function isSessionExpired(error: unknown): boolean {
-  return error instanceof TeamClientError && error.issue === "sessionExpired";
 }
