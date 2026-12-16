@@ -52,11 +52,14 @@ export function TeamMemberSeat({
             <FallbackIcon size={26} />
           )}
         </span>
-        <span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">
           <strong>{member.name}</strong>
           <small className="mt-1 block text-xs text-muted">
             {member.role === "owner" ? t("member.owner") : t("member.member")} ·{" "}
             {member.executor || t("member.unspecifiedRunner")}
+            {member.workerCapabilities
+              ? ` · ${member.workerCapabilities.executorKind} v${member.workerCapabilities.runnerVersion}`
+              : ""}
           </small>
         </span>
       </span>
@@ -65,7 +68,9 @@ export function TeamMemberSeat({
           {connectionLabel}
           {primaryAssignment && ` · ${t(`taskCard.status.${assignmentStatus(primaryAssignment)}`)}`}
         </small>
-        <b className="mt-1 block text-sm">{primaryAssignment?.title ?? t("member.noTask")}</b>
+        <b className="mt-1 block text-sm [overflow-wrap:anywhere]">
+          {primaryAssignment?.title ?? t("member.noTask")}
+        </b>
       </span>
     </button>
   );

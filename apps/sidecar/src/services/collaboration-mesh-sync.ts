@@ -17,6 +17,7 @@ import type { ProviderService } from "./providers";
 import type { AsyncDocumentRepository, TaskPersistence } from "./storage/async-ports";
 import { TeamService } from "./team";
 import { loadTeamImageConnector } from "./team-image-connector";
+import { loadTeamOrderConnector } from "./team-order-connector";
 
 export async function initCollaborationWithMesh(
   port: number,
@@ -39,6 +40,7 @@ export async function initCollaborationWithMesh(
     db,
     persistence,
     loadTeamImageConnector(process.env.TEAM_IMAGE_CONNECTOR_FILE),
+    loadTeamOrderConnector(process.env.TEAM_ORDER_CONNECTOR_FILE),
   );
   return { mesh, collaboration, team };
 }

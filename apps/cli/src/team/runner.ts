@@ -20,7 +20,7 @@ import { gitCommand as git, readTeamCheckout } from "./checkout.js";
 export { runTeamProcess };
 
 export const LocalTeamRunner = z.strictObject({
-  executor: z.enum(["codex", "claude", "custom"]),
+  executor: z.enum(["codex", "claude", "gemini", "cursor", "custom"]),
   command: z.string().min(1).optional(),
   args: z.array(z.string()).max(40).default([]),
   shareExecution: z.boolean().default(false),
@@ -40,9 +40,16 @@ type Confirm = (message: string) => Promise<boolean>;
 export function localTeamConfig(path: string): LocalTeamRunner {
   return LocalTeamRunner.parse(JSON.parse(readFileSync(realpathSync(path), "utf8")));
 }
+function defaultExecutorBinary(executor: LocalTeamRunner["executor"]) {
+  if (executor === "claude") return "claude";
+  if (executor === "gemini") return "gemini";
+  if (executor === "cursor") return "cursor-agent";
+  return "codex";
+}
+
 function agentBinary(config: LocalTeamRunner): { command: string; args: string[] } {
   const { catalog } = cliTranslation("team-command");
-  let command = config.command ?? (config.executor === "claude" ? "claude" : "codex");
+  let command = config.command ?? defaultExecutorBinary(config.executor);
   if (process.platform === "win32" && !config.command) {
     const candidates = execFileSync("where.exe", [command], { encoding: "utf8", windowsHide: true })
       .trim()
@@ -186,10 +193,12 @@ export async function executeTeamTask(options: {
           ? [...binary.args, "--permission-mode", "default", prompt]
           : [...binary.args, prompt];
     const sharing = config.shareExecution && emit;
+    const transcriptExecutor =
+      config.executor === "codex" || config.executor === "claude" ? config.executor : undefined;
     const stopTranscript =
-      sharing && config.executor !== "custom"
+      sharing && transcriptExecutor
         ? watchTaskTranscript({
-            executor: config.executor,
+            executor: transcriptExecutor,
             cwd,
             emit,
           })
@@ -202,9 +211,7 @@ export async function executeTeamTask(options: {
           args,
           cwd,
           signal,
-          sharing && config.executor === "custom"
-            ? (text) => emit({ kind: "output", text })
-            : undefined,
+          sharing && !transcriptExecutor ? (text) => emit({ kind: "output", text }) : undefined,
         )) !== 0
       )
         throw new Error(catalog.agentFailed);

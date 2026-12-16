@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import { AppError, ErrorCode, httpStatusOf } from "@agentdesk/shared";
 import type { Container } from "../container";
 import { browserRoutes } from "./routes/browser";
@@ -11,6 +11,7 @@ import { agentCatalogRoutes } from "./routes/agent-catalog";
 import { missionControlRoutes } from "./routes/mission-control";
 import { collaborationRoutes } from "./routes/collaboration";
 import { meshRoutes } from "./routes/mesh";
+import { TeamCommandPlanner } from "../services/team-command-planner";
 import { teamRoutes } from "./routes/team";
 import { cliMonitorRoutes } from "./routes/cli-monitor";
 import { deployRoutes } from "./routes/deploy";
@@ -96,6 +97,18 @@ export function createApp(container: Container, options: { webRoot?: string } = 
   app.route("/api", missionControlRoutes(container));
   app.route("/api", meshRoutes(container.mesh));
   app.route("/team-api/v1", teamRoutes(container.team, { allowedOrigins: config.allowedOrigins }));
+  const planner = new TeamCommandPlanner(
+    container.team,
+    async () => (await container.providers.resolve("orchestrator"))[0],
+  );
+  // Both the local sidecar session and the project owner session are required.
+  app.post("/api/team/proposals", async (c) => {
+    const { teamToken, input } = z
+      .strictObject({ teamToken: z.string().min(1), input: z.unknown() })
+      .parse(await c.req.json());
+    const actor = await container.team.authenticate(teamToken);
+    return c.json(await planner.propose(actor, input, c.req.raw.signal));
+  });
   app.post("/api/team/rooms", async (c) =>
     c.json(await container.team.create(await c.req.json()), 201),
   );

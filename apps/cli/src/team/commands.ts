@@ -1,3 +1,4 @@
+import { observeTeamOrders } from "./surface-checks.js";
 import { randomUUID } from "node:crypto";
 import type { TeamDetail, TeamSession } from "@agentdesk/shared";
 import type { CliValues } from "../args.js";
@@ -31,6 +32,8 @@ export async function teamCommand(
   const connection = readTeamConnection(home);
   const request = <T>(path: string, data?: unknown) =>
     teamRequest<T>(connection.server, connection.token, path, data);
+  if (action === "observe")
+    return observeTeamOrders(connection, values["runner-config"], !!values.once);
   if (action === "read") {
     const detail = await request<TeamDetail>("/room");
     console.info(JSON.stringify(detail, null, 2));

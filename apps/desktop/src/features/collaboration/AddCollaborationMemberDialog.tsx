@@ -185,8 +185,9 @@ export function AddCollaborationMember({
             </div>
           ) : null}
 
-          <Field label="成员名称">
+          <Field label="成员名称" htmlFor="cc-member-name">
             <Input
+              id="cc-member-name"
               autoFocus
               maxLength={80}
               required
@@ -199,8 +200,9 @@ export function AddCollaborationMember({
             />
           </Field>
 
-          <Field label="Agent 能力">
+          <Field label="Agent 能力" htmlFor="cc-agent-role">
             <select
+              id="cc-agent-role"
               className={SELECT_CLASS}
               value={agent}
               onChange={(event) => setAgent(event.target.value as AgentName)}

@@ -1,9 +1,12 @@
+import { TeamImportLimit } from "@agentdesk/shared";
+import { teamImportRoutes } from "./team-imports";
 import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { z } from "zod";
 import { AppError, ErrorCode, TeamMobileApprovalInput } from "@agentdesk/shared";
+import type { TeamCommandPlanner } from "../../services/team-command-planner";
 import type { TeamService, TeamActor } from "../../services/team";
 import { teamOperationRoutes } from "./team-operations";
 import { teamKnowledgeRoutes } from "./team-knowledge";
@@ -21,7 +24,7 @@ const safeEqual = (left: string, right: string) => {
 };
 export function teamRoutes(
   service: TeamService,
-  options: { adminKey?: string; allowedOrigins?: string[] } = {},
+  options: { planner?: TeamCommandPlanner; adminKey?: string; allowedOrigins?: string[] } = {},
 ) {
   const app = new Hono<{ Variables: { actor: TeamActor } }>();
   let attempts = 0,
@@ -34,12 +37,12 @@ export function teamRoutes(
       allowMethods: ["GET", "POST", "OPTIONS"],
     }),
   );
-  app.use(
-    "*",
-    bodyLimit({
-      maxSize: 64 * 1024,
-      onError: (c) => c.json({ error: { message: "请求过大" } }, 413),
-    }),
+  const archivePath = "/team-api/v1/imports/archive";
+  const limit = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.body(null, 413) });
+  const jsonLimit = limit(64 * 1024),
+    archiveLimit = limit(TeamImportLimit);
+  app.use("*", (c, next) =>
+    c.req.path === archivePath ? archiveLimit(c, next) : jsonLimit(c, next),
   );
   app.use("*", async (c, next) => {
     c.header("Cache-Control", "no-store");
@@ -48,7 +51,11 @@ export function teamRoutes(
     const origin = c.req.header("origin");
     if (origin && origin !== new URL(c.req.url).origin && !options.allowedOrigins?.includes(origin))
       throw new AppError(ErrorCode.Forbidden, "来源未获授权");
-    if (c.req.method === "POST" && !c.req.header("content-type")?.startsWith("application/json"))
+    if (
+      c.req.method === "POST" &&
+      c.req.path !== archivePath &&
+      !c.req.header("content-type")?.startsWith("application/json")
+    )
       throw new AppError(ErrorCode.BadRequest, "需要 JSON 请求");
     if (Date.now() - windowStart > 60_000) {
       windowStart = Date.now();
@@ -120,6 +127,9 @@ export function teamRoutes(
     );
   });
   app.get("/room", async (c) => c.json(await service.detail(c.get("actor"))));
+  app.post("/access", async (c) =>
+    c.json(await service.changeAccess(c.get("actor"), await c.req.json())),
+  );
   app.post("/invites", async (c) => c.json(await service.invite(c.get("actor")), 201));
   app.post("/invites/revoke", async (c) => c.json(await service.revokeInvites(c.get("actor"))));
   app.post("/pairing-code", async (c) => c.json(await service.pairCode(c.get("actor")), 201));
@@ -129,8 +139,16 @@ export function teamRoutes(
       .parse(await c.req.json());
     return c.json(await service.revoke(c.get("actor"), c.req.param("id"), input.connectionOnly));
   });
+  app.route("/imports", teamImportRoutes(service.imports));
   app.route("/operations", teamOperationRoutes(service.operations));
   app.route("/knowledge", teamKnowledgeRoutes(service.knowledge));
+  app.post("/proposals", async (c) => {
+    if (!options.planner)
+      throw new AppError(ErrorCode.ProviderUnavailable, "TEAM_PLANNER_UNAVAILABLE");
+    return c.json(
+      await options.planner.propose(c.get("actor"), await c.req.json(), c.req.raw.signal),
+    );
+  });
   app.post("/messages", async (c) =>
     c.json(await service.message(c.get("actor"), await c.req.json()), 201),
   );
@@ -186,6 +204,9 @@ export function teamRoutes(
   );
   app.post("/tasks/:id/control", async (c) =>
     c.json(await service.control(c.get("actor"), c.req.param("id"), await c.req.json())),
+  );
+  app.post("/tasks/:id/reassign", async (c) =>
+    c.json(await service.reassignTask(c.get("actor"), c.req.param("id"), await c.req.json())),
   );
   app.post("/tasks/:id/progress", async (c) =>
     c.json(await service.progress(c.get("actor"), c.req.param("id"), await c.req.json())),

@@ -5,6 +5,8 @@ import {
   PrimaryTeamRepositoryId,
   TeamTaskInput,
   teamRepositories,
+  teamCan,
+  repositoryWorkerAvailable,
   type TeamMember,
   type TeamMessage,
   type TeamRoom,
@@ -99,7 +101,20 @@ export function assignTeamTaskPlan(record: TaskAssignmentRecord, plan: TeamTaskP
 
   // The caller holds the room transaction and only persists after every assignment succeeds.
   const tasks: TeamTask[] = [];
-  for (const { prerequisitePositions, ...assignment } of plan.assignments) {
+  for (const { prerequisitePositions, matchedExecutor, ...assignment } of plan.assignments) {
+    // A replay reads its receipt even after the worker has gone offline.
+    if (matchedExecutor) {
+      const member = record.members.find((candidate) => candidate.id === assignment.assigneeId);
+      const repositoryId = assignment.repositoryId ?? PrimaryTeamRepositoryId;
+      if (
+        !member ||
+        !teamCan(record.room, member, "runner") ||
+        member.executor !== matchedExecutor ||
+        !repositoryWorkerAvailable(member, repositoryId, Date.now())
+      ) {
+        throw new AppError(ErrorCode.Conflict, "TEAM_WORKER_CHANGED");
+      }
+    }
     const prerequisites = prerequisitePositions.map((position) => {
       const prerequisite = tasks[position];
       if (!prerequisite) {

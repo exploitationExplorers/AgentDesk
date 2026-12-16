@@ -1,3 +1,4 @@
+import { teamRole, teamGrant } from "@agentdesk/shared";
 import Feather from "@expo/vector-icons/Feather";
 import { useRef, useState } from "react";
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -139,7 +140,16 @@ export function TeamProject({
         )}
         {overview && detail && (
           <>
-            <ProjectBanner title={detail.room.name} subtitle={labels.live} />
+            <ProjectBanner
+              title={detail.room.name}
+              subtitle={`${labels.live} · ${labels.roles[teamRole(detail.me)]}`}
+            />
+            <Text style={layout.muted}>
+              {labels.orderScope} · {labels.testScope}{" "}
+              {labels.grants[teamGrant(detail.room, teamRole(detail.me), "testOrder")]} ·{" "}
+              {labels.productionScope}{" "}
+              {labels.grants[teamGrant(detail.room, teamRole(detail.me), "productionOrder")]}
+            </Text>
             <View style={styles.stats}>
               {stats.map(({ label, value }, index) => (
                 <Pressable

@@ -57,7 +57,11 @@
     "noValue": "空",
     "approve": "批准提案",
     "reject": "拒绝提案",
-    "tool": { "project.goal.update": "更新项目目标", "record.image.update": "更新记录图片" },
+    "tool": {
+      "project.goal.update": "更新项目目标",
+      "record.image.update": "更新记录图片",
+      "record.order.update": "调整目录排序"
+    },
     "status": {
       "approved": "已批准",
       "rejected": "已拒绝",
@@ -93,5 +97,20 @@
     "files": "文件",
     "check": "检查",
     "notice": "通知"
+  },
+  "roles": {
+    "owner": "项目负责人",
+    "member": "普通成员",
+    "operations": "运营人员",
+    "product": "产品经理",
+    "engineering": "研发工程师"
+  },
+  "orderScope": "排序提案",
+  "testScope": "测试",
+  "productionScope": "正式",
+  "grants": {
+    "review": "负责人审批",
+    "deny": "禁止",
+    "allow": "允许"
   }
 }

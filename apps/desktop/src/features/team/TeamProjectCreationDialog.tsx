@@ -36,14 +36,18 @@ const projectIconClass =
   "grid size-9 shrink-0 place-items-center rounded-lg bg-brand/10 text-brand";
 
 type TeamProjectCreationDialogProps = {
+  existingSessions?: TeamSession[];
   onClose: () => void;
   onCreated: (session: TeamSession) => void;
+  onOpenExisting?: (session: TeamSession) => void;
   returnFocus: () => void;
 };
 
 export function TeamProjectCreationDialog({
+  existingSessions,
   onClose,
   onCreated,
+  onOpenExisting,
   returnFocus,
 }: TeamProjectCreationDialogProps) {
   const { t } = useTranslation("team");
@@ -253,7 +257,19 @@ export function TeamProjectCreationDialog({
             >
               {t("projectForm.template.choose")}
             </h3>
-            <TeamProjectTemplatePicker preview={preview} onPreviewChange={setPreview} />
+            <TeamProjectTemplatePicker
+              preview={preview}
+              onPreviewChange={setPreview}
+              existingSessions={existingSessions}
+              onOpenExisting={
+                onOpenExisting
+                  ? (session) => {
+                      onOpenExisting(session);
+                      onClose();
+                    }
+                  : undefined
+              }
+            />
           </section>
           <section hidden={!detailsVisible} className="min-w-0 motion-safe:animate-fade-in">
             <h3 className="mb-3 text-base font-semibold">{t("projectForm.steps.details")}</h3>

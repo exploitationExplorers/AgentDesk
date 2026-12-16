@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useMutation } from "@tanstack/react-query";
 import type { TeamDetail, TeamMessage, TeamTaskInput, TeamTaskPlanInput } from "@agentdesk/shared";
 import { PrimaryTeamRepositoryId, teamRepositories } from "@agentdesk/shared";
+import { TeamWorkerMatch } from "./TeamWorkerMatch";
 import { TeamTaskForm } from "./TeamTaskForm";
 import { TeamHttpError, teamErrorMessage, teamRequest } from "./team-api";
 import { planDraftKey, readPlanDraft, savePlanDraft, type TeamPlanDraft } from "./team-plan-draft";
@@ -46,7 +47,10 @@ export function TeamTaskPlanEditor({
       onConfirmed();
     },
     onError: (error, plan) => {
-      if (error instanceof TeamHttpError && error.status === 400) {
+      if (
+        error instanceof TeamHttpError &&
+        (error.status === 400 || error.serverMessage === "TEAM_WORKER_CHANGED")
+      ) {
         persist({ ...plan, submitted: false });
       }
     },
@@ -77,17 +81,22 @@ export function TeamTaskPlanEditor({
       <blockquote className="border-l-2 border-border pl-3 text-sm text-muted">
         {source.content}
       </blockquote>
+      {!draft.submitted && assignments.length === 0 && (
+        <TeamWorkerMatch team={team} source={source} onMatch={editAssignments} />
+      )}
       <ol className="list-inside list-decimal divide-y divide-border">
         {assignments.map((task, position) => (
           <li key={position} className="py-2">
             <strong>{task.title}</strong>
             <p className="text-sm text-muted">
-              {team.members.find((member) => member.id === task.assigneeId)?.name} ·{" "}
-              {
-                repositories.find(
-                  (repository) => repository.id === (task.repositoryId ?? PrimaryTeamRepositoryId),
-                )?.name
-              }
+              {team.members.find((member) => member.id === task.assigneeId)?.name}
+              {task.matchedExecutor ? ` · ${task.matchedExecutor}` : ""} ·{" "}
+              {task.repositoryId === PrimaryTeamRepositoryId
+                ? t("projectForm.template.primaryRepository")
+                : repositories.find(
+                    (repository) =>
+                      repository.id === (task.repositoryId ?? PrimaryTeamRepositoryId),
+                  )?.name}
             </p>
             <p className="text-sm whitespace-pre-wrap">{task.instructions}</p>
             <p className="text-sm text-muted">
@@ -124,7 +133,14 @@ export function TeamTaskPlanEditor({
           </button>
         </div>
       )}
-      {confirm.isError && <p role="alert">{teamErrorMessage(confirm.error, t("error"))}</p>}
+      {confirm.isError && (
+        <p role="alert">
+          {confirm.error instanceof TeamHttpError &&
+          confirm.error.serverMessage === "TEAM_WORKER_CHANGED"
+            ? t("command.changed")
+            : teamErrorMessage(confirm.error, t("error"))}
+        </p>
+      )}
       {storageError && <p role="alert">{t("plan.saveFailed")}</p>}
       {!draft.submitted && assignments.length < 20 && (
         <>

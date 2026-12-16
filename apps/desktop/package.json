@@ -18,6 +18,7 @@
     "app:bundle": "pnpm --filter @agentdesk/sidecar build && tauri build --config src-tauri/tauri.release.conf.json",
     "e2e": "playwright test",
     "e2e:image-operations": "playwright test --config playwright.image-operations.config.ts",
+    "e2e:team-imports": "playwright test --config playwright.team-imports.config.ts",
     "perf:ui": "tsx scripts/measure-ui-performance.ts",
     "test:cli-workbench": "tsx scripts/test-cli-workbench.ts",
     "screenshots": "tsx scripts/capture-readme.ts",

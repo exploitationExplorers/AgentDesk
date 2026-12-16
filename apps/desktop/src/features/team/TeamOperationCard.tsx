@@ -1,3 +1,4 @@
+import { TeamSurfaceResults } from "./TeamSurfaceResults";
 import type { TeamDetail, TeamOperation, TeamOperationAction } from "@agentdesk/shared";
 import { useTranslation } from "react-i18next";
 import { TeamOperationsHandoffSummary } from "./TeamOperationsHandoffSummary";
@@ -23,7 +24,7 @@ export function TeamOperationCard({
   const time = (at: string) => new Date(at).toLocaleString(i18n.language);
   const source = detail.messages.find((message) => message.id === operation.sourceMessageId);
   const owner = detail.me.role === "owner";
-  const { connector, handoff, restoresOperationId } = operation.preview;
+  const { connector, handoff, restoresOperationId, order } = operation.preview;
   const canVerify = operation.status === "executing" || operation.status === "needs_review";
   return (
     <article className="team-task team-operation">
@@ -31,10 +32,14 @@ export function TeamOperationCard({
         <h3>
           {t(
             restoresOperationId
-              ? "operations.title.restoreImage"
-              : connector
-                ? "operations.title.updateImage"
-                : "operations.title.updateGoal",
+              ? order
+                ? "operations.title.restoreOrder"
+                : "operations.title.restoreImage"
+              : order
+                ? "operations.title.updateOrder"
+                : connector
+                  ? "operations.title.updateImage"
+                  : "operations.title.updateGoal",
           )}
         </h3>
         <span role="status">{t(`operations.status.${operation.status}`)}</span>
@@ -62,11 +67,41 @@ export function TeamOperationCard({
         <p className="team-muted">
           {t("operations.connectorTarget", {
             name: connector.name,
-            environment: t("operations.testEnvironment"),
+            environment:
+              connector.environment === "production"
+                ? t("operations.productionEnvironment")
+                : t("operations.testEnvironment"),
             target: connector.targetName,
             id: operation.preview.targetId,
           })}
         </p>
+      ) : null}
+      <TeamSurfaceResults operation={operation} />
+      {order ? (
+        <div className="space-y-1 rounded-lg border border-border bg-surface-2 p-3 text-xs">
+          <p className="font-medium text-fg">
+            {t("operations.order.positionChange", {
+              before: order.beforePosition,
+              after: order.afterPosition,
+              total: order.target.totalCount,
+            })}
+          </p>
+          <p className="text-muted">
+            {t("operations.order.anchorSummary", {
+              name: order.anchor.name,
+              position: order.anchor.position,
+              field: order.orderField,
+              value: order.anchor.orderValue,
+            })}
+          </p>
+          <p className="text-muted">
+            {t("operations.order.changedFields", { fields: order.changedFields.join(", ") })} ·{" "}
+            {order.preservedFieldsNote}
+          </p>
+          <p className="text-muted">
+            {t("operations.order.basis")}: {order.basis}
+          </p>
+        </div>
       ) : null}
       {restoresOperationId ? (
         <p className="team-muted [overflow-wrap:anywhere]">
@@ -142,6 +177,28 @@ export function TeamOperationCard({
                 <dt>{t("operations.readback")}</dt>
                 <dd>{operation.execution.observed.value || t("operations.unset")}</dd>
               </div>
+              {operation.execution.orderReadback ? (
+                <div>
+                  <dt>{t("operations.order.receiptId")}</dt>
+                  <dd className="space-y-1 text-xs">
+                    <p>
+                      {t("operations.order.readbackSummary", {
+                        observedPos: operation.execution.orderReadback.observedPosition,
+                        expectedPos: operation.execution.orderReadback.expectedPosition,
+                        observedValue: operation.execution.orderReadback.observedValue,
+                      })}
+                    </p>
+                    {operation.execution.orderReadback.nonTargetFieldsPreserved ? (
+                      <p className="text-muted">{t("operations.order.nonTargetPreserved")}</p>
+                    ) : null}
+                    {operation.execution.orderReadback.receiptId ? (
+                      <code className="break-all">
+                        {operation.execution.orderReadback.receiptId}
+                      </code>
+                    ) : null}
+                  </dd>
+                </div>
+              ) : null}
             </dl>
           ) : null}
         </div>

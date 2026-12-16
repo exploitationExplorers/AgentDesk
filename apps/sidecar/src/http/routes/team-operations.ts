@@ -10,8 +10,15 @@ export function teamOperationRoutes(service: TeamOperations) {
     const query = TeamOperationListQuery.parse(c.req.query());
     return c.json(await service.list(c.get("actor"), query));
   });
+  app.get("/checks/next", async (c) => c.json(await service.checks.next(c.get("actor"))));
+  app.post("/checks/result", async (c) =>
+    c.json(await service.checks.submit(c.get("actor"), await c.req.json())),
+  );
   app.get("/image-records", async (c) =>
     c.json(await service.searchImageRecords(c.get("actor"), c.req.query("name"))),
+  );
+  app.post("/order-preview", async (c) =>
+    c.json(await service.previewOrder(c.get("actor"), await c.req.json())),
   );
   app.post("/", async (c) =>
     c.json(await service.request(c.get("actor"), await c.req.json()), 201),

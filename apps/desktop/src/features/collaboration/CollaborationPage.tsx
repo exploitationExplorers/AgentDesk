@@ -6,10 +6,11 @@ import type {
   CollaborationRoomDetail,
 } from "@agentdesk/shared";
 import { Button, EmptyState } from "@agentdesk/ui";
-import { Check, Globe, MessageSquarePlus, RefreshCw } from "lucide-react";
+import { Globe, MessageSquarePlus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readTeamSessions } from "../team/team-api";
 import { collaborationApi } from "./collaboration-api";
+import { CollaborationDecision } from "./CollaborationDecision";
 import { CollaborationAvatar } from "./CollaborationAvatar";
 import {
   AddCollaborationMember,
@@ -196,10 +197,10 @@ export function CollaborationPage() {
     inputRef.current?.focus();
   }
 
-  function handleSubmit() {
+  function handleSubmit(messageOnly: boolean) {
     if (!draft.trim() || !activeRoomId || action.isPending) return;
     setPulseKey((k) => k + 1);
-    perform(active ? "message" : "discuss", draft);
+    perform(active || messageOnly || !remainingRounds ? "message" : "discuss", draft);
   }
 
   return (
@@ -274,36 +275,11 @@ export function CollaborationPage() {
                 ))}
 
                 {room.status === "awaiting_decision" ? (
-                  <div className="cc-decision-card flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <div className="text-[13.5px] font-semibold text-fg">
-                        ✨ 本轮多 Agent 讨论已完成，等待你拍板
-                      </div>
-                      <div className="mt-0.5 text-[12px] text-muted">
-                        采纳当前共识结论，或要求群内智能体继续深入辩论与核验。
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={action.isPending}
-                        onClick={() => perform("continue")}
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                        继续讨论
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        disabled={action.isPending}
-                        onClick={() => perform("agree")}
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                        采纳结论
-                      </Button>
-                    </div>
-                  </div>
+                  <CollaborationDecision
+                    pending={action.isPending}
+                    canContinue={remainingRounds && configured}
+                    onDecision={perform}
+                  />
                 ) : null}
 
                 {action.error ? (
@@ -335,6 +311,8 @@ export function CollaborationPage() {
 
             {/* Bloome-style @Mention Bar & Glass Composer */}
             <CollaborationComposer
+              key={room.id}
+              allowDiscussion={!active && remainingRounds && configured}
               inputRef={inputRef}
               draft={draft}
               replyTo={replyTo}

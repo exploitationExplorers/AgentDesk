@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowDown, BookOpen, Bot, ExternalLink, Pin, RefreshCw, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { Project } from "@agentdesk/shared";
+import { TeamProjectTemplate, type Project } from "@agentdesk/shared";
 import { Badge, Button, Drawer } from "@agentdesk/ui";
 import { api } from "../../../lib/api";
 import { useUi } from "../../../stores/ui";
@@ -43,6 +43,23 @@ export function ProjectDrawer({
     project.host && project.owner
       ? `https://${project.host}/${project.owner}/${project.repo}`
       : null;
+  const template = TeamProjectTemplate.safeParse({
+    version: 1,
+    name: project.name,
+    goal: project.name,
+    repository: webUrl,
+    baseRevision: project.lastCommit?.hash,
+  });
+  function exportTemplate() {
+    if (!template.success) return;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([JSON.stringify(template.data, null, 2)], { type: "application/json" }),
+    );
+    link.download = "agentdesk-team.json";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
   return (
     <Drawer
       open
@@ -62,6 +79,11 @@ export function ProjectDrawer({
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
             <LaunchButtons project={project} size="md" />
+            {template.success && (
+              <Button variant="secondary" title={t("drawer.exportHint")} onClick={exportTemplate}>
+                {t("drawer.exportTeam")}
+              </Button>
+            )}
             <Button variant="secondary" onClick={onKnowledge}>
               <BookOpen className="h-3.5 w-3.5" />
               {t("drawer.knowledge")}

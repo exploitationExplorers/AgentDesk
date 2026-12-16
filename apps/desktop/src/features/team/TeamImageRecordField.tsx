@@ -22,7 +22,7 @@ export function TeamImageRecordField({
   onChange: (id: string) => void;
 }) {
   const { t } = useTranslation("team");
-  const [mode, setMode] = useState("name");
+  const [mode, setMode] = useState(value ? "id" : "name");
   const [draft, setDraft] = useState("");
   const [submitted, setSubmitted] = useState("");
   const byName = searchByName && mode === "name";

@@ -3,12 +3,18 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { ZodError } from "zod";
 import { AppError, ErrorCode, httpStatusOf } from "@agentdesk/shared";
 import type { TeamService } from "./services/team";
+import { TeamCommandPlanner, type CommandModel } from "./services/team-command-planner";
 import { teamRoutes } from "./http/routes/team";
 
 /** 独立公网入口不挂载 sidecar 的 Provider、文件、Shell 或本机审批接口。 */
 export function createTeamApp(
   service: TeamService,
-  options: { adminKey: string; webRoot?: string; publicOrigin?: string },
+  options: {
+    commandModel?: CommandModel;
+    adminKey: string;
+    webRoot?: string;
+    publicOrigin?: string;
+  },
 ) {
   const app = new Hono();
   app.use("*", async (c, next) => {
@@ -16,7 +22,7 @@ export function createTeamApp(
     c.header("Referrer-Policy", "no-referrer");
     c.header(
       "Content-Security-Policy",
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     );
     return next();
   });
@@ -32,10 +38,14 @@ export function createTeamApp(
     "/team-api/v1",
     teamRoutes(service, {
       adminKey: options.adminKey,
+      planner: options.commandModel
+        ? new TeamCommandPlanner(service, options.commandModel)
+        : undefined,
       allowedOrigins: options.publicOrigin ? [options.publicOrigin] : [],
     }),
   );
   if (options.webRoot) {
+    app.get("/agentdesk.svg", serveStatic({ root: options.webRoot }));
     app.get("/assets/*", serveStatic({ root: options.webRoot }));
     app.get("/reference/*", serveStatic({ root: options.webRoot }));
     app.get("/", serveStatic({ path: `${options.webRoot}/index.html` }));

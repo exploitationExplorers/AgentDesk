@@ -1,0 +1,27 @@
+import type {
+  TeamImportHistoryEntry,
+  TeamImportReport,
+  TeamRoom,
+  TeamMember,
+  TeamMessage,
+} from "@agentdesk/shared";
+import type { LeasedTask } from "./team-task-lease";
+export type RoomRecord = {
+  id: string;
+  room: TeamRoom;
+  goalRevision?: string;
+  latestImport?: TeamImportReport & { digest: string; binding: string };
+  importHistory?: TeamImportHistoryEntry[];
+  members: TeamMember[];
+  messages: TeamMessage[];
+  tasks: LeasedTask[];
+  receipts: Record<string, { fingerprint: string; messageId: string }>;
+  planReceipts?: Record<string, { fingerprint: string; taskIds: string[] }>;
+};
+export type TeamActor = {
+  roomId: string;
+  memberId: string;
+  kind: "human" | "agent";
+  credentialId?: string;
+  deviceId?: string;
+};

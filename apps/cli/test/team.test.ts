@@ -54,7 +54,16 @@ test("team work --once claims only the configured repository and restores signal
       assert.equal(url, `${server}/team-api/v1/claim`);
       assert.equal(options.method, "POST");
       assert.equal(new Headers(options.headers).get("Authorization"), `Bearer ${token}`);
-      assert.equal(options.body, JSON.stringify({ repository }));
+      assert.deepEqual(JSON.parse(String(options.body)), {
+        repository,
+        capabilities: {
+          runnerVersion: "0.1.4",
+          protocolVersion: 1,
+          executorKind: "custom",
+          tools: ["Test"],
+          shareExecution: false,
+        },
+      });
       return Response.json(null);
     },
   );

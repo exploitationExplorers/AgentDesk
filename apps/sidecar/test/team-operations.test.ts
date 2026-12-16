@@ -37,7 +37,10 @@ async function fixture() {
   return { owner, root, member, human, agent, bot };
 }
 
-function proposal(value: string, sourceMessageId?: string): TeamOperationInput {
+function proposal(
+  value: string,
+  sourceMessageId?: string,
+): Extract<TeamOperationInput, { tool: "project.goal.update" }> {
   return { requestId: randomUUID(), tool: "project.goal.update", value, sourceMessageId };
 }
 

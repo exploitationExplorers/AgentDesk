@@ -1,3 +1,5 @@
+import { TeamImportStage } from "./team-import";
+import { TeamAccessPolicy, TeamBusinessRole, TeamMount } from "./team-access";
 import { z } from "zod";
 import { ProjectKnowledgeReference } from "./project-knowledge";
 
@@ -61,6 +63,7 @@ export const TeamProjectTemplateFileLimit = 64 * 1024;
 export const TeamRoom = TeamRoomInput.omit({ ownerName: true }).extend({
   id: Id,
   ownerId: Id,
+  access: TeamAccessPolicy.optional(),
   createdAt: z.string(),
   additionalRepositories: z.array(TeamRepositoryBinding).optional(),
 });
@@ -77,16 +80,27 @@ export function teamRepositories(room: TeamRoom): TeamRepositoryBinding[] {
     ...(room.additionalRepositories ?? []),
   ];
 }
+export const TeamWorkerCapabilities = z.strictObject({
+  runnerVersion: Text.max(40),
+  protocolVersion: z.number().int().min(1).max(10).default(1),
+  executorKind: z.enum(["codex", "claude", "gemini", "cursor", "custom"]),
+  tools: z.array(Text.max(40)).max(20).default([]),
+  shareExecution: z.boolean().default(false),
+});
+export type TeamWorkerCapabilities = z.infer<typeof TeamWorkerCapabilities>;
 export const TeamMember = z.object({
   id: Id,
   roomId: Id,
   name: z.string(),
   role: z.enum(["owner", "member"]),
+  businessRole: TeamBusinessRole.optional(),
+  mount: TeamMount.optional(),
   revoked: z.boolean(),
   connectedAt: z.string().optional(),
   executor: z.string().optional(),
   workerSeenAt: z.string().optional(),
   workerRepositorySeenAt: z.record(Id, z.iso.datetime()).optional(),
+  workerCapabilities: TeamWorkerCapabilities.optional(),
 });
 export type TeamMember = z.infer<typeof TeamMember>;
 export const TeamSession = z.object({ token: z.string(), member: TeamMember, room: TeamRoom });
@@ -105,6 +119,35 @@ export const TeamMessage = TeamMessageInput.omit({ requestId: true }).extend({
   id: Id,
   roomId: Id,
   taskId: z.uuid().optional(),
+  importReceipt: z
+    .object({
+      id: z.uuid(),
+      stage: TeamImportStage,
+      fixes: z.number(),
+      warnings: z.number(),
+      rows: z.number(),
+      failed: z.number().optional(),
+    })
+    .optional(),
+  operationReceipt: z
+    .object({
+      operationId: z.uuid(),
+      tool: z.enum(["project.goal.update", "record.image.update", "record.order.update"]),
+      status: z.enum([
+        "pending",
+        "approved",
+        "rejected",
+        "revoked",
+        "executing",
+        "needs_review",
+        "completed",
+        "conflicted",
+      ]),
+      environment: z.enum(["test", "production"]).optional(),
+      restoration: z.boolean(),
+      check: z.object({ surface: z.enum(["web", "app", "api"]), matches: z.boolean() }).optional(),
+    })
+    .optional(),
   seq: z.number().int().positive(),
   authorId: Id,
   authorKind: z.enum(["human", "agent", "system"]),
@@ -128,6 +171,7 @@ export const TeamTaskPlanInput = z.strictObject({
   assignments: z
     .array(
       TeamTaskInput.omit({ sourceMessageId: true }).extend({
+        matchedExecutor: Text.max(80).optional(),
         prerequisitePositions: z.array(z.number().int().min(0).max(19)).max(19).default([]),
       }),
     )
@@ -177,7 +221,15 @@ export const TeamDetail = z.object({
 });
 export type TeamDetail = z.infer<typeof TeamDetail>;
 export const TeamCredentialInput = z.strictObject({ code: Text.max(256), name: Text.max(80) });
-export const TeamClaimInput = z.strictObject({ repository: TeamRepository.optional() });
+export const TeamClaimInput = z.strictObject({
+  repository: TeamRepository.optional(),
+  capabilities: TeamWorkerCapabilities.optional(),
+});
+export const TeamTaskReassignInput = z.strictObject({
+  assigneeId: Id,
+  note: Text.max(500).optional(),
+});
+export type TeamTaskReassignInput = z.infer<typeof TeamTaskReassignInput>;
 export const TeamClaim = z.object({
   task: TeamTask,
   lease: z.string(),

@@ -79,8 +79,9 @@ export function CreateCollaborationRoom({
           if (!create.isPending) create.mutate();
         }}
       >
-        <Field label="群名称">
+        <Field label="群名称" htmlFor="cc-room-name">
           <Input
+            id="cc-room-name"
             autoFocus
             required
             maxLength={100}
@@ -90,8 +91,9 @@ export function CreateCollaborationRoom({
           />
         </Field>
 
-        <Field label="这次一起讨论什么？">
+        <Field label="这次一起讨论什么？" htmlFor="cc-room-topic">
           <Textarea
+            id="cc-room-topic"
             required
             maxLength={12000}
             rows={3}
@@ -190,8 +192,9 @@ export function CreateCollaborationRoom({
           )}
         </div>
 
-        <Field label="最多讨论轮数">
+        <Field label="最多讨论轮数" htmlFor="cc-rounds">
           <select
+            id="cc-rounds"
             className={SELECT_CLASS}
             value={maxRounds}
             onChange={(event) => setMaxRounds(Number(event.target.value))}

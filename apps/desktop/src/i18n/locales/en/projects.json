@@ -112,7 +112,9 @@
     "recentCommits": "Recent commits",
     "claudeSessions": "Claude Code sessions",
     "messageCount": "Messages: {{count}}",
-    "emptySessions": "No Claude Code sessions for this project yet"
+    "emptySessions": "No Claude Code sessions for this project yet",
+    "exportTeam": "Export team template",
+    "exportHint": "Import when creating a team project. Includes name, editable goal, HTTPS repository and commit only."
   },
   "commit": {
     "pushed": "Pushed",

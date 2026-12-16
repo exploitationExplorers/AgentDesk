@@ -112,7 +112,9 @@
     "recentCommits": "最近提交",
     "claudeSessions": "Claude Code 会话",
     "messageCount": "{{count}} 条",
-    "emptySessions": "这个项目还没有 Claude Code 会话"
+    "emptySessions": "这个项目还没有 Claude Code 会话",
+    "exportTeam": "导出团队中控模板",
+    "exportHint": "在独立团队站创建项目时导入。仅包含项目名称、可编辑目标、HTTPS 仓库地址和提交版本。"
   },
   "commit": {
     "pushed": "已推送",

@@ -1,27 +1,49 @@
 import { useRef, useState } from "react";
 import { Button, cn } from "@agentdesk/ui";
-import { FileJson, GitBranch } from "lucide-react";
+import { AlertTriangle, FileJson, GitBranch } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { TeamProjectTemplate, TeamProjectTemplateFileLimit } from "@agentdesk/shared";
+import {
+  TeamProjectTemplate,
+  TeamProjectTemplateFileLimit,
+  type TeamSession,
+} from "@agentdesk/shared";
 
 export type TeamProjectTemplatePreview =
   | { status: "empty" | "reading" | "invalid" }
   | { status: "ready"; template: TeamProjectTemplate; fileName: string };
 
+function normalizeRepo(value: string) {
+  return value
+    .trim()
+    .replace(/\.git$/i, "")
+    .replace(/\/+$/, "")
+    .toLowerCase();
+}
+
 type TeamProjectTemplatePickerProps = {
   preview: TeamProjectTemplatePreview;
   onPreviewChange: (preview: TeamProjectTemplatePreview) => void;
+  existingSessions?: TeamSession[];
+  onOpenExisting?: (session: TeamSession) => void;
 };
 
 export function TeamProjectTemplatePicker({
   preview,
   onPreviewChange,
+  existingSessions = [],
+  onOpenExisting,
 }: TeamProjectTemplatePickerProps) {
   const { t } = useTranslation("team", { keyPrefix: "projectForm.template" });
   const fileInput = useRef<HTMLInputElement>(null);
   const selectedFile = useRef<File | undefined>(undefined);
   const [dragging, setDragging] = useState(false);
   const ready = preview.status === "ready";
+  const matchingSession = ready
+    ? existingSessions.find(
+        (item) =>
+          normalizeRepo(item.room.repository) === normalizeRepo(preview.template.repository),
+      )
+    : undefined;
 
   async function readTemplate(file: File) {
     selectedFile.current = file;
@@ -138,6 +160,30 @@ export function TeamProjectTemplatePicker({
               </li>
             ))}
           </ul>
+          <p className="rounded-lg bg-surface-2 px-2.5 py-2 text-xs text-muted">
+            {t("migrationScope")}
+          </p>
+          {matchingSession && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/35 bg-amber-400/10 px-3 py-2 text-xs text-amber-200"
+            >
+              <span className="flex items-center gap-2">
+                <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
+                {t("duplicateFound", { name: matchingSession.room.name })}
+              </span>
+              {onOpenExisting && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onOpenExisting(matchingSession)}
+                >
+                  {t("openExisting")}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

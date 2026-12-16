@@ -56,15 +56,15 @@ export function TeamProjectNavigation({
           {sessions.map((item) => (
             <button
               key={item.room.id}
-              className={`cc-room-item ${selectedRoomId === item.room.id ? "is-selected" : ""}`}
+              className={`cc-room-item flex items-center gap-2 text-left ${selectedRoomId === item.room.id ? "is-selected" : ""}`}
               onClick={() => onSelectRoom(item.room.id)}
             >
               <span className="cc-room-icon">
                 <Users size={20} />
               </span>
-              <span>
-                <b>{item.room.name}</b>
-                <small>
+              <span className="grid min-w-0 gap-1">
+                <b className="truncate">{item.room.name}</b>
+                <small className="truncate text-muted">
                   {item.member.name} · {t("page.teamProject")}
                 </small>
               </span>
@@ -74,5 +74,27 @@ export function TeamProjectNavigation({
         </div>
       </aside>
     </>
+  );
+}
+
+export function TeamProjectStart({
+  onCreate,
+  onJoin,
+}: Pick<TeamProjectNavigationProps, "onCreate" | "onJoin">) {
+  const { t } = useTranslation("team");
+  return (
+    <div className="cc-empty-state">
+      <h1>{t("page.emptyTitle")}</h1>
+      <div className="cc-pair-card">
+        <h2>{t("page.emptyHeading")}</h2>
+        <p>{t("page.emptyDescription")}</p>
+        <button className="cc-primary" onClick={onCreate}>
+          {t("page.createRoom")}
+        </button>
+        <button className="cc-text-button" onClick={onJoin}>
+          {t("page.haveInvite")}
+        </button>
+      </div>
+    </div>
   );
 }

@@ -28,6 +28,13 @@ export async function workOnTeamTasks(connection: TeamConnection, values: CliVal
     while (!shutdown.signal.aborted) {
       const raw = await teamRequest<unknown>(connection.server, connection.token, "/claim", {
         repository: checkout.origin,
+        capabilities: {
+          runnerVersion: "0.1.4",
+          protocolVersion: 1,
+          executorKind: config.executor,
+          tools: config.checks.map((check) => check.name).slice(0, 20),
+          shareExecution: config.shareExecution,
+        },
       });
       const claim = raw === null ? null : TeamClaim.parse(raw);
       if (!claim) {

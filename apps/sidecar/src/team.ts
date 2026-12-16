@@ -1,10 +1,13 @@
+import { loadTeamImports } from "./services/team-import-connector";
 import { readFileSync, mkdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { serve } from "@hono/node-server";
 import { openDatabase } from "./db/client";
 import { TeamService } from "./services/team";
 import { createTeamApp } from "./team-app";
+import { loadTeamCommandModel } from "./services/team-command-model";
 import { loadTeamImageConnector } from "./services/team-image-connector";
+import { loadTeamOrderConnector } from "./services/team-order-connector";
 
 const keyFile = process.env.TEAM_ADMIN_KEY_FILE;
 if (!keyFile) throw new Error("TEAM_ADMIN_KEY_FILE is required");
@@ -27,9 +30,12 @@ const app = createTeamApp(
     database.db,
     undefined,
     loadTeamImageConnector(process.env.TEAM_IMAGE_CONNECTOR_FILE),
+    loadTeamOrderConnector(process.env.TEAM_ORDER_CONNECTOR_FILE),
+    loadTeamImports(process.env.TEAM_IMPORT_CONNECTOR_FILE),
   ),
   {
     adminKey,
+    commandModel: loadTeamCommandModel(process.env.TEAM_PLANNER_FILE),
     publicOrigin,
     webRoot: process.env.TEAM_WEB_ROOT ? resolve(process.env.TEAM_WEB_ROOT) : undefined,
   },

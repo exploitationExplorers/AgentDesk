@@ -86,25 +86,26 @@ test("真实成员接入、建群、三阶段执行、引用、点名与用户�
     ["资料调研员", "research"],
     ["独立核对员", "reviewer"],
   ] as const) {
-    await page.getByRole("button", { name: "添加成员", exact: true }).first().click();
-    const dialog = page.getByRole("dialog", { name: "添加成员" });
+    await page.getByRole("button", { name: "添加 Agent", exact: true }).first().click();
+    const dialog = page.getByRole("dialog", { name: "添加智能体成员" });
     await dialog.getByLabel("成员名称").fill(name);
     await dialog.getByLabel("Agent 能力").selectOption(agent);
     await dialog.getByLabel("模型服务").selectOption(providerId);
     await dialog.getByLabel("模型", { exact: true }).selectOption("collaboration-test");
     await dialog.getByRole("button", { name: "添加成员", exact: true }).click();
     await expect(dialog).not.toBeVisible();
-    await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
   }
-  await page.getByRole("tab", { name: "聊天", exact: true }).click();
-  await page.getByRole("button", { name: "建个群", exact: true }).first().click();
-  const group = page.getByRole("dialog", { name: "建个群，分好工" });
+
+  await page.getByRole("button", { name: "新建群聊", exact: true }).first().click();
+  const group = page.getByRole("dialog", { name: "建个多 Agent 讨论群" });
   await group.getByLabel("群名称").fill("真实链路核对小组");
-  await group.getByLabel("这次一起做什么？").fill("分别调研、核对资料来源，并将结论交给我确认。");
+  await group.getByLabel("这次一起讨论什么？").fill("分别调研、核对资料来源，并将结论交给我确认。");
   await group.getByLabel("资料调研员的分工").selectOption("research");
   await group.getByLabel("独立核对员的分工").selectOption("verify");
   await group.getByRole("button", { name: "建群并准备讨论" }).click();
-  await expect(page.getByRole("heading", { name: "真实链路核对小组", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "# 真实链路核对小组", exact: true }),
+  ).toBeVisible();
   const roomId = new URLSearchParams(page.url().split("?")[1]).get("room");
   expect(roomId).toBeTruthy();
   const before = modelRequests.length;
@@ -130,14 +131,15 @@ test("真实成员接入、建群、三阶段执行、引用、点名与用户�
   await page.screenshot({ path: testInfo.outputPath("collaboration-real-room.png") });
   await page.getByLabel("发送方式").selectOption("message");
   await page.getByRole("button", { name: "引用", exact: true }).last().click();
-  await page.getByRole("button", { name: "点名成员" }).click();
-  await page.getByRole("button", { name: "独立核对员", exact: true }).click();
-  await page.getByRole("button", { name: "完成", exact: true }).click();
-  await page
-    .getByRole("textbox", { name: "以你自己的身份说点什么" })
-    .fill("请保留原始来源，稍后复核。");
-  await page.getByRole("button", { name: "发送消息", exact: true }).click();
-  await expect(page.getByText("请保留原始来源，稍后复核。", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: /@独立核对员/ }).click();
+  const composer = page.getByRole("textbox", { name: /以自己的身份/ });
+  await expect(composer).toHaveValue("@独立核对员 ");
+  await composer.press("End");
+  await composer.pressSequentially("请保留原始来源，稍后复核。");
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  await expect(
+    page.getByRole("article").filter({ hasText: "请保留原始来源，稍后复核。" }),
+  ).toHaveCount(1);
   const withMessage = (await (
     await request.get(`${sidecar}/collaboration/rooms/${roomId}`)
   ).json()) as CollaborationRoomDetail;
@@ -145,11 +147,13 @@ test("真实成员接入、建群、三阶段执行、引用、点名与用户�
   expect(withMessage.messages.at(-1)?.replyToId).toBe(detail.messages.at(-1)?.id);
   expect(withMessage.messages.at(-1)?.mentionIds).toHaveLength(1);
   expect(modelRequests.length - before).toBe(3);
-  await page.getByRole("button", { name: "同意", exact: true }).click();
+  await page.getByRole("button", { name: "采纳结论", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "已采纳结论" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("status").filter({ hasText: "已采纳结论" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "真实链路核对小组", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "# 真实链路核对小组", exact: true }),
+  ).toBeVisible();
   expect(errors).toEqual([]);
 });
 

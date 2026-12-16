@@ -1,0 +1,132 @@
+import type { ReactNode } from "react";
+import { teamGrant, teamRole, type TeamDetail } from "@agentdesk/shared";
+import { useTranslation } from "react-i18next";
+import { isTeamHost } from "../team-api";
+import type { TeamProjectView } from "../TeamProjectTabs";
+
+export interface CommandNavigationProps {
+  team: TeamDetail;
+  switcher: ReactNode;
+  navigate: (view: TeamProjectView) => void;
+  openAgents: (id?: string) => void;
+}
+export function CommandNavigation({
+  team,
+  switcher,
+  navigate,
+  openAgents,
+  toggle,
+  active = "command",
+}: CommandNavigationProps & { toggle: () => void; active?: TeamProjectView }) {
+  const { t } = useTranslation("team");
+  return (
+    <>
+      <header className="topbar">
+        <div className="brand-group">
+          <div className="brand-logo">
+            <img src="/agentdesk.svg" alt="" />
+            <span>{t("access.brand")}</span>
+          </div>
+          <span className="slash">/</span>
+          <button className="project-pill" onClick={() => navigate("members")}>
+            <span className="truncate">{team.room.name}</span> ▾
+          </button>
+          <span className="cloud-tag hide-compact">
+            <i className="dot" />
+            {t(isTeamHost() ? "console.cloud" : "console.local")}
+          </span>
+        </div>
+        <nav className="nav-tabs" aria-label={t("page.projectViews")}>
+          {(["command", "chat", "access"] as const).map((view) => (
+            <button
+              key={view}
+              aria-label={t(`page.tabs.${view}`)}
+              aria-pressed={view === active}
+              onClick={() => navigate(view)}
+            >
+              {view === "chat" ? t("console.chat") : t(`page.tabs.${view}`)}
+              {view === "chat" && <span className="badge">{team.messages.length}</span>}
+            </button>
+          ))}
+        </nav>
+        <div className="account-switcher">
+          <div className="role-select-wrap">
+            <span className="avatar">{team.me.name.slice(0, 1)}</span>
+            {switcher}
+          </div>
+        </div>
+      </header>
+      <aside className="rail">
+        {(
+          [
+            ["command", "◎"],
+            ["chat", "▤"],
+            ["access", "⛨"],
+          ] as const
+        ).map(([view, symbol]) => (
+          <button
+            key={view}
+            className={view === active ? "active" : ""}
+            onClick={() => navigate(view)}
+          >
+            <span aria-hidden="true">{symbol}</span>
+            <span>{t(`console.rail.${view}`)}</span>
+          </button>
+        ))}
+        <button onClick={() => openAgents()}>
+          <span aria-hidden="true">＋</span>
+          <span>{t("console.mount")}</span>
+        </button>
+        <button onClick={() => navigate("imports")}>
+          <span aria-hidden="true">◉</span>
+          <span>{t("console.watch")}</span>
+        </button>
+        {active !== "command" && (
+          <button onClick={() => navigate("operations")}>
+            <span aria-hidden="true">⧉</span>
+            <span>{t("page.tabs.operations")}</span>
+          </button>
+        )}
+        <div className="spacer" />
+        {active !== "imports" && (
+          <button onClick={toggle}>
+            <span aria-hidden="true">◫</span>
+            <span>{t("console.sidebar")}</span>
+          </button>
+        )}
+      </aside>
+    </>
+  );
+}
+
+export function CommandPermissions({ team }: { team: TeamDetail }) {
+  const { t } = useTranslation("team");
+  const role = teamRole(team.me);
+  const owner = role === "owner";
+  return (
+    <div className="role-banner">
+      <div>
+        <strong>
+          {t("console.signedIn")}
+          {team.me.name} · {t(`access.roles.${role}`)}
+        </strong>
+        <span className="ml-2 text-[var(--soft)]">
+          {t(owner ? "console.owner" : "console.member")}
+        </span>
+      </div>
+      <div className="perm-pills">
+        {(["testOrder", "productionOrder", "plan"] as const).map((capability) => {
+          const grant = teamGrant(team.room, role, capability);
+          return (
+            <span
+              className={`perm-chip ${grant === "review" ? "approval" : grant}`}
+              key={capability}
+            >
+              {t(`access.actions.${capability}`)} · {t(`access.grants.${grant}`)}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

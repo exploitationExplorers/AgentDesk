@@ -59,7 +59,8 @@
     "reject": "Reject proposal",
     "tool": {
       "project.goal.update": "Update project goal",
-      "record.image.update": "Update record image"
+      "record.image.update": "Update record image",
+      "record.order.update": "Adjust record order"
     },
     "status": {
       "approved": "Approved",
@@ -96,5 +97,20 @@
     "files": "Files",
     "check": "Check",
     "notice": "Notice"
+  },
+  "roles": {
+    "owner": "Project owner",
+    "member": "Member",
+    "operations": "Operations",
+    "product": "Product",
+    "engineering": "Engineering"
+  },
+  "orderScope": "Order requests",
+  "testScope": "Test",
+  "productionScope": "Production",
+  "grants": {
+    "review": "Owner review",
+    "deny": "Denied",
+    "allow": "Allowed"
   }
 }

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { CollaborationMember, CollaborationMessage } from "@agentdesk/shared";
 import { LiquidCallButton, cn } from "@agentdesk/ui";
 import { ArrowUp, Mic, Sparkles, X } from "lucide-react";
@@ -5,6 +6,7 @@ import { useState, type RefObject } from "react";
 import { CollaborationAvatar } from "./CollaborationAvatar";
 
 export function CollaborationComposer({
+  allowDiscussion,
   inputRef,
   draft,
   replyTo,
@@ -15,6 +17,7 @@ export function CollaborationComposer({
   onMentionClick,
   onSubmit,
 }: {
+  allowDiscussion: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
   draft: string;
   replyTo: CollaborationMessage | null;
@@ -23,26 +26,30 @@ export function CollaborationComposer({
   onDraftChange: (value: string) => void;
   onClearReply: () => void;
   onMentionClick: (member: CollaborationMember) => void;
-  onSubmit: () => void;
+  onSubmit: (messageOnly: boolean) => void;
 }) {
+  const { t } = useTranslation("team");
+  const [messageOnly, setMessageOnly] = useState(false);
+  const postOnly = messageOnly || !allowDiscussion;
   const [recording, setRecording] = useState(false);
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit();
+        onSubmit(postOnly);
       }}
       className="shrink-0 border-t border-border/75 bg-surface/35 px-5 py-3 backdrop-blur-md"
     >
       {replyTo ? (
         <div className="mb-2 flex items-center justify-between rounded-xl border border-border bg-surface-2/75 px-3 py-1.5 text-[11.5px] text-muted">
           <span className="truncate">
-            回复 <b className="text-fg">{replyTo.author.name}</b>：{replyTo.content}
+            {t("discussion.reply")} <b className="text-fg">{replyTo.author.name}</b>：
+            {replyTo.content}
           </span>
           <button
             type="button"
-            aria-label="取消引用"
+            aria-label={t("discussion.clear")}
             onClick={onClearReply}
             className="ml-2 text-subtle hover:text-fg"
           >
@@ -86,11 +93,12 @@ export function CollaborationComposer({
           ref={inputRef}
           value={draft}
           onChange={(e) => onDraftChange(e.target.value)}
-          placeholder="以你的身份发消息，或 @ 指定本机/外地朋友的 Agent 协作…"
+          aria-label={t("discussion.input")}
+          placeholder={t("discussion.input")}
           className="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none placeholder:text-subtle"
         />
         {recording ? (
-          <span className="inline-flex items-center gap-0.5 px-1" aria-label="语音波形">
+          <span className="inline-flex items-center gap-0.5 px-1" aria-label={t("discussion.wave")}>
             <span className="h-2 w-0.5 animate-pulse rounded-full bg-danger" />
             <span className="h-3.5 w-0.5 animate-pulse rounded-full bg-danger [animation-delay:120ms]" />
             <span className="h-2.5 w-0.5 animate-pulse rounded-full bg-danger [animation-delay:240ms]" />
@@ -99,7 +107,7 @@ export function CollaborationComposer({
         ) : null}
         <button
           type="button"
-          aria-label="语音输入"
+          aria-label={t("discussion.voice")}
           onClick={() => setRecording((prev) => !prev)}
           className={cn(
             "inline-grid h-8 w-8 shrink-0 place-items-center rounded-xl transition-colors",
@@ -108,9 +116,19 @@ export function CollaborationComposer({
         >
           <Mic className="h-3.5 w-3.5" />
         </button>
+        <select
+          className="max-w-28 bg-transparent text-xs text-muted"
+          aria-label={t("discussion.mode")}
+          disabled={!allowDiscussion}
+          value={postOnly ? "message" : "discuss"}
+          onChange={(event) => setMessageOnly(event.currentTarget.value === "message")}
+        >
+          <option value="discuss">{t("discussion.discuss")}</option>
+          <option value="message">{t("discussion.message")}</option>
+        </select>
         <LiquidCallButton type="submit" size="sm" disabled={!draft.trim() || pending}>
           <ArrowUp className="h-3.5 w-3.5" />
-          发送
+          {t("discussion.send")}
         </LiquidCallButton>
       </div>
     </form>

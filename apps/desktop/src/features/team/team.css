@@ -163,7 +163,7 @@
 }
 .team-nav-label {
   font-size: 13px;
-  color: #777;
+  color: var(--ad-muted);
 }
 .team-sidebar-actions {
   display: grid;
@@ -188,7 +188,7 @@
   display: flex;
   justify-content: space-between;
   gap: 15px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--ad-border);
 }
 .team-room-header h1 {
   font-size: 20px;
@@ -214,22 +214,22 @@
   display: flex;
   gap: 6px;
   padding: 10px 20px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--ad-border);
 }
 .team-tabs button {
   border: 0;
   border-radius: 18px;
   padding: 7px 15px;
   font-size: 13px;
-  color: #777;
+  color: var(--ad-muted);
   background: transparent;
 }
 .team-tabs button[aria-pressed="true"] {
-  background: #f0f0f2;
-  color: #111;
+  background: var(--ad-surface-2);
+  color: var(--ad-fg);
 }
 .team-muted {
-  color: #85858b;
+  color: var(--ad-muted);
   font-size: 12px;
   line-height: 1.7;
   overflow-wrap: anywhere;
@@ -267,17 +267,17 @@
 .team-composer {
   flex-shrink: 0;
   padding: 10px 22px 18px;
-  border-top: 1px solid #eee;
+  border-top: 1px solid var(--ad-border);
 }
 .team-composer textarea {
   display: block;
   width: 100%;
   border: 0;
   resize: vertical;
-  background: #f7f7f9;
+  background: var(--ad-surface-2);
   border-radius: 18px;
   padding: 14px;
-  color: #222;
+  color: var(--ad-fg);
   font: inherit;
   font-size: 13px;
   max-height: 150px;
@@ -293,14 +293,14 @@
   max-width: 150px;
   border-radius: 15px;
   padding: 5px;
-  background: #f7f7f9;
+  background: var(--ad-surface-2);
 }
 .team-compose-bottom > span {
   flex: 1;
   font-size: 11px;
 }
 .team-compose-bottom > button {
-  background: #111;
+  background: var(--ad-brand);
   color: #fff;
   border: 0;
   border-radius: 50%;
@@ -325,14 +325,14 @@
 }
 .team-task-top > p {
   font-size: 12px;
-  color: #777;
+  color: var(--ad-muted);
 }
 .team-task {
   padding: 20px;
-  border: 1px solid #ececf0;
+  border: 1px solid var(--ad-border);
   border-radius: 20px;
   margin: 0 0 16px;
-  background: #fff;
+  background: var(--ad-surface);
 }
 .team-task-heading {
   display: flex;
@@ -347,17 +347,17 @@
   font-size: 11px;
   padding: 4px 9px;
   border-radius: 20px;
-  background: #f2eff9;
+  background: var(--ad-surface-2);
   white-space: nowrap;
 }
 .team-task-running .team-task-heading > span {
-  background: #edf4ff;
+  background: color-mix(in srgb, var(--ad-brand) 16%, transparent);
 }
 .team-task-approved .team-task-heading > span {
-  background: #eaf7ee;
+  background: color-mix(in srgb, #16a34a 16%, transparent);
 }
 .team-task-blocked .team-task-heading > span {
-  background: #fff1e8;
+  background: color-mix(in srgb, var(--ad-danger) 12%, transparent);
 }
 .team-task > p,
 .team-task details {
@@ -393,11 +393,11 @@
   min-width: 0;
   padding: 12px;
   border-radius: 12px;
-  background: #f7f7f9;
+  background: var(--ad-surface-2);
 }
 .team-operation-preview dt {
   font-size: 12px;
-  color: #555;
+  color: var(--ad-muted);
 }
 .team-operation-preview dd {
   margin: 6px 0 0;
@@ -405,13 +405,13 @@
   overflow-wrap: anywhere;
 }
 .team-operation-readback {
-  border-top: 1px solid #eee;
+  border-top: 1px solid var(--ad-border);
   padding-top: 10px;
 }
 .team-task details summary {
   cursor: pointer;
 }
-.team-task ul {
+.team-task ul:not(.team-checks) {
   padding-left: 18px;
   list-style: disc;
 }
@@ -422,7 +422,7 @@
   margin-top: 14px;
   padding: 15px;
   border-radius: 14px;
-  background: #f7f7f9;
+  background: var(--ad-surface-2);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
@@ -430,7 +430,7 @@
   font-size: 11px;
 }
 .team-delivery small {
-  color: #888;
+  color: var(--ad-muted);
 }
 .team-review {
   margin-top: 12px;
@@ -442,10 +442,10 @@
 }
 .team-review button,
 .team-members article button {
-  border: 1px solid #e5e5e8;
+  border: 1px solid var(--ad-border);
   border-radius: 20px;
   padding: 6px 11px;
-  background: white;
+  background: var(--ad-surface);
   font-size: 12px;
 }
 .team-review button:disabled {
@@ -456,12 +456,12 @@
   justify-content: space-between;
   padding: 18px 0;
   gap: 10px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--ad-border);
   font-size: 13px;
 }
 .team-members article p {
   font-size: 11px;
-  color: #888;
+  color: var(--ad-muted);
   margin-top: 5px;
 }
 .team-members article > div:last-child {
@@ -483,7 +483,7 @@
   margin-top: 18px;
 }
 .team-dependencies {
-  border: 1px solid #eee;
+  border: 1px solid var(--ad-border);
   border-radius: 12px;
   padding: 12px;
   max-height: 200px;
@@ -491,7 +491,7 @@
 }
 .team-dependencies legend {
   font-size: 12px;
-  color: #777;
+  color: var(--ad-muted);
 }
 .team-dependencies label {
   display: flex;
@@ -502,7 +502,7 @@
 .team-share {
   width: 100%;
   padding: 15px;
-  background: #f6f6f8;
+  background: var(--ad-surface-2);
   border-radius: 12px;
   font-size: 12px;
   min-height: 85px;
@@ -511,7 +511,7 @@
 .team-command {
   display: block;
   padding: 10px;
-  background: #f6f6f8;
+  background: var(--ad-surface-2);
   border-radius: 10px;
   word-break: break-all;
   font-size: 12px;
@@ -519,9 +519,9 @@
 .team-execution {
   margin: 14px 0;
   padding: 14px;
-  border: 1px solid #e6e4ec;
+  border: 1px solid var(--ad-border);
   border-radius: 14px;
-  background: #faf9fc;
+  background: var(--ad-surface-2);
 }
 .team-execution details {
   margin-top: 12px;
@@ -536,7 +536,7 @@
 .team-task-controls button,
 .team-task > button {
   padding: 8px 16px;
-  border: 1px solid #ddd;
+  border: 1px solid var(--ad-border);
   border-radius: 20px;
   cursor: pointer;
 }
@@ -554,10 +554,10 @@
 
 .team-live {
   margin: 18px 0;
-  border: 1px solid #dfdfe8;
+  border: 1px solid var(--ad-border);
   border-radius: 16px;
   overflow: hidden;
-  background: #fafafd;
+  background: var(--ad-surface-2);
   min-width: 0;
 }
 .team-live-toggle {
@@ -580,7 +580,7 @@
 }
 .team-live-toggle > span:last-child {
   font-size: 12px;
-  color: #777580;
+  color: var(--ad-muted);
 }
 .team-live-dot {
   width: 7px;
@@ -600,29 +600,29 @@
   gap: 8px;
   padding: 0 16px 12px;
   font-size: 12px;
-  color: #777580;
+  color: var(--ad-muted);
 }
 .team-flow {
   position: relative;
   margin: 0 16px 16px;
   padding: 14px;
-  border: 1px solid #e8e5ef;
+  border: 1px solid var(--ad-border);
   border-radius: 12px;
-  background: #fff;
+  background: var(--ad-surface);
 }
 .team-flow-heading {
   display: flex;
   justify-content: space-between;
   gap: 12px;
   align-items: center;
-  color: #85808e;
+  color: var(--ad-muted);
   font-size: 11px;
   margin-bottom: 12px;
 }
 .team-flow-heading button {
   border: 0;
   background: transparent;
-  color: #786096;
+  color: var(--ad-brand);
   cursor: pointer;
   font-size: 11px;
   padding: 3px 0;
@@ -635,7 +635,7 @@
   position: relative;
   min-width: 0;
   flex: 1;
-  border: 1px solid #ece8f3;
+  border: 1px solid var(--ad-border);
   border-radius: 12px;
   padding: 12px 8px;
   display: flex;
@@ -646,23 +646,23 @@
   font:
     10px ui-monospace,
     monospace;
-  color: #a599b6;
+  color: var(--ad-muted);
 }
 .team-flow-node strong {
   font-size: 12px;
-  color: #4a4354;
+  color: var(--ad-fg);
   font-weight: 600;
 }
 .team-flow-node small {
   font-size: 10px;
-  color: #8e8699;
+  color: var(--ad-muted);
   overflow-wrap: anywhere;
 }
 .team-flow-link {
   width: 20px;
   flex-shrink: 0;
   height: 1px;
-  background: #e3deed;
+  background: var(--ad-border);
 }
 @media (max-width: 480px) {
   .team-flow {
@@ -688,25 +688,25 @@
   max-height: 380px;
   overflow: auto;
   padding: 4px 16px;
-  border-top: 1px solid #e9e8ef;
+  border-top: 1px solid var(--ad-border);
   scrollbar-gutter: stable;
 }
 .team-live-empty {
   padding: 16px 0;
-  color: #777580;
+  color: var(--ad-muted);
   font-size: 13px;
   line-height: 1.8;
 }
 .team-live-entry {
   padding: 12px 0;
-  border-bottom: 1px solid #ecebf1;
+  border-bottom: 1px solid var(--ad-border);
 }
 .team-live-entry > div {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
   font-size: 11px;
-  color: #8c8896;
+  color: var(--ad-muted);
 }
 .team-live-entry pre {
   margin: 6px 0 0;
@@ -716,7 +716,7 @@
     12px/1.75 ui-monospace,
     Consolas,
     monospace;
-  color: #44414c;
+  color: var(--ad-fg);
 }
 .team-live-entry.kind-message pre {
   font-family: inherit;
@@ -724,13 +724,13 @@
 }
 .team-live-entry.kind-stage pre,
 .team-live-entry.kind-check pre {
-  color: #69508a;
+  color: var(--ad-brand);
 }
 .team-live-footnote {
   margin: 0;
   padding: 10px 16px;
   font-size: 11px;
-  color: #888391;
+  color: var(--ad-muted);
   line-height: 1.7;
 }
 @media (max-width: 1050px) {
@@ -770,7 +770,7 @@
     flex-shrink: 0;
     max-height: 150px;
     border-right: 0;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--ad-border);
     display: flex;
     flex-direction: column;
     padding: 4px;

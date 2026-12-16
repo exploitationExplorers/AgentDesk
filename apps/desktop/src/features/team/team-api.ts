@@ -54,7 +54,18 @@ export async function teamRequest<T>(
   return value as T;
 }
 const storageKey = "agentdesk.team.sessions";
-export function readTeamSessions(): TeamSession[] {
+export function projectSessions(identities: TeamSession[]) {
+  const rooms = new Set<string>();
+  return identities.filter(({ room }) => {
+    if (rooms.has(room.id)) return false;
+    rooms.add(room.id);
+    return true;
+  });
+}
+export function readTeamSessions() {
+  return projectSessions(readTeamIdentities());
+}
+export function readTeamIdentities(): TeamSession[] {
   try {
     return TeamSession.array().parse(JSON.parse(localStorage.getItem(storageKey) ?? "[]"));
   } catch {

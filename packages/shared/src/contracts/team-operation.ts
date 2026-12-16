@@ -1,7 +1,20 @@
+import { TeamSurfaceCheck } from "./team-verification";
 import { z } from "zod";
 import { TeamDelivery, TeamOperationsHandoff, TeamRoomGoal } from "./team";
+import {
+  TeamOperationEnvironment,
+  TeamOrderConnectorSummary,
+  TeamOrderPlacement,
+  TeamOrderPreviewDetail,
+  TeamOrderReadbackSummary,
+  TeamOrderRecordId,
+} from "./team-order-operation";
 
-export const TeamOperationToolId = z.enum(["project.goal.update", "record.image.update"]);
+export const TeamOperationToolId = z.enum([
+  "project.goal.update",
+  "record.image.update",
+  "record.order.update",
+]);
 const request = z.strictObject({
   requestId: z.string().uuid(),
   sourceMessageId: z.string().uuid().optional(),
@@ -37,6 +50,13 @@ export const TeamOperationInput = z.discriminatedUnion("tool", [
     sourceTaskId: z.uuid().optional(),
     value: TeamImageUrl,
   }),
+  request.extend({
+    tool: z.literal("record.order.update"),
+    environment: TeamOperationEnvironment,
+    targetId: TeamOrderRecordId,
+    anchorId: TeamOrderRecordId,
+    placement: TeamOrderPlacement,
+  }),
 ]);
 export type TeamOperationInput = z.infer<typeof TeamOperationInput>;
 
@@ -58,6 +78,7 @@ const preview = z.object({
   after: z.string().max(12000),
   handoff: TeamOperationHandoffEvidence.optional(),
   restoresOperationId: z.uuid().optional(),
+  order: TeamOrderPreviewDetail.optional(),
   connector: z
     .object({
       name: z.string(),
@@ -74,7 +95,8 @@ const operation = z.object({
   preview,
   requester: attribution.extend({ kind: z.enum(["agent", "human"]) }),
 });
-const approved = operation.extend({ approval: attribution });
+const approvalAttribution = attribution.extend({ expiresAt: z.string().optional() });
+const approved = operation.extend({ approval: approvalAttribution });
 export const TeamOperation = z.discriminatedUnion("status", [
   operation.extend({ status: z.literal("pending") }),
   operation.extend({ status: z.literal("rejected"), decision: attribution }),
@@ -86,11 +108,14 @@ export const TeamOperation = z.discriminatedUnion("status", [
     execution: attribution.extend({
       observed: TeamOperationSnapshot,
       verified: attribution.optional(),
+      orderReadback: TeamOrderReadbackSummary.optional(),
+      surfaceChecks: TeamSurfaceCheck.array().max(30).optional(),
     }),
   }),
 ]);
 export type TeamOperation = z.infer<typeof TeamOperation>;
 export const TeamOperationListQuery = z.object({
+  operationId: z.uuid().optional(),
   before: z.uuid().optional(),
   sourceMessageId: z.uuid().optional(),
 });
@@ -99,6 +124,7 @@ export const TeamOperationPage = z.object({
   items: z.array(TeamOperation),
   nextBefore: z.string().uuid().optional(),
   restorableImageOperationIds: z.array(z.uuid()).optional(),
+  restorableOrderOperationIds: z.array(z.uuid()).optional(),
   imageConnector: z
     .object({
       name: z.string(),
@@ -107,6 +133,7 @@ export const TeamOperationPage = z.object({
       restoreImages: z.literal(true).optional(),
     })
     .optional(),
+  orderConnectors: z.array(TeamOrderConnectorSummary).optional(),
 });
 export type TeamOperationPage = z.infer<typeof TeamOperationPage>;
 export const TeamOperationAction = z.strictObject({

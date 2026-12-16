@@ -33,6 +33,7 @@ type ArgumentCopy = ReturnType<typeof cliTranslation<"command-line">>;
 const TEAM_ACTIONS = [
   "pair",
   "work",
+  "observe",
   "read",
   "say",
   "operations",

@@ -15,7 +15,7 @@ await build({
   platform: "node",
   target: "node22",
   format: "esm",
-  external: ["better-sqlite3"],
+  external: ["better-sqlite3", "playwright-core"],
   banner: {
     js: "import {createRequire as __cr} from 'node:module';const require=__cr(import.meta.url);",
   },
@@ -36,6 +36,7 @@ function copyPackage(name: string, from: string) {
     copyPackage(dependency, directory);
 }
 copyPackage("better-sqlite3", root);
+copyPackage("playwright-core", root);
 const web = resolve(root, "../desktop/dist-team");
 if (!existsSync(join(web, "index.html"))) throw new Error("Build desktop build:team first");
 cpSync(web, join(dist, "web"), { recursive: true });
