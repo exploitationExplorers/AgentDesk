@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import { TeamDetail, TeamOperation, TeamOperationPage } from "@agentdesk/shared";
 import { openDatabase } from "../src/db/client";
 import { sqliteDocuments } from "../src/services/storage/async-documents";

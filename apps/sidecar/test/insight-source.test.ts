@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "vite-plus/test";
 import { articleMirrorCandidates } from "../src/services/article-mirrors";
 import { articleText, readPublicArticle } from "../src/services/insight-source";
 import type * as PublicFetchModule from "../src/services/public-fetch";

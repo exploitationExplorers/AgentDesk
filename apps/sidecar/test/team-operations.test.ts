@@ -5,7 +5,7 @@ import {
   type TeamOperationInput,
   type TeamSession,
 } from "@agentdesk/shared";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { TeamService } from "../src/services/team";
 import { createTeamApp } from "../src/team-app";

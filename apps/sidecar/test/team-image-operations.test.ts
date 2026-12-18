@@ -6,7 +6,7 @@ import {
   TeamTask,
   type TeamOperationInput,
 } from "@agentdesk/shared";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { TeamImageConnector, type TeamImageReceipt } from "../src/services/team-image-connector";

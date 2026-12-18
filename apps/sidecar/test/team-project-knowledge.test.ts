@@ -5,7 +5,7 @@ import {
   TeamTask,
   TeamTaskKnowledge,
 } from "@agentdesk/shared";
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "vite-plus/test";
 import { openDatabase } from "../src/db/client";
 import { TeamService } from "../src/services/team";
 import { createTeamApp } from "../src/team-app";

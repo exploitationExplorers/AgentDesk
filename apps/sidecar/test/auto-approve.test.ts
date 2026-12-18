@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import type { ModelResolver } from "@agentdesk/agent-core";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { createAutoApprove } from "../src/services/auto-approve";

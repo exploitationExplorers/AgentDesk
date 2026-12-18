@@ -1,6 +1,6 @@
 import { generateKeyPairSync, sign } from "node:crypto";
 import Database from "better-sqlite3";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { devicePairProof, deviceProof, type DeviceIdentity } from "@agentdesk/shared";
 import { DeviceStore } from "../src/devices/store";
 async function fixture() {

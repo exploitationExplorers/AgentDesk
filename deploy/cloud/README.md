@@ -21,6 +21,12 @@ Runner 镜像包含 Codex CLI **0.167.0**，下载归档经过 SHA-512 校验，
 
 ## 本地验收
 
+[源码验证镜像](Dockerfile.validation)使用 Node.js 22 和 pnpm 10.33.3，包含 Vite+ 云端网页构建、TypeScript 类型检查及 Sidecar 与 Gateway 测试。已安装工作区依赖时，可以从仓库根目录单独运行远程访问、审批和任务队列用例。
+
+```sh
+pnpm --filter @agentdesk/sidecar exec vp test run test/remote-foundation.test.ts test/remote-approvals.test.ts test/task-queue.test.ts
+```
+
 构建两镜像时使用 `local-validation` 标签，然后执行隔离的 Compose 演练：
 
 ```sh

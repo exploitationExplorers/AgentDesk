@@ -3,7 +3,7 @@ import { createHash, randomUUID, randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "vite-plus/test";
 import { SnapshotManifest } from "@agentdesk/shared";
 import { openDatabase } from "../src/db/client";
 import { WorkspaceTransferService } from "../src/services/workspace-transfer/service";

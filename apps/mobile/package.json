@@ -6,7 +6,7 @@
   "scripts": {
     "start": "expo start",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vp test run"
   },
   "dependencies": {
     "@agentdesk/shared": "workspace:*",
@@ -29,6 +29,6 @@
   "devDependencies": {
     "@types/react": "^19.2.2",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.4"
+    "vite-plus": "catalog:"
   }
 }

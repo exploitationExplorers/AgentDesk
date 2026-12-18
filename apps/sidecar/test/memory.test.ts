@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { MemoryService } from "../src/services/memory";
 

@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vite-plus/test";
 import { createContainer, type Container } from "../src/container";
 import { loadConfig } from "../src/config";
 import { createApp } from "../src/http/app";

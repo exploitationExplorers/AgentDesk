@@ -4,14 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -p tsconfig.json && vite build",
-    "build:team": "tsc -p tsconfig.json && vite build --mode team --outDir dist-team",
-    "build:welcome": "tsc -p tsconfig.json && vite build --config vite.welcome.config.ts --mode welcome",
-    "build:cloud": "tsc -p tsconfig.cloud.json && vite build --config vite.cloud.config.ts",
+    "dev": "vp dev",
+    "build": "tsc -p tsconfig.json && vp build",
+    "build:team": "tsc -p tsconfig.json && vp build --mode team --outDir dist-team",
+    "build:welcome": "tsc -p tsconfig.json && vp build --config vite.welcome.config.ts --mode welcome",
+    "build:cloud": "tsc -p tsconfig.cloud.json && vp build --config vite.cloud.config.ts",
     "typecheck:cloud": "tsc -p tsconfig.cloud.json",
     "e2e:cloud": "playwright test --config playwright.cloud.config.ts",
-    "preview": "vite preview",
+    "preview": "vp preview",
     "typecheck": "tsc -p tsconfig.json",
     "tauri": "tauri",
     "app:dev": "tauri dev",
@@ -64,6 +64,7 @@
     "@types/three": "0.182.0",
     "@vitejs/plugin-react": "^6.1.2",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.3.6"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4000",
+    "vite-plus": "catalog:"
   }
 }

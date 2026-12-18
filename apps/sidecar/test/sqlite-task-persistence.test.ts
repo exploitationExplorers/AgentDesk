@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it } from "vite-plus/test";
 import { openDatabase } from "../src/db/client";
 import { SqliteTaskPersistence } from "../src/services/storage/sqlite-task-persistence";
 const handle = openDatabase(":memory:");

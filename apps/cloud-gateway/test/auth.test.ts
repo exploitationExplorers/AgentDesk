@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import Database from "better-sqlite3";
 import { StoragePolicy } from "@agentdesk/shared";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { createGatewayApp } from "../src/app";
 import { createGatewayAuth } from "../src/auth/service";
 import { parseTrustedProxies, type GatewayConfig } from "../src/config";

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "vite-plus/test";
 import {
   TeamDetail,
   TeamMessage,

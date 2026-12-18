@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { EvaluationRun, type EvaluationInput } from "@agentdesk/shared";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import {

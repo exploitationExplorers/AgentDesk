@@ -10,7 +10,7 @@ import {
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { DiskScan, type DiskCleanRequest } from "@agentdesk/shared";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { DiskService } from "../src/services/disk";

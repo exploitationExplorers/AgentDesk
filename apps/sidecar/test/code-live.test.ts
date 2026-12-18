@@ -12,7 +12,7 @@ import {
 import { toWireName } from "@agentdesk/agent-core";
 import { fsRead } from "@agentdesk/integrations";
 import type { AgentStreamEvent, Artifact, RunEventRecord, Task } from "@agentdesk/shared";
-import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, it } from "vite-plus/test";
 import { createContainer, type Container } from "../src/container";
 import { loadConfig } from "../src/config";
 import { createApp } from "../src/http/app";

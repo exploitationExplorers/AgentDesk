@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Conversation, ModelSelection, Provider } from "@agentdesk/shared";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { loadConfig } from "../src/config";
 import { createContainer, type Container } from "../src/container";
 import { createApp } from "../src/http/app";

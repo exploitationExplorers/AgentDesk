@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { fsGlob, fsPatch, fsRead, fsSearch, fsWrite, resolveUnderRoot } from "../src/fs/project-fs";
 import { fileChange } from "../src/fs/file-change";
 

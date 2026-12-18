@@ -3,7 +3,7 @@ import type * as FsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { AppError, StoragePolicy, httpStatusOf } from "@agentdesk/shared";
 import { ZodError } from "zod";
 import type { Container } from "../src/container";

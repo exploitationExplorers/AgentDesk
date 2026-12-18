@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vite-plus/test";
 import JSZip from "jszip";
 import { openDatabase } from "../src/db/client";
 import { TeamService } from "../src/services/team";

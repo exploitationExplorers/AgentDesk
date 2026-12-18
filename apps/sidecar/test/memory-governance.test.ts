@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { completeStructured, type ModelResolver } from "@agentdesk/agent-core";
 import { Memory } from "@agentdesk/shared";
 import { openDatabase, type DbHandle } from "../src/db/client";

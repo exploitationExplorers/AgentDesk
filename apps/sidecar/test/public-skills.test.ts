@@ -1,7 +1,7 @@
 import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, expect, it } from "vitest";
+import { afterAll, expect, it } from "vite-plus/test";
 import { copyPublicSkills } from "../scripts/public-skills";
 
 const root = mkdtempSync(join(tmpdir(), "agentdesk-public-skills-"));

@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "vite-plus/test";
 import type { TeamExecutionPage } from "@agentdesk/shared";
 import { createTeamClient, type TeamConnection } from "../src/team/team-client";
 

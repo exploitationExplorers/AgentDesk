@@ -10,12 +10,12 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run --passWithNoTests"
+    "test": "vp test run --passWithNoTests"
   },
   "dependencies": {
     "zod": "^4.1.12"
   },
   "devDependencies": {
-    "vitest": "^3.2.4"
+    "vite-plus": "catalog:"
   }
 }

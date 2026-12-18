@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, writeFile, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { type RemoteCommand, type RemoteCapability } from "@agentdesk/shared";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { EventHub } from "../src/events";

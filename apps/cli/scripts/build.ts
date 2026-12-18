@@ -115,14 +115,10 @@ for (const [name, license] of [
 // 在桌面包的依赖上下文中构建同一套工作台，不附带 Vite 开发服务器。
 const desktop = resolve(root, "../desktop");
 const requireDesktop = createRequire(join(desktop, "package.json"));
-const viteCli = join(dirname(requireDesktop.resolve("vite/package.json")), "bin/vite.js");
+const buildWeb = join(dirname(requireDesktop.resolve("vite-plus/package.json")), "bin/vp");
 execFileSync(
   process.execPath,
-  [viteCli, "build", "--mode", "cli", "--outDir", join(dist, "web"), "--emptyOutDir"],
-  {
-    cwd: desktop,
-    stdio: "inherit",
-    windowsHide: true,
-  },
+  [buildWeb, "build", "--mode", "cli", "--outDir", join(dist, "web"), "--emptyOutDir"],
+  { cwd: desktop, stdio: "inherit", windowsHide: true },
 );
 console.info("CLI 与浏览器工作台已生成；Node 与原生依赖由安装目标提供。");

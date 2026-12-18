@@ -3,7 +3,7 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { hubKey, HubSnapshot } from "@agentdesk/shared";
 import { openDatabase } from "../src/db/client";
 import { SessionHub } from "../src/services/session-hub";

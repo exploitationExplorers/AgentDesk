@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 import { loadCloudConfig } from "../src/cloud-config";
 const root = mkdtempSync(join(tmpdir(), "runner-db-config-"));
 const master = join(root, "master"),

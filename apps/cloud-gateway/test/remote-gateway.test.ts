@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import type { RemoteActor, RemoteScope } from "@agentdesk/shared";
 import { commandDigest, RunnerClient } from "../src/remote/client";
 import { RemoteRoutingStore } from "../src/remote/store";

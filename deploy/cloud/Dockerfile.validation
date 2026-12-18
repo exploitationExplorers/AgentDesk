@@ -24,6 +24,6 @@ RUN mkdir -p apps/sidecar/node_modules/.vite apps/cloud-gateway/node_modules/.vi
     && chown -R node:node apps/sidecar/node_modules/.vite apps/cloud-gateway/node_modules/.vite
 USER node
 RUN pnpm --filter @agentdesk/autoloop-runtime test \
-    && pnpm --filter @agentdesk/sidecar exec vitest run test/remote-foundation.test.ts test/remote-approvals.test.ts test/task-queue.test.ts \
+    && pnpm --filter @agentdesk/sidecar exec vp test run test/remote-foundation.test.ts test/remote-approvals.test.ts test/task-queue.test.ts \
     && pnpm --filter @agentdesk/cloud-gateway test
 CMD ["sh", "-c", "pnpm exec tsx scripts/check-cloud-bundle.ts && pnpm exec tsx scripts/check-gateway-bundle.ts"]

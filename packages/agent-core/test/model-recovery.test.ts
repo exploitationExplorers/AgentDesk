@@ -6,7 +6,7 @@ import {
   type FauxProviderRegistration,
 } from "@mariozechner/pi-ai";
 import type { AgentStreamEvent } from "@agentdesk/shared";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import { runAgent, defineTool, Type, toWireName } from "../src";
 
 let faux: FauxProviderRegistration | undefined;

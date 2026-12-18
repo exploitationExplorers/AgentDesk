@@ -11,7 +11,7 @@ import {
 } from "@mariozechner/pi-ai";
 import { toWireName } from "@agentdesk/agent-core";
 import type { Hono } from "hono";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import { loadConfig } from "../src/config";
 import { createContainer, type Container } from "../src/container";
 import { openDatabase, type DbHandle } from "../src/db/client";

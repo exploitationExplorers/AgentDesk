@@ -6,7 +6,7 @@
   "description": "个人 Agent 工作台：项目管理、自动部署、技术热榜、多 Agent Bot 与可视化工作流",
   "packageManager": "pnpm@10.33.3",
   "engines": {
-    "node": ">=22",
+    "node": "^22.18.0 || ^24.11.0 || >=26.0.0",
     "pnpm": ">=10"
   },
   "scripts": {
@@ -23,11 +23,11 @@
     "typecheck": "turbo run typecheck && tsc -p scripts/tsconfig.json",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "lint:ox": "oxlint apps packages scripts",
-    "lint:ox:audit": "oxlint --config .oxlintrc.audit.json apps packages scripts",
+    "lint:ox": "vp lint apps packages scripts vite.config.ts vite.audit.config.ts",
+    "lint:ox:audit": "vp lint --config vite.audit.config.ts apps packages scripts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "format:ox:check": "oxfmt --check",
+    "format:ox:check": "vp fmt --check",
     "test": "turbo run test && node --test deploy/cloud/tests/decrypt-backup.test.mjs",
     "security:check": "tsx scripts/check-public-files.ts",
     "security:test": "node --import tsx --test scripts/check-public-files.test.ts",
@@ -51,13 +51,12 @@
     "globals": "^16.4.0",
     "husky": "^9.1.7",
     "lint-staged": "^16.2.4",
-    "oxfmt": "0.79.0",
-    "oxlint": "1.94.0",
     "prettier": "^3.6.2",
     "tsx": "4.20.6",
     "turbo": "^2.5.8",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.46.1"
+    "typescript-eslint": "^8.46.1",
+    "vite-plus": "catalog:"
   },
   "lint-staged": {
     "*.{ts,tsx,js,mjs,jsx}": [

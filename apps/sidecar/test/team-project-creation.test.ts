@@ -1,5 +1,5 @@
 import { TeamSession } from "@agentdesk/shared";
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import { openDatabase } from "../src/db/client";
 import { Collection } from "../src/db/collection";
 import { TeamService } from "../src/services/team";

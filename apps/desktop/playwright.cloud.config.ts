@@ -18,7 +18,7 @@ export default defineConfig({
     command:
       process.env.CLOUD_E2E_BUILT === "1"
         ? "pnpm --filter @agentdesk/cloud-gateway exec tsx scripts/preview.ts"
-        : `pnpm exec vite --config vite.cloud.config.ts --host 127.0.0.1 --port ${port} --strictPort`,
+        : `pnpm exec vp dev --config vite.cloud.config.ts --host 127.0.0.1 --port ${port} --strictPort`,
     url: `http://127.0.0.1:${port}/cloud.html`,
     reuseExistingServer: false,
     timeout: 60_000,

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { registerFauxProvider, type FauxProviderRegistration } from "@mariozechner/pi-ai";
 import type { Task } from "@agentdesk/shared";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { loadConfig } from "../src/config";
 import { createContainer, type Container } from "../src/container";
 import { openDatabase, type DbHandle } from "../src/db/client";

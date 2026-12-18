@@ -22,7 +22,7 @@ import {
   toWireName,
   type DurableCheckpoint,
 } from "@agentdesk/agent-core";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import { AppError, ErrorCode } from "@agentdesk/shared";
 import { createContainer, type Container } from "../src/container";
 import { loadConfig } from "../src/config";

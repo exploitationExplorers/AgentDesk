@@ -45,7 +45,7 @@ try {
     "-out",
     cert,
   ]);
-  execFileSync("pnpm", ["exec", "vite", "build", "--mode", "team", "--outDir", webRoot], {
+  execFileSync("pnpm", ["exec", "vp", "build", "--mode", "team", "--outDir", webRoot], {
     cwd: desktopDir,
     stdio: "inherit",
     timeout: 120_000,

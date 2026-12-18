@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { createTeamClient, teamOrigin, type TeamConnection } from "../src/team/team-client";
 
 const connection: TeamConnection = {

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { DURABLE_EXECUTOR_VERSION, type DurableCheckpoint } from "@agentdesk/agent-core";
 import type { Run, Task } from "@agentdesk/shared";
 import { PostgresUnitOfWork } from "../src/db/postgres";

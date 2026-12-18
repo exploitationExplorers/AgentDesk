@@ -10,7 +10,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vp test run"
   },
   "dependencies": {
     "@agentdesk/shared": "workspace:*",
@@ -21,6 +21,6 @@
   },
   "devDependencies": {
     "@types/node": "^22.18.10",
-    "vitest": "^3.2.4"
+    "vite-plus": "catalog:"
   }
 }

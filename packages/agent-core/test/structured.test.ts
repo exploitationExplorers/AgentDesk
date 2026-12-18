@@ -4,7 +4,7 @@ import {
   type FauxProviderRegistration,
   type SimpleStreamOptions,
 } from "@mariozechner/pi-ai";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   buildModel,
   completeText,

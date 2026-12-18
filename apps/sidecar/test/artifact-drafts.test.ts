@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it } from "vite-plus/test";
 import { ToolRegistry, type ToolContext } from "@agentdesk/agent-core";
 import { emptyChatProgress, reduceChatProgress, type AgentStreamEvent } from "@agentdesk/shared";
 import { openDatabase, type DbHandle } from "../src/db/client";

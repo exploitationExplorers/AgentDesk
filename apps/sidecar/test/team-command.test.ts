@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "vite-plus/test";
 import { matchTeamWorkers, teamRepositories } from "@agentdesk/shared";
 import { openDatabase } from "../src/db/client";
 import { TeamService } from "../src/services/team";

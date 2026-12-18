@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vite-plus/test";
 import config from "../app.json";
 import type { TeamConnection } from "../src/team/team-client";
 import {

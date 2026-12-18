@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { CodexNotification, CodexRpc, CodexServerRequest } from "@agentdesk/integrations";
 import type { Run, Task } from "@agentdesk/shared";
 import type { CloudRunnerService } from "../src/services/remote/runner";

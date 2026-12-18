@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it } from "vite-plus/test";
 import { AppError, httpStatusOf } from "@agentdesk/shared";
 import { ZodError } from "zod";
 import { openDatabase, type DbHandle } from "../src/db/client";

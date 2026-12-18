@@ -8,7 +8,7 @@ import {
   registerFauxProvider,
   type FauxProviderRegistration,
 } from "@mariozechner/pi-ai";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   DurableCheckpointError,
   DurableExecutionUnknownError,

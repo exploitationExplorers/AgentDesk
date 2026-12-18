@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { RemoteTaskInput, type ProjectGrant, type RemoteCommand } from "@agentdesk/shared";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { migrateRemoteDatabase } from "../src/db/remote-migrations";

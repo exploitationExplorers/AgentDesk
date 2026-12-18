@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { devicePairProof, type DeviceIdentity } from "@agentdesk/shared";
 import { createPostgresDatabase, type GatewayDatabase } from "../src/db/database";
 import { GatewayStore } from "../src/db/store";

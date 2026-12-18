@@ -141,12 +141,12 @@ AgentDesk/
 
 ## 本地开发
 
-需要 **Node.js 22.12+**、**pnpm 10**（桌面打包另需 Rust 与 [Tauri 2 环境](https://v2.tauri.app/start/prerequisites/)）：
+源码开发推荐 **Node.js 22 LTS（最低 22.18.0）** 和 **pnpm 10.33.3**。运行或打包 Tauri 桌面壳另需 Rust 与 [Tauri 2 环境](https://v2.tauri.app/start/prerequisites/)。
 
 ```sh
 git clone https://github.com/exploitationExplorers/AgentDesk.git
 cd AgentDesk
-pnpm install
+pnpm install --frozen-lockfile
 cp .env.example .env
 
 # 终端 1：启动本地 Sidecar API (127.0.0.1:17890)
@@ -156,17 +156,30 @@ pnpm dev:sidecar
 pnpm dev:web
 ```
 
-<details>
-<summary><strong>更多命令：桌面端开发、测试验证、环境变量与安全边界</strong></summary>
-
-### 常用研发脚本
+### 开发与验证
 
 ```sh
-pnpm --filter @agentdesk/desktop app:dev   # 启动 Tauri 桌面壳
-pnpm build:cli && pnpm cli --help          # 构建并试运行 CLI
-pnpm typecheck && pnpm lint && pnpm test   # 全仓静态检查与单元测试
-pnpm analyze:source:check                  # 源码体量与显式 any 门禁
-pnpm security:check --history              # 密钥与敏感文件扫描
+pnpm exec vp --version      # 查看仓库安装的 Vite+、Oxlint、TSRS 与 Vitest 版本
+pnpm typecheck              # 用 tsc 检查 TypeScript 类型
+pnpm lint                   # ESLint
+pnpm lint:ox                # Vite+ / Oxlint，用 TSRS 执行类型感知规则
+pnpm format:check           # Prettier 格式检查
+pnpm test                   # 运行工作区各包的测试
+pnpm analyze:source:check   # 检查源码体量与新增显式 any
+```
+
+Vite+ 版本由 [pnpm-workspace.yaml](pnpm-workspace.yaml) 的 `catalog` 锁定，Oxlint 和 Oxfmt 的共享配置在 [vite.config.ts](vite.config.ts)。需要只跑一个 Vitest 文件时，从仓库根目录指定包和包内路径，例如 `pnpm --filter @agentdesk/sidecar exec vp test run test/team-imports.test.ts`。CLI 测试使用 Node.js 原生测试器，可用 `pnpm test:cli` 运行。按改动范围选择检查，见[工程规范](docs/engineering-standards.md#8-代码结构与维护约定)。
+
+<details>
+<summary><strong>构建命令、环境变量与安全边界</strong></summary>
+
+### 构建与调试
+
+```sh
+pnpm --filter @agentdesk/desktop app:dev         # 启动 Tauri 桌面壳
+pnpm --filter @agentdesk/desktop build:welcome   # 构建官网欢迎页
+pnpm build:cli && pnpm cli --help                # 构建并试运行 CLI
+pnpm security:check --history                    # 密钥与敏感文件扫描
 ```
 
 ### 常用环境变量

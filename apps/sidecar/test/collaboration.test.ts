@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import type { CollaborationMessage, CollaborationRoom, Provider } from "@agentdesk/shared";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { Collection } from "../src/db/collection";

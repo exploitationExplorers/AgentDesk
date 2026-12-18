@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { runs } from "../src/db/schema";
 import { EventHub } from "../src/events";

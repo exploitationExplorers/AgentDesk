@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vite-plus/test";
 import { Orchestrator, ToolRegistry, Type, buildModel, defineTool } from "@agentdesk/agent-core";
 import type { AgentName, CollaborationMessage } from "@agentdesk/shared";
 import { createAgentDefinitions } from "../src/agents/definitions";

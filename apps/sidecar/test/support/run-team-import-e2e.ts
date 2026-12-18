@@ -25,7 +25,7 @@ mkdirSync(fixtureDir, { recursive: true, mode: 0o700 });
 const webRoot =
   process.env.E2E_SKIP_BUILD === "1" ? join(desktopDir, "dist-team") : join(fixtureDir, "web");
 if (process.env.E2E_SKIP_BUILD !== "1") {
-  execFileSync("pnpm", ["exec", "vite", "build", "--mode", "team", "--outDir", webRoot], {
+  execFileSync("pnpm", ["exec", "vp", "build", "--mode", "team", "--outDir", webRoot], {
     cwd: desktopDir,
     stdio: "inherit",
     timeout: 120_000,

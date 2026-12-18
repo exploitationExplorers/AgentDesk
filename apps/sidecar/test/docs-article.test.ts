@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import { parseArticle, parseMkdocsNav } from "../src/services/docs-article";
 
 const nav = `

@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type * as childProcess from "node:child_process";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { discoverVolumes, volumeForPath } from "../src/services/disk-volumes";
 import { DiskService } from "../src/services/disk";
 import { openDatabase, type DbHandle } from "../src/db/client";

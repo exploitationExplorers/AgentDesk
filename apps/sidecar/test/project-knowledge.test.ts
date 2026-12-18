@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vite-plus/test";
 import { ProjectKnowledgeConflict, ProjectKnowledgeEntry, type Project } from "@agentdesk/shared";
 import { createContainer, type Container } from "../src/container";
 import { loadConfig } from "../src/config";

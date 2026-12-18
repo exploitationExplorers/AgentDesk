@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
 import { AppError, httpStatusOf } from "@agentdesk/shared";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { EventHub } from "../src/events";
 import { TaskService } from "../src/services/tasks";

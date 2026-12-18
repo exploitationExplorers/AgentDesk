@@ -13,7 +13,7 @@ import {
 } from "@mariozechner/pi-ai";
 import { toWireName, type ResolvedModel } from "@agentdesk/agent-core";
 import type { Task, ToolCallRecord } from "@agentdesk/shared";
-import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vite-plus/test";
 import { createContainer, type Container } from "../src/container";
 import { loadConfig } from "../src/config";
 import { runs } from "../src/db/schema";

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { WebSocket } from "ws";
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import { DeviceIdentity, devicePairProof, deviceProof, type RemoteScope } from "@agentdesk/shared";
 import { DeviceStore } from "../src/devices/store";
 import { DeviceRelay, attachDeviceChannel } from "../src/devices/relay";

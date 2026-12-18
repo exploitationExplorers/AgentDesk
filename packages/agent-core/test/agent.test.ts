@@ -6,7 +6,7 @@ import {
   type FauxProviderRegistration,
 } from "@mariozechner/pi-ai";
 import type { AgentName, AgentStreamEvent, ModelSelection } from "@agentdesk/shared";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import {
   Orchestrator,
   ToolRegistry,

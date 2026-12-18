@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it } from "vite-plus/test";
 import type { TaskStreamEvent } from "@agentdesk/shared";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { EventHub } from "../src/events";

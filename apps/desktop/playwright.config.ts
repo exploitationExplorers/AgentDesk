@@ -39,7 +39,7 @@ export default defineConfig({
       },
     },
     {
-      command: `pnpm exec vite --host 127.0.0.1 --port ${UI_PORT}`,
+      command: `pnpm exec vp dev --host 127.0.0.1 --port ${UI_PORT}`,
       url: `http://127.0.0.1:${UI_PORT}`,
       reuseExistingServer: false,
       timeout: 60_000,

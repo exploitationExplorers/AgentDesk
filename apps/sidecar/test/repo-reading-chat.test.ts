@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import {
   fauxAssistantMessage,
   fauxText,
