@@ -43,6 +43,7 @@
       "openExisting": "直接进入已有项目"
     },
     "name": "项目名称",
+    "bindRepository": "绑定代码仓库（研发项目可选，运营/业务项目可取消勾选）",
     "owner": "你的名字",
     "goal": "项目目标",
     "repository": "共享仓库地址",
@@ -141,8 +142,10 @@
       "operations": "运营操作",
       "members": "成员与连接",
       "command": "项目中控",
+      "atlas": "业务图谱",
       "knowledge": "项目知识",
       "access": "权限与 Skill",
+      "automations": "SOP 与定时",
       "imports": "导入实况"
     },
     "refresh": "刷新",
@@ -471,7 +474,12 @@
     "edit": "修订资料",
     "version": "第 {{version}} 版",
     "openApiParsed": "已解析 {{spec}} · {{title}}（{{version}}）· {{count}} 个接口",
-    "openApiReadOnlyNote": "导入文档仅在负责人审核后提供业务事实，绝不授予任何执行权限。"
+    "openApiReadOnlyNote": "导入文档仅在负责人审核后提供业务事实，绝不授予任何执行权限。",
+    "openApiUrlTitle": "从 Swagger / OpenAPI URL 在线抓取",
+    "openApiUrlPlaceholder": "https://api.example.com/swagger/index.html 或 /openapi.json",
+    "openApiUrlFetch": "抓取摘要",
+    "openApiUrlHint": "仅允许公网 HTTPS 只读抓取，自动拦截内网地址并解析为待审核业务草稿。",
+    "openApiUrlError": "无法抓取该地址的 OpenAPI / Swagger 文档，请核对公网 HTTPS 地址是否有效。"
   },
   "discussion": {
     "round": "第 {{round}} / {{max}} 轮",
@@ -617,10 +625,116 @@
     "rules": "不同账号仅可见授权项目与动作。凭据留在执行宿主，业务变更需审批。",
     "progress": "全链路进度",
     "start": "开始一次导入预检 →",
+    "workspace": "工作空间",
+    "teamMembers": "团队成员",
+    "onlineCount": "{{count}} 在线",
+    "connectHint": "配对本机 Codex / Claude / Cursor",
+    "recentActivity": "最近动态",
+    "approvalCenter": "审批中心",
+    "pendingCount": "{{count}} 待审批",
     "rail": {
       "command": "中控",
+      "atlas": "图谱",
       "chat": "群聊",
-      "access": "权限"
+      "access": "权限",
+      "automations": "SOP"
+    }
+  },
+  "portal": {
+    "kicker": "API-First 确定性引擎 × 受控多 Agent 协同",
+    "supportedAgents": "支持的官方 Agent 底座",
+    "trust1Title": "0 凭据送模型",
+    "trust1Desc": "业务密码与 API Key 隔离在服务端私有配置",
+    "trust2Title": "审批前零写入",
+    "trust2Desc": "断线转只读对账，杜绝重复提交与脏写",
+    "trust3Title": "确定性可降级",
+    "trust3Desc": "无大模型或配额用尽时仍可执行固定 SOP",
+    "accessEyebrow": "TEAM ACCESS · ZERO-TRUST PORTAL",
+    "cardNote": "创建新的团队项目，或通过一次性邀请链接加入已有项目，凭据与个人工作台保持隔离。",
+    "auth": {
+      "heading": "团队独立账号登录",
+      "loginTab": "账号登录",
+      "registerTab": "受邀注册",
+      "username": "账号用户名（字母/数字）",
+      "displayName": "成员姓名",
+      "password": "密码（至少 8 位）",
+      "inviteCode": "单次邀请码",
+      "loginSubmit": "登录团队账号 →",
+      "registerSubmit": "注册并进入项目 →",
+      "failed": "账号或密码不正确，或邀请码已失效。",
+      "noActiveProjects": "当前账号暂无有效项目授权，请联系负责人邀请。"
+    }
+  },
+  "atlas": {
+    "title": "业务知识图谱 · 双层分离视图",
+    "subtitle": "检索记忆层与可执行契约层严格分离，按角色视角展示实时项目关系与证据来源",
+    "perspectives": {
+      "biz": "业务全景",
+      "tech": "技术视角 (API/仓库)",
+      "ops": "运营视角 (隐藏代码)"
+    },
+    "status": {
+      "verified": "已核验",
+      "warning": "待审核变更",
+      "pending": "待配置"
+    },
+    "evidenceLabel": "实时证据：",
+    "opsHiddenHint": "运营视角已自动隐藏代码仓库路径与底层接口实现细节。",
+    "nodes": {
+      "projectSub": "{{count}} 位成员 · 独立隔离",
+      "knowledgeTitle": "项目记忆与证据",
+      "knowledgeSub": "{{approved}} 已批准 · {{pending}} 待审",
+      "knowledgeDetail": "所有导入文档、接口规范与规则均经过去密、版本化与人工审核后方可用于任务检索。",
+      "sopTitle": "SOP 与定时任务",
+      "sopSub": "{{count}} 条固定 SOP",
+      "sopDetail": "B 端固定流程通过版本化确定性 SOP 与人工暂停确认窗执行，避免模型幻觉直接改写规则。",
+      "execTitle": "执行与后台核验",
+      "execSub": "{{online}} 在线 · {{tasks}} 任务",
+      "execDetail": "API-First 受限连接器与本机 Worktree 执行器分离授权，所有写操作须通过审批与读回对账。",
+      "receiptsTitle": "群聊与审计回执",
+      "receiptsSub": "{{count}} 条项目记录",
+      "receiptsDetail": "每步预检差异、审批决定与读回结果自动沉淀为可追溯群聊回执。"
+    },
+    "evidence": {
+      "repos": "已绑定 {{count}} 个代码仓库",
+      "knowledgeCount": "共 {{count}} 份版本化知识条目",
+      "roleScoped": "当前角色仅可见项目授权摘要",
+      "messages": "项目群已归档 {{count}} 条讨论与回执"
+    }
+  },
+  "automations": {
+    "title": "SOP 与定时自动任务",
+    "subtitle": "B 端固定流程采用审核版 SOP + 人工暂停确认窗；研发任务走工程轻 Harness 轨",
+    "computeTitle": "混合算力边界（服务器公共 Key 与本机 AI 隔离）",
+    "computeHelp": "非技术角色通过服务器私有公共 Key 代理调用中控规划，密钥永不发往浏览器；研发人员配对本机 AI 执行代码。",
+    "computeConfigured": "公共 Key 代理已就绪 · {{model}}",
+    "computeUnconfigured": "未配置公共 Key（仅使用本机配对 AI）",
+    "localRunners": "已配对本机 AI · {{count}}",
+    "createTitle": "新建固定 SOP / 定时任务（仅负责人）",
+    "fieldTitle": "SOP 名称（如：每日目录异常巡检）",
+    "fieldTrigger": "触发方式",
+    "fieldCron": "Cron 表达式",
+    "fieldSurface": "目标载体",
+    "fieldSummary": "描述固定执行步骤与人工核对要求…",
+    "triggerManual": "手动触发",
+    "triggerCron": "定时巡检 (Cron)",
+    "pauseGateLabel": "启用执行前人工暂停确认窗",
+    "createAction": "保存 SOP",
+    "playbooksTitle": "已配置的固定 SOP 清单",
+    "emptyPlaybooks": "暂无固定 SOP。负责人可在上方新建后供运营一键执行或定时巡检。",
+    "disable": "停用",
+    "enable": "启用",
+    "runAction": "▶ 立即执行",
+    "runsTitle": "最近执行回执（同步写入项目群聊）",
+    "emptyRuns": "暂无 SOP 执行记录。",
+    "resumeAction": "✓ 确认并继续",
+    "defaultStepInspect": "按规则检查输入与目标状态",
+    "defaultStepConfirm": "人工暂停确认窗",
+    "defaultStepReport": "生成回执并汇报项目群聊",
+    "runStatus": {
+      "paused": "已暂停 · 待人工确认",
+      "completed": "已完成",
+      "cancelled": "已取消"
     }
   },
   "imports": {
@@ -699,6 +813,25 @@
       "unavailable": "文件尚未提交。请检查后台登录状态、浏览器和上传控件，再恢复预检。",
       "inspecting": "已打开后台，5 秒内可暂停选择文件"
     },
-    "receipt": "测试导入 #{{id}} · {{rows}} 行 · 修复 {{fixes}} 处 · 提醒 {{warnings}} 处"
+    "receipt": "测试导入 #{{id}} · {{rows}} 行 · 修复 {{fixes}} 处 · 提醒 {{warnings}} 处",
+    "steps": {
+      "inspect": "1. 隔离解压校验",
+      "repair": "2. 确定性清洗",
+      "review": "3. 人工核对/暂停",
+      "submit": "4. 单次提交预检",
+      "receipt": "5. 读回与群聊回执"
+    },
+    "barrier": {
+      "pre_commit": "写栅栏未触发 · 可安全暂停或取消",
+      "committed_unverified": "写栅栏已锁定 · 严格禁止自动重放",
+      "reconciled": "写栅栏已对账确认 · 回执一致",
+      "epoch": "Epoch #{{epoch}}",
+      "key": "Idempotency-Key: {{key}}",
+      "detail": {
+        "pre_commit": "当前尚未向测试后台发送任何写请求，可随时暂停、修改或取消而不会产生副作用。",
+        "committed_unverified": "已携带唯一幂等键向测试后台发出单次请求。若超时或中断，仅允许只读回查，绝不二次提交。",
+        "reconciled": "已收到测试后台批次读回并完成状态对账，记录已写入群聊审计链。"
+      }
+    }
   }
 }

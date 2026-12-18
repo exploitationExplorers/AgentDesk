@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
   importFinished,
   TeamImportReport,
@@ -10,12 +10,13 @@ import {
   applyImportControl,
   authorize,
   canControlImport,
+  createInitialImportJob,
   DIAGNOSABLE_IMPORT_STAGES,
   importConflict,
+  lockCommitBarrier,
   reconcileStaleImport,
   recordImportHistory,
   transition,
-  type ImportJob,
 } from "./team-import-events";
 import { repairTeamImport } from "./team-import-archive";
 import {
@@ -23,6 +24,7 @@ import {
   type ImportBatch,
   type ImportConnector,
 } from "./team-import-connector";
+import { buildRestrictedModelDiagnosis, type ImportDiagnosisModel } from "./team-import-diagnosis";
 
 type Update = <T>(actor: TeamActor, change: (record: RoomRecord) => T) => Promise<T>;
 export class TeamImports {
@@ -80,38 +82,11 @@ export class TeamImports {
   }
   async start(actor: TeamActor, bytes: Buffer) {
     const digest = createHash("sha256").update(bytes).digest("hex");
-    const started = await this.access(actor, (record, connector) => {
-      const previous = record.latestImport;
-      if (
-        previous &&
-        previous.digest === digest &&
-        previous.binding === connector.binding &&
-        previous.stage !== "cancelled" &&
-        previous.stage !== "expired"
-      )
-        return;
-      if (previous && !importFinished(previous.stage)) importConflict();
-      if (previous && importFinished(previous.stage)) recordImportHistory(record, previous);
-      if (this.files.size >= 12 && (!previous || !this.files.has(previous.id))) importConflict();
-      const job: ImportJob = {
-        id: randomUUID(),
-        binding: connector.binding,
-        digest,
-        memberId: actor.memberId,
-        revision: 0,
-        stage: "scanning",
-        mode: connector.mode,
-        irreversible: false,
-        events: [],
-        rows: 0,
-        images: 0,
-        fixes: [],
-        warnings: [],
-      };
-      record.latestImport = job;
-      transition(record, job, actor, "scanning");
-      return { job, connector, previous: previous?.id };
-    });
+    const started = await this.access(actor, (record, connector) =>
+      createInitialImportJob(record, actor, connector, digest, this.files.size, (id) =>
+        this.files.has(id),
+      ),
+    );
     if (!started) return this.monitor(actor);
     const { job, connector, previous } = started;
     if (previous) this.files.delete(previous);
@@ -150,13 +125,33 @@ export class TeamImports {
       }
     });
   }
-  async control(actor: TeamActor, command: TeamImportCommand) {
+  async control(
+    actor: TeamActor,
+    command: TeamImportCommand,
+    diagnoseModel?: ImportDiagnosisModel,
+    signal?: AbortSignal,
+  ) {
     const next = await this.access(actor, (record, connector) =>
       applyImportControl(record, actor, connector, command, this.files.has(command.id)),
     );
     if (next === "queued") this.schedule(actor, command.id);
     if (next === "cancelled") this.files.delete(command.id);
     if (next === "refresh") await this.poll(actor, command.id);
+    if (next === "diagnose" && diagnoseModel) {
+      const snapshot = (await this.monitor(actor)).job;
+      if (snapshot?.id === command.id) {
+        const refined = await buildRestrictedModelDiagnosis(snapshot, {
+          roomId: actor.roomId,
+          resolveModel: diagnoseModel,
+          signal,
+        });
+        if (refined.source === "model") {
+          await this.access(actor, (record) => {
+            if (record.latestImport?.id === command.id) record.latestImport.diagnosis = refined;
+          });
+        }
+      }
+    }
     return this.monitor(actor);
   }
   private schedule(actor: TeamActor, id: string) {
@@ -186,7 +181,7 @@ export class TeamImports {
     });
     let expected = revision;
     const advance = async (stage: "inspecting" | "uploading") => {
-      await this.access(actor, (record) => {
+      const commit = await this.access(actor, (record) => {
         const job = record.latestImport;
         if (
           job?.id !== id ||
@@ -195,10 +190,12 @@ export class TeamImports {
           !["queued", "inspecting"].includes(job.stage)
         )
           importConflict();
-        if (stage === "uploading") job.irreversible = true;
+        const locked = stage === "uploading" ? lockCommitBarrier(job) : undefined;
         transition(record, job, actor, stage);
+        return locked;
       });
       expected++;
+      return commit;
     };
     const beforeSelection = async () => {
       await advance("inspecting");
@@ -231,7 +228,7 @@ export class TeamImports {
       const job = record.latestImport;
       if (
         job?.id !== id ||
-        !job.batchId ||
+        (!job.batchId && !(job.idempotencyKey && connector.readByKey)) ||
         !["unknown", "validating"].includes(job.stage) ||
         job.binding !== connector.binding
       )
@@ -239,7 +236,10 @@ export class TeamImports {
       return { connector, job };
     });
     let failureReason: TeamImportFailureReason | undefined;
-    const batch = await connector.read(job.batchId!).catch((error: unknown) => {
+    const readOp = job.batchId
+      ? connector.read(job.batchId)
+      : connector.readByKey!(job.idempotencyKey!);
+    const batch = await readOp.catch((error: unknown) => {
       failureReason = classifyImportFailure(error);
       return undefined;
     });
@@ -260,6 +260,7 @@ export class TeamImports {
         job.failed = batch.failed;
         job.rowErrors = batch.rowErrors;
         job.failureReason = undefined;
+        job.commitState = "reconciled";
       } else if (failureReason) {
         job.failureReason = failureReason;
       }

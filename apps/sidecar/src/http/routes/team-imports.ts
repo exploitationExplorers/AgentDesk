@@ -2,9 +2,10 @@ import { Hono } from "hono";
 import { TeamImportCommand, TeamImportLimit } from "@agentdesk/shared";
 import { z } from "zod";
 import type { TeamActor } from "../../services/team";
+import type { ImportDiagnosisModel } from "../../services/team-import-diagnosis";
 import type { TeamImports } from "../../services/team-imports";
 
-export function teamImportRoutes(service: TeamImports) {
+export function teamImportRoutes(service: TeamImports, diagnoseModel?: ImportDiagnosisModel) {
   const app = new Hono<{ Variables: { actor: TeamActor } }>();
   app.get("/", async (c) => c.json(await service.monitor(c.get("actor"))));
   app.post("/archive", async (c) => {
@@ -16,7 +17,14 @@ export function teamImportRoutes(service: TeamImports) {
     return c.json(await service.start(actor, Buffer.from(bytes)), 201);
   });
   app.post("/control", async (c) =>
-    c.json(await service.control(c.get("actor"), TeamImportCommand.parse(await c.req.json()))),
+    c.json(
+      await service.control(
+        c.get("actor"),
+        TeamImportCommand.parse(await c.req.json()),
+        diagnoseModel,
+        c.req.raw.signal,
+      ),
+    ),
   );
   app.get("/:id/:kind", async (c) => {
     const frame = z.enum(["frame", "copy"]).parse(c.req.param("kind")) === "frame";

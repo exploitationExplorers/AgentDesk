@@ -3,7 +3,15 @@ import { readFileSync, mkdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { serve } from "@hono/node-server";
 import { openDatabase } from "./db/client";
+import { sqliteDocuments } from "./services/storage/async-documents";
 import { TeamService } from "./services/team";
+import {
+  TeamAuthService,
+  type TeamAccountRecord,
+  type TeamAccountSessionRecord,
+} from "./services/team-auth";
+import { TeamAutomations, type RoomAutomationRecord } from "./services/team-automations";
+import { TeamCommandPlanner } from "./services/team-command-planner";
 import { createTeamApp } from "./team-app";
 import { loadTeamCommandModel } from "./services/team-command-model";
 import { loadTeamImageConnector } from "./services/team-image-connector";
@@ -25,21 +33,39 @@ if (publicOrigin) {
     throw new Error("TEAM_PUBLIC_ORIGIN must be an HTTPS origin");
 } else if (process.env.NODE_ENV === "production")
   throw new Error("TEAM_PUBLIC_ORIGIN is required in production");
-const app = createTeamApp(
-  new TeamService(
-    database.db,
-    undefined,
-    loadTeamImageConnector(process.env.TEAM_IMAGE_CONNECTOR_FILE),
-    loadTeamOrderConnector(process.env.TEAM_ORDER_CONNECTOR_FILE),
-    loadTeamImports(process.env.TEAM_IMPORT_CONNECTOR_FILE),
-  ),
-  {
-    adminKey,
-    commandModel: loadTeamCommandModel(process.env.TEAM_PLANNER_FILE),
-    publicOrigin,
-    webRoot: process.env.TEAM_WEB_ROOT ? resolve(process.env.TEAM_WEB_ROOT) : undefined,
-  },
+const teamService = new TeamService(
+  database.db,
+  undefined,
+  loadTeamImageConnector(process.env.TEAM_IMAGE_CONNECTOR_FILE),
+  loadTeamOrderConnector(process.env.TEAM_ORDER_CONNECTOR_FILE),
+  loadTeamImports(process.env.TEAM_IMPORT_CONNECTOR_FILE),
 );
+const commandModel = loadTeamCommandModel(process.env.TEAM_PLANNER_FILE);
+const planner = commandModel ? new TeamCommandPlanner(teamService, commandModel) : undefined;
+const automations = new TeamAutomations(
+  teamService,
+  planner,
+  sqliteDocuments<RoomAutomationRecord>(database.db, "team_automations"),
+);
+const auth = new TeamAuthService(
+  teamService,
+  sqliteDocuments<TeamAccountRecord>(database.db, "team_accounts"),
+  sqliteDocuments<TeamAccountSessionRecord>(database.db, "team_account_sessions"),
+);
+const app = createTeamApp(teamService, {
+  adminKey,
+  commandModel,
+  automations,
+  auth,
+  publicOrigin,
+  webRoot: process.env.TEAM_WEB_ROOT ? resolve(process.env.TEAM_WEB_ROOT) : undefined,
+});
+const cronTimer = setInterval(() => {
+  void automations.tickScheduled().catch(() => {
+    console.error("[team] scheduled SOP tick failed");
+  });
+}, 60_000);
+cronTimer.unref();
 const port = Number(process.env.TEAM_PORT ?? 17895);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid TEAM_PORT");
 const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port });
@@ -48,6 +74,7 @@ let stopping = false;
 const shutdown = () => {
   if (stopping) return;
   stopping = true;
+  clearInterval(cronTimer);
   server.close(() => {
     database.close();
   });

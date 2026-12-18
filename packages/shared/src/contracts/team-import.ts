@@ -22,6 +22,8 @@ export const TeamImportStage = z.enum([
 export type TeamImportStage = z.infer<typeof TeamImportStage>;
 export const TeamImportMode = z.enum(["browser", "api"]);
 export type TeamImportMode = z.infer<typeof TeamImportMode>;
+export const TeamImportCommitState = z.enum(["pre_commit", "committed_unverified", "reconciled"]);
+export type TeamImportCommitState = z.infer<typeof TeamImportCommitState>;
 export const TeamImportFailureReason = z.enum([
   "browser_auth_expired",
   "region_missing",
@@ -67,6 +69,10 @@ export const TeamImportReport = z.object({
   stage: TeamImportStage,
   mode: TeamImportMode.optional(),
   irreversible: z.boolean().optional(),
+  attemptEpoch: z.number().int().nonnegative().optional(),
+  idempotencyKey: z.string().min(1).max(160).optional(),
+  commitState: TeamImportCommitState.optional(),
+  commitBarrierAt: z.iso.datetime().optional(),
   events: z.array(z.object({ stage: TeamImportStage, at: z.iso.datetime(), memberId: z.uuid() })),
   fixes: z.array(z.string()),
   warnings: z.array(

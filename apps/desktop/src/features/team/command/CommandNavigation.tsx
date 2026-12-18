@@ -2,7 +2,15 @@ import type { ReactNode } from "react";
 import { teamGrant, teamRole, type TeamDetail } from "@agentdesk/shared";
 import { useTranslation } from "react-i18next";
 import { isTeamHost } from "../team-api";
+import { isTeamWorkerOnline } from "../team-task-display";
 import type { TeamProjectView } from "../TeamProjectTabs";
+
+const MEMBER_AVATAR_TONES = [
+  "linear-gradient(135deg,#8ff3dc,#38bdf8)",
+  "linear-gradient(135deg,#c7b6ff,#818cf8)",
+  "linear-gradient(135deg,#fde68a,#f59e0b)",
+  "linear-gradient(135deg,#fbcfe8,#f472b6)",
+];
 
 export interface CommandNavigationProps {
   team: TeamDetail;
@@ -19,6 +27,8 @@ export function CommandNavigation({
   active = "command",
 }: CommandNavigationProps & { toggle: () => void; active?: TeamProjectView }) {
   const { t } = useTranslation("team");
+  const activeMembers = team.members.filter((member) => !member.revoked);
+  const onlineCount = activeMembers.filter((member) => isTeamWorkerOnline(member)).length;
   return (
     <>
       <header className="topbar">
@@ -57,10 +67,15 @@ export function CommandNavigation({
         </div>
       </header>
       <aside className="rail">
+        <div className="rail-section-label">
+          <span>{t("console.workspace")}</span>
+        </div>
         {(
           [
             ["command", "◎"],
+            ["atlas", "◈"],
             ["chat", "▤"],
+            ["automations", "⚙"],
             ["access", "⛨"],
           ] as const
         ).map(([view, symbol]) => (
@@ -69,29 +84,86 @@ export function CommandNavigation({
             className={view === active ? "active" : ""}
             onClick={() => navigate(view)}
           >
-            <span aria-hidden="true">{symbol}</span>
-            <span>{t(`console.rail.${view}`)}</span>
+            <span className="rail-glyph" aria-hidden="true">
+              {symbol}
+            </span>
+            <span className="rail-text">{t(`console.rail.${view}`)}</span>
+            {view === "chat" && team.messages.length > 0 && (
+              <span className="rail-badge">{team.messages.length}</span>
+            )}
           </button>
         ))}
-        <button onClick={() => openAgents()}>
-          <span aria-hidden="true">＋</span>
-          <span>{t("console.mount")}</span>
-        </button>
-        <button onClick={() => navigate("imports")}>
-          <span aria-hidden="true">◉</span>
-          <span>{t("console.watch")}</span>
+        <button
+          className={active === "imports" ? "active" : ""}
+          onClick={() => navigate("imports")}
+        >
+          <span className="rail-glyph" aria-hidden="true">
+            ◉
+          </span>
+          <span className="rail-text">{t("console.watch")}</span>
         </button>
         {active !== "command" && (
           <button onClick={() => navigate("operations")}>
-            <span aria-hidden="true">⧉</span>
-            <span>{t("page.tabs.operations")}</span>
+            <span className="rail-glyph" aria-hidden="true">
+              ⧉
+            </span>
+            <span className="rail-text">{t("page.tabs.operations")}</span>
           </button>
         )}
+
+        <div className="rail-members">
+          <div className="rail-section-label">
+            <span>{t("console.teamMembers")}</span>
+            <span className="rail-online-count">
+              {t("console.onlineCount", { count: onlineCount })}
+            </span>
+          </div>
+          <div className="rail-member-list">
+            {activeMembers.slice(0, 6).map((member, index) => {
+              const online = member.id === team.me.id || isTeamWorkerOnline(member);
+              const isMe = member.id === team.me.id;
+              return (
+                <button
+                  key={member.id}
+                  type="button"
+                  className={`rail-member-row ${isMe ? "current" : ""}`}
+                  onClick={() => openAgents(member.id)}
+                >
+                  <span
+                    className="rail-member-avatar"
+                    style={{
+                      background: MEMBER_AVATAR_TONES[index % MEMBER_AVATAR_TONES.length],
+                    }}
+                  >
+                    {member.name.slice(0, 1)}
+                    <i className={`rail-member-dot ${online ? "online" : ""}`} />
+                  </span>
+                  <span className="rail-member-info">
+                    <b>{member.name}</b>
+                    <small>{t(`access.roles.${teamRole(member)}`)}</small>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="spacer" />
+        <button className="rail-connect" onClick={() => openAgents()}>
+          <span className="rail-glyph" aria-hidden="true">
+            ＋
+          </span>
+          <span className="rail-connect-copy">
+            <span className="rail-text">{t("console.mount")}</span>
+            <small className="rail-connect-hint">{t("console.connectHint")}</small>
+          </span>
+        </button>
         {active !== "imports" && (
           <button onClick={toggle}>
-            <span aria-hidden="true">◫</span>
-            <span>{t("console.sidebar")}</span>
+            <span className="rail-glyph" aria-hidden="true">
+              ◫
+            </span>
+            <span className="rail-text">{t("console.sidebar")}</span>
           </button>
         )}
       </aside>

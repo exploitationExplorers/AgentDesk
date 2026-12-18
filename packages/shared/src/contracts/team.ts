@@ -36,21 +36,36 @@ export function teamRepositoryKey(repository: string): string {
   return repository.replace(/\/$/, "").replace(/\.git$/, "");
 }
 
-export const TeamRoomInput = z.strictObject({
+const TeamRoomFields = {
   name: Text.max(100),
   ownerName: Text.max(80),
   goal: TeamRoomGoal,
-  repository: TeamRepository,
-  baseRevision: TeamRevision,
-});
+  repository: TeamRepository.optional(),
+  baseRevision: TeamRevision.optional(),
+};
+const hasValidRepositoryPair = (value: { repository?: string; baseRevision?: string }) =>
+  Boolean(value.repository) === Boolean(value.baseRevision);
+export const TeamRoomInput = z
+  .strictObject(TeamRoomFields)
+  .refine(hasValidRepositoryPair, "绑定代码仓库时必须同时提供起始提交 SHA");
 export type TeamRoomInput = z.infer<typeof TeamRoomInput>;
 const AdditionalTeamRepositories = TeamRepositoryInput.array().max(TeamRoomRepositoryLimit - 1);
-export const TeamRoomCreationInput = TeamRoomInput.extend({
-  additionalRepositories: AdditionalTeamRepositories.optional(),
-});
+export const TeamRoomCreationInput = z
+  .strictObject({
+    ...TeamRoomFields,
+    additionalRepositories: AdditionalTeamRepositories.optional(),
+  })
+  .refine(hasValidRepositoryPair, "绑定代码仓库时必须同时提供起始提交 SHA");
 export type TeamRoomCreationInput = z.infer<typeof TeamRoomCreationInput>;
-export const TeamProjectTemplate = TeamRoomCreationInput.omit({ ownerName: true })
-  .extend({ version: z.literal(1) })
+export const TeamProjectTemplate = z
+  .strictObject({
+    name: Text.max(100),
+    goal: TeamRoomGoal,
+    repository: TeamRepository,
+    baseRevision: TeamRevision,
+    additionalRepositories: AdditionalTeamRepositories.optional(),
+    version: z.literal(1),
+  })
   .refine(({ repository, additionalRepositories }) => {
     const keys = [
       repository,
@@ -60,9 +75,13 @@ export const TeamProjectTemplate = TeamRoomCreationInput.omit({ ownerName: true 
   }, "Each repository must be unique");
 export type TeamProjectTemplate = z.infer<typeof TeamProjectTemplate>;
 export const TeamProjectTemplateFileLimit = 64 * 1024;
-export const TeamRoom = TeamRoomInput.omit({ ownerName: true }).extend({
+export const TeamRoom = z.object({
   id: Id,
   ownerId: Id,
+  name: Text.max(100),
+  goal: TeamRoomGoal,
+  repository: TeamRepository.optional(),
+  baseRevision: TeamRevision.optional(),
   access: TeamAccessPolicy.optional(),
   createdAt: z.string(),
   additionalRepositories: z.array(TeamRepositoryBinding).optional(),
@@ -70,15 +89,18 @@ export const TeamRoom = TeamRoomInput.omit({ ownerName: true }).extend({
 export type TeamRoom = z.infer<typeof TeamRoom>;
 
 export function teamRepositories(room: TeamRoom): TeamRepositoryBinding[] {
-  return [
-    {
-      id: PrimaryTeamRepositoryId,
-      name: "主仓库",
-      repository: room.repository,
-      baseRevision: room.baseRevision,
-    },
-    ...(room.additionalRepositories ?? []),
-  ];
+  const primary: TeamRepositoryBinding[] =
+    room.repository && room.baseRevision
+      ? [
+          {
+            id: PrimaryTeamRepositoryId,
+            name: "主仓库",
+            repository: room.repository,
+            baseRevision: room.baseRevision,
+          },
+        ]
+      : [];
+  return [...primary, ...(room.additionalRepositories ?? [])];
 }
 export const TeamWorkerCapabilities = z.strictObject({
   runnerVersion: Text.max(40),
@@ -265,25 +287,10 @@ export const TeamControlInput = z.strictObject({
   action: z.enum(["accept", "stop", "retry"]),
 });
 
-export const TeamExecutionEntryInput = z.strictObject({
-  id: z.string().uuid(),
-  kind: z.enum(["stage", "message", "command", "output", "files", "check", "notice"]),
-  text: Text.max(4000),
-});
-export const TeamExecutionEntry = TeamExecutionEntryInput.extend({
-  seq: z.number().int().positive(),
-  attempt: z.number().int().positive(),
-  createdAt: z.string(),
-});
-export type TeamExecutionEntry = z.infer<typeof TeamExecutionEntry>;
-export type TeamExecutionInput = z.infer<typeof TeamExecutionEntryInput>;
-export const TeamExecutionBatch = z.strictObject({
-  lease: Text.max(256),
-  entries: z.array(TeamExecutionEntryInput).min(1).max(16),
-});
-export const TeamExecutionPage = z.object({
-  entries: z.array(TeamExecutionEntry),
-  cursor: z.number().int().nonnegative(),
-  truncated: z.boolean(),
-});
-export type TeamExecutionPage = z.infer<typeof TeamExecutionPage>;
+export {
+  TeamExecutionEntryInput,
+  TeamExecutionEntry,
+  TeamExecutionBatch,
+  TeamExecutionPage,
+  type TeamExecutionInput,
+} from "./team-execution-log";

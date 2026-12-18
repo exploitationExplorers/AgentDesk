@@ -4,7 +4,7 @@
 
 ## 服务部署
 
-需要 Node.js 22.12+、Git、pnpm 10.33.3，以及 HTTPS 反代。SQLite 原生模块须在目标系统构建，不要把 Windows 的 node_modules 复制到 Linux。
+从源码构建推荐 Node.js 22 LTS（最低 22.18.0），并需要 Git 和 pnpm 10.33.3。团队网页由工作区安装的 Vite+ 构建，工具版本可用 `pnpm exec vp --version` 查看。服务上线需配置 HTTPS 反代。SQLite 原生模块须在目标系统构建，不要把 Windows 的 node_modules 复制到 Linux。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -209,3 +209,18 @@ agentdesk-team work --repo /path/to/project --runner-config /path/to/runner.json
 - 在「导入实况」选择不超过 16 MiB 的 ZIP，内含一份 XLSX 与可选的 PNG、JPG、JPEG 或 WebP 图片。工作表第一行为唯一列名，最多 5000 条数据。只有 `optionalNumbers` 中的空白字符串会自动清空。疑似重复、指定两列数值相等和待核对公式会暂停，核实后可以保留原值继续，或结束任务后提交更正包。
 - 首次验收用脱敏样例。核对明细后在 8 秒排队期或浏览器打开上传区后的 5 秒内暂停，刷新后确认仍未发出请求。恢复后核对后台只有一个预检批次，并对照群聊和中控回执。请求发出后无法撤回。结果不明时先核对后台，有批次号时可只读查询，系统不会自动重新上传。
 - 临时副本和截图在服务内存中最多保留 15 分钟，进程重启后消失。最后一次任务的状态和群聊回执随项目保存。停用时移除对应项目配置并重启，重启前先核对在途的请求。
+
+## B 端固定 SOP 与定时自动任务（Cron）
+
+- 团队中控侧边栏提供「SOP」面板（接口前缀 `/team-api/v1/automations`），所有 SOP 配置、定时计划和最近 25 条执行回执均随 `TEAM_DATA_DIR` 持久化到 SQLite（`team_automations` 文档集），服务重启后自动保留。
+- 顶部算力状态条只返回当前项目是否配置了 `TEAM_PLANNER_FILE` 服务器公共 Key 代理（`server_proxy / unconfigured` 与模型标识），不会向浏览器下发任何 API Key。
+- 仅项目负责人可新建或启停 SOP / Cron 任务；具备操作权限的成员可执行手动 SOP。配置了人工暂停确认窗的 SOP 会停在确认节点，等待负责人或发起人点击「确认并继续」后完成，并将执行回执同步写入项目群聊。
+- 独立团队站进程每 60 秒扫描一次已启用的 5 字段标准 Cron 任务（按分钟桶去重，避免同分钟重复触发），在服务 `SIGTERM / SIGINT` 时优雅清理定时器。
+
+## V5 团队独立账号、无仓库业务项目与防双写栅栏
+
+- **独立团队账号体系**（`/team-api/v1/auth/{register,login,me,logout}`）：成员可在空间玻璃门户使用单次邀请码或管理员密钥创建独立账号，密码采用加盐 `scrypt` 与常量时间比对持久化至 SQLite（`team_accounts` / `team_account_sessions`），登录与会话刷新时自动剔除已被撤权的成员项目。
+- **无代码仓库业务项目**：运营/产品类团队项目可在创建时取消勾选「绑定代码仓库」，无需提供 Git 地址与起始提交 SHA，即可直接使用项目中控、业务图谱、知识库、SOP 与测试导入能力。
+- **在线 Swagger / OpenAPI 只读抓取**（`POST /team-api/v1/knowledge/fetch-openapi`）：仅允许公网 HTTPS URL，服务端在 DNS 解析前后拦截回环/私网/云元数据 IP 并禁用重定向，自动解析 Swagger UI 或 OpenAPI JSON 生成待审核知识草稿，绝不授予写权限。
+- **防双写持久提交栅栏（Commit Barrier）**：导入任务跨过不可逆写边界前在 SQLite 原子落盘单调 `attemptEpoch` 与 `Idempotency-Key`（`adk-<jobId>-e<epoch>`），并通过 `Idempotency-Key` 与 `X-AgentDesk-Attempt-Epoch` 请求头传给上游接口；一旦锁定 `committed_unverified`，服务端严格拒绝二次重放（HTTP 409），仅允许通过 `GET {endpoint}?idempotencyKey=...` 或批次号进行只读对账。
+- **受限只读模型异常诊断**：配置 `TEAM_PLANNER_FILE` 后，点击「生成异常诊断建议」会对脱敏后的行级报错与警告执行只读模型分析（`source: "model"`）；未配置模型或超时时自动降级为确定性规则诊断（`source: "rules"`），绝不自动修改文件或写库。

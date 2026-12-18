@@ -2,6 +2,7 @@ import type { MouseEventHandler } from "react";
 import { ClipboardList, Plus, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TeamSession } from "@agentdesk/shared";
+import { TeamPortalStart } from "./portal/TeamPortalStart";
 
 interface TeamProjectNavigationProps {
   sessions: TeamSession[];
@@ -80,21 +81,9 @@ export function TeamProjectNavigation({
 export function TeamProjectStart({
   onCreate,
   onJoin,
-}: Pick<TeamProjectNavigationProps, "onCreate" | "onJoin">) {
-  const { t } = useTranslation("team");
-  return (
-    <div className="cc-empty-state">
-      <h1>{t("page.emptyTitle")}</h1>
-      <div className="cc-pair-card">
-        <h2>{t("page.emptyHeading")}</h2>
-        <p>{t("page.emptyDescription")}</p>
-        <button className="cc-primary" onClick={onCreate}>
-          {t("page.createRoom")}
-        </button>
-        <button className="cc-text-button" onClick={onJoin}>
-          {t("page.haveInvite")}
-        </button>
-      </div>
-    </div>
-  );
+  onAuthenticated,
+}: Pick<TeamProjectNavigationProps, "onCreate" | "onJoin"> & {
+  onAuthenticated?: (sessions: TeamSession[]) => void;
+}) {
+  return <TeamPortalStart onCreate={onCreate} onJoin={onJoin} onAuthenticated={onAuthenticated} />;
 }

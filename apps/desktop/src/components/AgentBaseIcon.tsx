@@ -41,10 +41,10 @@ export function AgentBaseIcon({
         <span
           aria-label="Codex (OpenAI)"
           role="img"
-          className={`inline-flex shrink-0 items-center justify-center rounded-full bg-black text-white ${className ?? ""}`}
+          className={`inline-flex shrink-0 items-center justify-center rounded-[24%] bg-white text-[#1f2433] shadow-xs ring-1 ring-black/12 ${className ?? ""}`}
           style={{ width: size, height: size }}
         >
-          <OpenAI size={Math.max(10, Math.round(size * 0.72))} aria-hidden="true" />
+          <OpenAI size={Math.max(10, Math.round(size * 0.78))} aria-hidden="true" />
         </span>
       );
     case "cursor":

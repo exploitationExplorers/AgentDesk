@@ -21,6 +21,7 @@ import {
   type TeamImportStage,
 } from "@agentdesk/shared";
 import { teamApiUrl, teamRequest } from "../team-api";
+import { ImportCommitBarrierCard } from "./ImportCommitBarrierCard";
 import { ImportDiagnosticsPanel } from "./ImportDiagnosticsPanel";
 
 async function transfer(token: string, path: string, file?: File, signal?: AbortSignal) {
@@ -120,7 +121,7 @@ function controls(job: TeamImportReport): TeamImportAction[] {
     case "validating":
       return ["refresh"];
     case "unknown":
-      return job.batchId ? ["refresh", "cancel"] : ["cancel"];
+      return job.batchId || job.idempotencyKey ? ["refresh", "cancel"] : ["cancel"];
     default:
       return [];
   }
@@ -205,126 +206,181 @@ export function TeamImportMonitorPage({ team, token }: { team: TeamDetail; token
             )}
           </p>
         ) : (
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_350px]">
-            <div className="min-w-0 space-y-5">
-              <div className="space-y-4 rounded-2xl border border-violet-200/20 bg-linear-to-br from-[#211e38] to-[#11131d] p-6">
-                <div className="flex flex-wrap items-center gap-3">
-                  <Archive className="text-violet-300" />
-                  <b>{t("imports.package")}</b>
-                  {job && (
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${
-                        job.irreversible
-                          ? "border-rose-300/30 bg-rose-300/10 text-rose-200"
-                          : "border-emerald-300/25 bg-emerald-300/10 text-emerald-200"
+          <div className="space-y-5">
+            {job && (
+              <div className="grid gap-2 sm:grid-cols-5">
+                {(
+                  [
+                    ["inspect", ["scanning"]],
+                    ["repair", ["repaired"]],
+                    ["review", ["review", "queued", "paused", "inspecting"]],
+                    ["submit", ["uploading", "validating"]],
+                    ["receipt", ["ready", "needs_attention", "failed", "unknown"]],
+                  ] as const
+                ).map(([stepKey, stages], index) => {
+                  const stageOrder: Record<TeamImportStage, number> = {
+                    scanning: 0,
+                    repaired: 1,
+                    review: 2,
+                    queued: 2,
+                    paused: 2,
+                    inspecting: 2,
+                    unavailable: 2,
+                    uploading: 3,
+                    validating: 3,
+                    ready: 4,
+                    needs_attention: 4,
+                    invalid: 0,
+                    unknown: 4,
+                    cancelled: 4,
+                    expired: 4,
+                    failed: 4,
+                  };
+                  const currentStep = stageOrder[job.stage];
+                  const isActive = (stages as readonly string[]).includes(job.stage);
+                  const isDone = currentStep > index || (index === 4 && job.stage === "ready");
+                  return (
+                    <div
+                      key={stepKey}
+                      className={`rounded-xl border px-3 py-2 text-xs ${
+                        isDone
+                          ? "border-emerald-300/35 bg-emerald-300/10 text-emerald-100"
+                          : isActive
+                            ? "border-amber-300/45 bg-amber-300/10 text-amber-100"
+                            : "border-white/10 bg-white/[0.03] text-slate-400"
                       }`}
                     >
-                      {job.irreversible ? <Lock size={12} /> : <ShieldCheck size={12} />}
-                      {t(job.irreversible ? "imports.irreversible" : "imports.reversible")}
-                    </span>
+                      <span className="font-semibold">
+                        {isDone ? "✓ " : isActive ? "◉ " : "○ "}
+                        {t(`imports.steps.${stepKey}`)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_350px]">
+              <div className="min-w-0 space-y-5">
+                <div className="space-y-4 rounded-2xl border border-violet-200/20 bg-linear-to-br from-[#211e38] to-[#11131d] p-6">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Archive className="text-violet-300" />
+                    <b>{t("imports.package")}</b>
+                    {job && (
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${
+                          job.irreversible
+                            ? "border-rose-300/30 bg-rose-300/10 text-rose-200"
+                            : "border-emerald-300/25 bg-emerald-300/10 text-emerald-200"
+                        }`}
+                      >
+                        {job.irreversible ? <Lock size={12} /> : <ShieldCheck size={12} />}
+                        {t(job.irreversible ? "imports.irreversible" : "imports.reversible")}
+                      </span>
+                    )}
+                    {job && (
+                      <span className="ml-auto font-mono text-xs text-violet-200">
+                        #{job.id.slice(0, 8)}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-sm leading-6 text-slate-300">{t("imports.help")}</p>
+                  {job && <ImportCommitBarrierCard job={job} language={i18n.language} />}
+                  {mode === "api" && (
+                    <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs text-slate-300">
+                      {t("imports.apiModeNotice")}
+                    </p>
+                  )}
+                  {(!job || importFinished(job.stage)) && (
+                    <label className="inline-flex cursor-pointer rounded-xl bg-violet-200 px-4 py-2.5 text-sm font-semibold text-violet-950 focus-within:ring-2">
+                      {t("imports.choose")}
+                      <input
+                        type="file"
+                        className="sr-only"
+                        disabled={action.isPending}
+                        accept=".zip"
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          if (file) action.mutate(file);
+                          event.target.value = "";
+                        }}
+                      />
+                    </label>
                   )}
                   {job && (
-                    <span className="ml-auto font-mono text-xs text-violet-200">
-                      #{job.id.slice(0, 8)}
-                    </span>
+                    <>
+                      <p role="status" className={`text-lg font-medium ${stageColor(job.stage)}`}>
+                        {t(`imports.stage.${job.stage}`)}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {canAct &&
+                          controls(job).map((item) => (
+                            <button
+                              key={item}
+                              className="rounded-xl bg-violet-200 px-4 py-2 text-sm font-semibold text-violet-950 disabled:opacity-50"
+                              disabled={action.isPending}
+                              onClick={() => action.mutate(item)}
+                            >
+                              {t(`imports.action.${item}`)}
+                            </button>
+                          ))}
+                        {data.canDiagnose && (
+                          <button
+                            className="flex items-center gap-1.5 rounded-xl border border-violet-300/35 bg-violet-400/15 px-4 py-2 text-sm text-violet-100 disabled:opacity-50"
+                            disabled={action.isPending}
+                            onClick={() => action.mutate("diagnose")}
+                          >
+                            <Sparkles size={15} />
+                            {t("imports.action.diagnose")}
+                          </button>
+                        )}
+                        {data.canDownload && (
+                          <button
+                            className="flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2 text-sm"
+                            onClick={() => action.mutate("download")}
+                          >
+                            <ArrowDownToLine size={16} />
+                            {t("imports.download")}
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                  {action.isPending && (
+                    <span className="text-sm text-violet-200">{t("imports.loading")}</span>
+                  )}
+                  {action.error && (
+                    <p role="alert" className="text-rose-200">
+                      {t(action.error.message === "limit" ? "imports.limit" : "imports.error")}
+                    </p>
                   )}
                 </div>
-                <p className="text-sm leading-6 text-slate-300">{t("imports.help")}</p>
-                {mode === "api" && (
-                  <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs text-slate-300">
-                    {t("imports.apiModeNotice")}
-                  </p>
+                {job && mode === "browser" && (
+                  <BrowserFrame key={job.id} job={job} token={token} language={i18n.language} />
                 )}
-                {(!job || importFinished(job.stage)) && (
-                  <label className="inline-flex cursor-pointer rounded-xl bg-violet-200 px-4 py-2.5 text-sm font-semibold text-violet-950 focus-within:ring-2">
-                    {t("imports.choose")}
-                    <input
-                      type="file"
-                      className="sr-only"
-                      disabled={action.isPending}
-                      accept=".zip"
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        if (file) action.mutate(file);
-                        event.target.value = "";
-                      }}
-                    />
-                  </label>
-                )}
-                {job && (
-                  <>
-                    <p role="status" className={`text-lg font-medium ${stageColor(job.stage)}`}>
-                      {t(`imports.stage.${job.stage}`)}
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {canAct &&
-                        controls(job).map((item) => (
-                          <button
-                            key={item}
-                            className="rounded-xl bg-violet-200 px-4 py-2 text-sm font-semibold text-violet-950 disabled:opacity-50"
-                            disabled={action.isPending}
-                            onClick={() => action.mutate(item)}
-                          >
-                            {t(`imports.action.${item}`)}
-                          </button>
-                        ))}
-                      {data.canDiagnose && (
-                        <button
-                          className="flex items-center gap-1.5 rounded-xl border border-violet-300/35 bg-violet-400/15 px-4 py-2 text-sm text-violet-100 disabled:opacity-50"
-                          disabled={action.isPending}
-                          onClick={() => action.mutate("diagnose")}
-                        >
-                          <Sparkles size={15} />
-                          {t("imports.action.diagnose")}
-                        </button>
-                      )}
-                      {data.canDownload && (
-                        <button
-                          className="flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2 text-sm"
-                          onClick={() => action.mutate("download")}
-                        >
-                          <ArrowDownToLine size={16} />
-                          {t("imports.download")}
-                        </button>
-                      )}
-                    </div>
-                  </>
-                )}
-                {action.isPending && (
-                  <span className="text-sm text-violet-200">{t("imports.loading")}</span>
-                )}
-                {action.error && (
-                  <p role="alert" className="text-rose-200">
-                    {t(action.error.message === "limit" ? "imports.limit" : "imports.error")}
-                  </p>
-                )}
+                <ImportDiagnosticsPanel
+                  job={job}
+                  history={data.history ?? []}
+                  language={i18n.language}
+                />
               </div>
-              {job && mode === "browser" && (
-                <BrowserFrame key={job.id} job={job} token={token} language={i18n.language} />
-              )}
-              <ImportDiagnosticsPanel
-                job={job}
-                history={data.history ?? []}
-                language={i18n.language}
-              />
-            </div>
-            <aside className="rounded-2xl border border-white/10 bg-[#101119] p-5">
-              <h2 className="mb-6 font-semibold">{t("console.timeline")}</h2>
-              {job ? (
-                job.events.map((event, index) => (
-                  <div key={index} className="relative border-l border-violet-300/25 pb-6 pl-5">
-                    <i className="absolute top-1 -left-1 size-2 rounded-full bg-violet-300 shadow-[0_0_12px_#a78bfa]" />
-                    <div className="mb-2 flex justify-between text-xs text-slate-400">
-                      <span>{team.members.find((item) => item.id === event.memberId)?.name}</span>
-                      <time>{new Date(event.at).toLocaleTimeString(i18n.language)}</time>
+              <aside className="rounded-2xl border border-white/10 bg-[#101119] p-5">
+                <h2 className="mb-6 font-semibold">{t("console.timeline")}</h2>
+                {job ? (
+                  job.events.map((event, index) => (
+                    <div key={index} className="relative border-l border-violet-300/25 pb-6 pl-5">
+                      <i className="absolute top-1 -left-1 size-2 rounded-full bg-violet-300 shadow-[0_0_12px_#a78bfa]" />
+                      <div className="mb-2 flex justify-between text-xs text-slate-400">
+                        <span>{team.members.find((item) => item.id === event.memberId)?.name}</span>
+                        <time>{new Date(event.at).toLocaleTimeString(i18n.language)}</time>
+                      </div>
+                      <p className="text-sm leading-6">{t(`imports.stage.${event.stage}`)}</p>
                     </div>
-                    <p className="text-sm leading-6">{t(`imports.stage.${event.stage}`)}</p>
-                  </div>
-                ))
-              ) : (
-                <p className="text-sm text-slate-400">{t("imports.idle")}</p>
-              )}
-            </aside>
+                  ))
+                ) : (
+                  <p className="text-sm text-slate-400">{t("imports.idle")}</p>
+                )}
+              </aside>
+            </div>
           </div>
         )}
       </div>

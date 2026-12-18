@@ -9,6 +9,9 @@ export function teamKnowledgeRoutes(knowledge: TeamKnowledge) {
   app.post("/", async (c) =>
     c.json(await knowledge.create(c.get("actor"), await c.req.json()), 201),
   );
+  app.post("/fetch-openapi", async (c) =>
+    c.json(await knowledge.fetchOpenApi(c.get("actor"), await c.req.json())),
+  );
   app.post("/:entryId/revisions", async (c) => {
     const entryId = z.uuid().parse(c.req.param("entryId"));
     return c.json(await knowledge.revise(c.get("actor"), entryId, await c.req.json()));

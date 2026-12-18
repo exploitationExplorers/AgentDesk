@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { draw, seat, nodeColor } from "./command/orbit-painter";
+import { TeamAgentIcon } from "./command/TeamAgentIcon";
 import type { TeamMember, TeamTask, TeamSurfaceCheck } from "@agentdesk/shared";
 import { teamRole } from "@agentdesk/shared";
 import { isTeamWorkerOnline } from "./team-task-display";
@@ -105,16 +106,6 @@ export function TeamCommandOrbit({
         const position = seat(index, seats.length),
           state = status[index];
         const executor = member.executor ?? member.name;
-        const badge =
-          executor === "Codex"
-            ? "Cx"
-            : executor === "Gemini"
-              ? "G"
-              : executor === "WorkBuddy"
-                ? "WB"
-                : executor === "Claude Code"
-                  ? "Cl"
-                  : executor.slice(0, 2);
         const surface = member.mount?.surface ?? "code";
         const skill = member.mount?.skill;
         const active = state === "2",
@@ -125,11 +116,21 @@ export function TeamCommandOrbit({
             key={member.id}
             className={`agent-node ${active ? "active" : blocked ? "blocked" : ""}`}
             style={{ left: `${position.x}%`, top: `${position.y}%` }}
+            onMouseMove={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              event.currentTarget.style.setProperty("--mx", `${event.clientX - rect.left}px`);
+              event.currentTarget.style.setProperty("--my", `${event.clientY - rect.top}px`);
+            }}
             onClick={() => onOpen(member.id)}
           >
             <div className="node-top">
-              <div className="node-icon" style={{ color: nodeColor(index) }}>
-                {badge}
+              <div className="node-icon">
+                <TeamAgentIcon
+                  executor={member.executor}
+                  fallback={member.name}
+                  size={20}
+                  color={nodeColor(index)}
+                />
               </div>
               <div className="node-title">
                 <b>{executor}</b>

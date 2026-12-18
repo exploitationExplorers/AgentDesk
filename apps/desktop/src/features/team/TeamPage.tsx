@@ -1,9 +1,10 @@
 import { TeamConsoleView } from "./command/TeamConsoleView";
+import { TeamAtlasView } from "./atlas/TeamAtlasView";
+import { TeamAutomationsPanel } from "./automations/TeamAutomationsPanel";
 import { TeamImportMonitorPage } from "./imports/TeamImportMonitorPage";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type MouseEventHandler } from "react";
-import { useTranslation } from "react-i18next";
 import { TeamNavigationHeader, TeamRoomHeader } from "./TeamRoomHeader";
 import { teamCan } from "@agentdesk/shared";
 import { TeamAccessPanel } from "./TeamAccessPanel";
@@ -17,18 +18,14 @@ import { TeamCollaborationMap } from "./TeamCollaborationMap";
 import { TeamProjectTabs, type TeamProjectView } from "./TeamProjectTabs";
 import { TeamCommandCenter } from "./TeamCommandCenter";
 import { TeamKnowledgePanel } from "./TeamKnowledgePanel";
-import { TeamTaskForm } from "./TeamTaskForm";
-import { TeamTaskPlanEditor } from "./TeamTaskPlanEditor";
 import { TeamOperationsPanel } from "./TeamOperationsPanel";
 import { TeamTaskPanel } from "./TeamTaskPanel";
-import { TeamProjectCreationDialog } from "./TeamProjectCreationDialog";
-import { TeamJoinForm } from "./TeamJoinForm";
-import { TeamModal } from "./TeamModal";
+import { TeamWorkspaceModals, type TeamWorkspaceModalKind } from "./TeamWorkspaceModals";
 import { TeamIdentitySwitch, TeamSessionAlert } from "./TeamIdentitySwitch";
 import { TeamDiscussion } from "./TeamDiscussion";
 import { TeamMembers } from "./TeamMembers";
 import { TeamProjectNavigation, TeamProjectStart } from "./TeamProjectNavigation";
-import { useTeamShare, TeamShareDialog, type TeamShare } from "./TeamShareDialog";
+import { useTeamShare, type TeamShare } from "./TeamShareDialog";
 import { useTeamIdentities } from "./use-team-identities";
 import { useTeamDiscussion } from "./use-team-discussion";
 
@@ -52,15 +49,12 @@ function TeamWorkspace({
   initialView: TeamProjectView;
   change: (next?: TeamSession, tab?: TeamProjectView) => void;
 }) {
-  const { t } = useTranslation("team");
   const search = useSearch({ strict: false }) as { invite?: string };
   const navigate = useNavigate();
   const sessions = projectSessions(identities);
   const session = identities[0];
   const selected = session?.room.id ?? "";
-  const [modal, setModal] = useState<"create" | "join" | "task" | "plan" | "share" | null>(
-    search.invite ? "join" : null,
-  );
+  const [modal, setModal] = useState<TeamWorkspaceModalKind>(search.invite ? "join" : null);
   const [shared, setShared] = useState<TeamShare>();
   const [tab, setTab] = useState<TeamProjectView>(initialView);
   const [operationSource, setOperationSource] = useState<{
@@ -126,7 +120,13 @@ function TeamWorkspace({
   const owner = data?.me.role === "owner";
   const canManageKnowledge = !!data && teamCan(data.room, data.me, "knowledge");
   const consoleTab =
-    tab === "imports" || tab === "access" || (tab === "chat" && isTeamHost()) ? tab : undefined;
+    tab === "imports" ||
+    tab === "access" ||
+    tab === "atlas" ||
+    tab === "automations" ||
+    (tab === "chat" && isTeamHost())
+      ? tab
+      : undefined;
   useEffect(() => {
     if (data && tab === "knowledge" && !canManageKnowledge) setTab("access");
   }, [data, tab, canManageKnowledge]);
@@ -286,6 +286,22 @@ function TeamWorkspace({
                       openKnowledge={() => setTab("knowledge")}
                     />
                   )}
+                  {tab === "atlas" && (
+                    <TeamAtlasView
+                      key={data.room.id}
+                      team={data}
+                      token={session.token}
+                      navigate={setTab}
+                    />
+                  )}
+                  {tab === "automations" && (
+                    <TeamAutomationsPanel
+                      key={data.room.id}
+                      team={data}
+                      token={session.token}
+                      refreshed={detail.refetch}
+                    />
+                  )}
                   {tab === "imports" && <TeamImportMonitorPage team={data} token={session.token} />}
                   {tab === "chat" && renderDiscussion(data)}
                 </TeamConsoleView>
@@ -345,58 +361,38 @@ function TeamWorkspace({
               ) : null}
             </>
           ) : (
-            <TeamProjectStart onCreate={openProjectCreation} onJoin={() => setModal("join")} />
+            <TeamProjectStart
+              onCreate={openProjectCreation}
+              onJoin={() => setModal("join")}
+              onAuthenticated={(authSessions) => {
+                if (authSessions[0]) void saveSession(authSessions[0]);
+              }}
+            />
           )}
         </main>
       </div>
-      {modal === "create" ? (
-        <TeamProjectCreationDialog
-          existingSessions={sessions}
-          onCreated={saveSession}
-          onOpenExisting={(existing) => change(existing)}
-          onClose={() => setModal(null)}
-          returnFocus={() => createTrigger.current?.focus()}
-        />
-      ) : null}
-      {modal === "join" ? (
-        <TeamModal title={t("dialogs.joinProject")} close={() => setModal(null)}>
-          <TeamJoinForm invite={search.invite} onJoined={saveSession} />
-        </TeamModal>
-      ) : null}
-      {modal === "plan" && data && session && taskSource && (
-        <TeamModal title={t("dialogs.taskPlan")} close={() => setModal(null)}>
-          <TeamTaskPlanEditor
-            team={data}
-            token={session.token}
-            source={taskSource}
-            onConfirmed={() => {
-              setModal(null);
-              setTab("tasks");
-              void detail.refetch();
-            }}
-          />
-        </TeamModal>
-      )}
-      {modal === "task" && data ? (
-        <TeamModal title={t("dialogs.assignTask")} close={() => setModal(null)}>
-          <TeamTaskForm
-            sourceMessage={taskSource}
-            detail={data}
-            save={(input) => task.mutate(input)}
-            busy={task.isPending}
-            error={task.error}
-          />
-        </TeamModal>
-      ) : null}
-      {modal === "share" && shared ? (
-        <TeamShareDialog
-          shared={shared}
-          onClose={() => {
-            setShared(undefined);
-            setModal(null);
-          }}
-        />
-      ) : null}
+      <TeamWorkspaceModals
+        modal={modal}
+        close={() => setModal(null)}
+        sessions={sessions}
+        data={data}
+        session={session}
+        taskSource={taskSource}
+        invite={search.invite}
+        shared={shared}
+        clearShared={() => setShared(undefined)}
+        onSaveSession={saveSession}
+        onSelectSession={(existing) => change(existing)}
+        returnFocus={() => createTrigger.current?.focus()}
+        onPlanConfirmed={() => {
+          setModal(null);
+          setTab("tasks");
+          void detail.refetch();
+        }}
+        saveTask={(input) => task.mutate(input)}
+        taskBusy={task.isPending}
+        taskError={task.error}
+      />
     </div>
   );
 }

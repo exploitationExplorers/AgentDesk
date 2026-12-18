@@ -13,6 +13,7 @@ import {
   teamRepositories,
   teamCan,
   type TeamCommandResult,
+  type TeamComputeStatus,
 } from "@agentdesk/shared";
 import type { TeamActor, TeamService } from "./team";
 
@@ -32,6 +33,25 @@ export class TeamCommandPlanner {
     private readonly resolve: CommandModel,
     private readonly complete: typeof completeTextResult = completeTextResult,
   ) {}
+
+  resolveModel(roomId: string): Promise<ResolvedModel | undefined> {
+    return this.resolve(roomId);
+  }
+
+  async computeStatus(roomId: string): Promise<TeamComputeStatus> {
+    try {
+      const model = await this.resolve(roomId);
+      if (!model) return { plannerConfigured: false, mode: "unconfigured" };
+      return {
+        plannerConfigured: true,
+        mode: "server_proxy",
+        providerName: model.providerName,
+        modelId: model.model.id,
+      };
+    } catch {
+      return { plannerConfigured: false, mode: "unconfigured" };
+    }
+  }
 
   async propose(actor: TeamActor, raw: unknown, signal: AbortSignal): Promise<TeamCommandResult> {
     const input = TeamCommandInput.parse(raw);

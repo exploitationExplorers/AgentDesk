@@ -1,5 +1,3 @@
-import { ImportReceipt } from "./imports/ImportReceipt";
-import { TeamCommandReceipts } from "./TeamCommandReceipts";
 import { useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -8,8 +6,8 @@ import {
   CommandNavigation,
   type CommandNavigationProps,
 } from "./command/CommandNavigation";
+import { CommandActivityRail } from "./command/CommandActivityRail";
 import {
-  teamCan,
   TeamMessage,
   TeamMessageContentLimit,
   TeamOperationPage,
@@ -17,10 +15,9 @@ import {
   type TeamSurfaceCheck,
 } from "@agentdesk/shared";
 import { teamRequest, teamErrorMessage } from "./team-api";
-import { assignmentStatus, isTeamWorkerOnline } from "./team-task-display";
+import { isTeamWorkerOnline } from "./team-task-display";
 import { TeamCommandOrbit } from "./TeamCommandOrbit";
 import "./command/console.css";
-import { TeamCommandProposal } from "./TeamCommandProposal";
 
 interface CommandProps extends CommandNavigationProps {
   initialSource?: string;
@@ -131,6 +128,9 @@ export function TeamCommandCenter({
       ? setCompactOpen((value) => !value)
       : setCollapsed((value) => !value);
   const latestImport = team.messages.findLast((message) => message.importReceipt)?.importReceipt;
+  const pendingApprovals = operations.filter(
+    (item) => item.status === "pending" || item.status === "needs_review",
+  ).length;
   const events = team.messages.filter(
     (message) => message.operationReceipt && message.replyToId === source?.id,
   );
@@ -244,162 +244,29 @@ export function TeamCommandCenter({
           </div>
         </div>
       </div>
-      <aside className="right-panel">
-        <div className="rail-top">
-          <h2>{t("console.timeline")}</h2>
-          <span className={`status-tag ${tone}`}>
-            <i className={`dot ${tone}`} />
-            {stageStatus}
-          </span>
-          <div className="min-[1041px]:hidden">
-            <button aria-label={t("console.sidebar")} onClick={toggle}>
-              ×
-            </button>
-          </div>
-        </div>
-        <div className="stream">
-          <article className="req-bubble" key={source?.id}>
-            <div className="req-meta">
-              <span>
-                {source
-                  ? team.members.find((member) => member.id === source.authorId)?.name
-                  : t("console.available")}
-              </span>
-              {source ? (
-                <button onClick={() => locateMessage(source.id)}>{t("taskCard.source")}</button>
-              ) : (
-                team.me.name
-              )}
-            </div>
-            <p className="max-h-44 overflow-auto whitespace-pre-wrap">
-              {source?.content ?? t("console.help")}
-            </p>
-          </article>
-          {latestImport && (
-            <div className="timeline-item">
-              <div className="tl-avatar text-violet-200">↗</div>
-              <div className="tl-body">
-                <ImportReceipt receipt={latestImport} />
-                {teamCan(team.room, team.me, "testImport") && (
-                  <button
-                    className="mt-2 text-xs text-violet-300 hover:underline"
-                    onClick={() => navigate("imports")}
-                  >
-                    {t("imports.title")} ↗
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-          {!events.length && !latestImport && (
-            <div className="timeline-item">
-              <div className="tl-avatar text-emerald-300">⛨</div>
-              <div className="tl-body">
-                <div className="tl-head">
-                  <b>{t("console.boundary")}</b>
-                  <time>{t("command.online", { count: connected.length })}</time>
-                </div>
-                <p>{t("console.rules")}</p>
-                {!connected.length && <p>{t("command.noOnlineWorkers")}</p>}
-              </div>
-            </div>
-          )}
-          {events.map((event) => (
-            <div key={event.id} className="timeline-item">
-              <div className="tl-avatar">◎</div>
-              <div className="tl-body">
-                <div className="tl-head">
-                  <b>{t("console.brain")}</b>
-                  <time>{new Date(event.createdAt).toLocaleTimeString()}</time>
-                </div>
-                <p>{event.content}</p>
-              </div>
-            </div>
-          ))}
-          {source && (
-            <div className="space-y-3">
-              {messages.length > 1 && (
-                <select
-                  className="w-full truncate rounded-lg bg-[#1b1c25] p-2 text-xs"
-                  aria-label={t("command.inbox")}
-                  value={source.id}
-                  onChange={(event) => setSelected(event.target.value)}
-                >
-                  {messages.map((message) => (
-                    <option key={message.id} value={message.id}>
-                      {message.seq} · {message.content.slice(0, 80)}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {owner && (
-                <button className="btn-ghost" onClick={() => openPlan(source.id)}>
-                  {t("command.match")}
-                </button>
-              )}
-              {teamCan(team.room, team.me, "plan") && (
-                <TeamCommandProposal
-                  key={`${source.id}:${team.room.access?.revision ?? 0}`}
-                  team={team}
-                  token={token}
-                  sourceId={source.id}
-                  pinSource={pinSource}
-                  openPlan={openPlan}
-                  openOperations={openOperations}
-                />
-              )}
-
-              <div className="flex items-center justify-between pt-1">
-                <strong className="text-xs text-[#c2c4d1]">
-                  {t("command.related", { count: tasks.length })}
-                </strong>
-                <button
-                  type="button"
-                  className="text-xs text-[#c2acff] hover:underline"
-                  onClick={() => navigate("tasks")}
-                >
-                  {t("page.tabs.tasks")}
-                </button>
-              </div>
-              {tasks.map((task) => (
-                <div
-                  key={task.id}
-                  className="space-y-1 rounded-xl border border-white/10 bg-[#191a23] p-3 text-xs [overflow-wrap:anywhere]"
-                >
-                  <strong className="text-sm text-[#f5f5fa]">{task.title}</strong>
-                  <p className="text-[#9c9eaf]">
-                    {team.members.find((member) => member.id === task.assigneeId)?.name} ·{" "}
-                    {t(`taskCard.status.${assignmentStatus(task)}`)}
-                  </p>
-                  <p className="text-[#b5b7c5]">{task.delivery?.summary ?? task.progress}</p>
-                </div>
-              ))}
-
-              <TeamCommandReceipts
-                operations={operations}
-                openOperations={() => openOperations(source.id)}
-              />
-            </div>
-          )}
-        </div>
-        <div className="rail-foot">
-          <div className="progress-row">
-            <span>{t("console.progress")}</span>
-            <span>0{progress} / 05</span>
-          </div>
-          <div className="progress-track">
-            {[1, 2, 3, 4, 5].map((step) => (
-              <i key={step} className={step <= progress ? "done" : ""} />
-            ))}
-          </div>
-          <button
-            className="cta-full"
-            onClick={() => (source ? openOperations(source.id) : navigate("imports"))}
-          >
-            {t(source ? "page.linkOperation" : "console.start")}
-          </button>
-        </div>
-      </aside>
+      <CommandActivityRail
+        team={team}
+        token={token}
+        owner={owner}
+        connectedCount={connected.length}
+        messages={messages}
+        source={source}
+        onSelectSource={setSelected}
+        pinSource={pinSource}
+        tasks={tasks}
+        operations={operations}
+        events={events}
+        latestImport={latestImport}
+        stageStatus={stageStatus}
+        tone={tone}
+        progress={progress}
+        pendingApprovals={pendingApprovals}
+        toggle={toggle}
+        navigate={navigate}
+        openPlan={openPlan}
+        openOperations={openOperations}
+        locateMessage={locateMessage}
+      />
     </section>
   );
 }

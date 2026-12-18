@@ -41,7 +41,8 @@ export function TeamProjectTemplatePicker({
   const matchingSession = ready
     ? existingSessions.find(
         (item) =>
-          normalizeRepo(item.room.repository) === normalizeRepo(preview.template.repository),
+          Boolean(item.room.repository) &&
+          normalizeRepo(item.room.repository!) === normalizeRepo(preview.template.repository),
       )
     : undefined;
 

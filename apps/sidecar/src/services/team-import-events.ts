@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   AppError,
   ErrorCode,
@@ -12,6 +13,67 @@ import { DEFAULT_IMPORT_TIMEOUT_MS, type ImportConnector } from "./team-import-c
 import { buildRuleDiagnosis } from "./team-import-diagnosis";
 
 export type ImportJob = NonNullable<RoomRecord["latestImport"]>;
+export type CommitBarrierContext = { attemptEpoch: number; idempotencyKey: string };
+
+/**
+ * Atomically locks the irreversible write fence before an upstream upload POST.
+ * Rejects any second attempt once the barrier is locked so pauses/restarts cannot double-write.
+ */
+export function createInitialImportJob(
+  record: RoomRecord,
+  actor: TeamActor,
+  connector: ImportConnector,
+  digest: string,
+  activeFileCount: number,
+  hasFile: (id: string) => boolean,
+): { job: ImportJob; connector: ImportConnector; previous?: string } | undefined {
+  const previous = record.latestImport;
+  if (
+    previous &&
+    previous.digest === digest &&
+    previous.binding === connector.binding &&
+    previous.stage !== "cancelled" &&
+    previous.stage !== "expired"
+  )
+    return undefined;
+  if (previous && !importFinished(previous.stage)) importConflict();
+  if (previous && importFinished(previous.stage)) recordImportHistory(record, previous);
+  if (activeFileCount >= 12 && (!previous || !hasFile(previous.id))) importConflict();
+  const job: ImportJob = {
+    id: randomUUID(),
+    binding: connector.binding,
+    digest,
+    memberId: actor.memberId,
+    revision: 0,
+    stage: "scanning",
+    mode: connector.mode,
+    irreversible: false,
+    attemptEpoch: 0,
+    commitState: "pre_commit",
+    events: [],
+    rows: 0,
+    images: 0,
+    fixes: [],
+    warnings: [],
+  };
+  record.latestImport = job;
+  transition(record, job, actor, "scanning");
+  return { job, connector, previous: previous?.id };
+}
+
+export function lockCommitBarrier(job: ImportJob): CommitBarrierContext {
+  if (job.irreversible || job.commitState === "committed_unverified") {
+    importConflict();
+  }
+  const attemptEpoch = (job.attemptEpoch ?? 0) + 1;
+  const idempotencyKey = `adk-${job.id}-e${attemptEpoch}`;
+  job.attemptEpoch = attemptEpoch;
+  job.idempotencyKey = idempotencyKey;
+  job.commitState = "committed_unverified";
+  job.commitBarrierAt = new Date().toISOString();
+  job.irreversible = true;
+  return { attemptEpoch, idempotencyKey };
+}
 
 export const DIAGNOSABLE_IMPORT_STAGES = new Set<TeamImportStage>([
   "review",
@@ -147,10 +209,16 @@ export function applyImportControl(
     transition(record, job, actor, "paused");
     return "paused";
   }
-  if (command.action === "refresh" && job.batchId && ["unknown", "validating"].includes(stage))
+  if (
+    command.action === "refresh" &&
+    ["unknown", "validating"].includes(stage) &&
+    (job.batchId || (job.idempotencyKey && Boolean(connector.readByKey)))
+  )
     return "refresh";
   if (
     !hasFile ||
+    job.irreversible ||
+    job.commitState === "committed_unverified" ||
     !(
       (command.action === "resume" && (stage === "paused" || stage === "unavailable")) ||
       (command.action === "accept" && stage === "review")

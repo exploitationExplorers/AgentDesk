@@ -1,5 +1,9 @@
 import { TeamImportLimit } from "@agentdesk/shared";
 import { teamImportRoutes } from "./team-imports";
+import { teamAuthRoutes } from "./team-auth";
+import { teamAutomationRoutes } from "./team-automations";
+import { TeamAuthService } from "../../services/team-auth";
+import { TeamAutomations } from "../../services/team-automations";
 import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -24,7 +28,13 @@ const safeEqual = (left: string, right: string) => {
 };
 export function teamRoutes(
   service: TeamService,
-  options: { planner?: TeamCommandPlanner; adminKey?: string; allowedOrigins?: string[] } = {},
+  options: {
+    planner?: TeamCommandPlanner;
+    automations?: TeamAutomations;
+    auth?: TeamAuthService;
+    adminKey?: string;
+    allowedOrigins?: string[];
+  } = {},
 ) {
   const app = new Hono<{ Variables: { actor: TeamActor } }>();
   let attempts = 0,
@@ -33,7 +43,7 @@ export function teamRoutes(
     "*",
     cors({
       origin: (origin) => (options.allowedOrigins?.includes(origin) ? origin : null),
-      allowHeaders: ["Content-Type", "Authorization"],
+      allowHeaders: ["Content-Type", "Authorization", "X-Team-Admin-Key"],
       allowMethods: ["GET", "POST", "OPTIONS"],
     }),
   );
@@ -62,8 +72,13 @@ export function teamRoutes(
       attempts = 0;
     }
     const path = c.req.path.split("/").at(-1);
-    if (c.req.method === "POST" && ["join", "pair", "create", "mobile-pair"].includes(path ?? "")) {
-      if (++attempts > 120) return c.json({ error: { message: "尝试过于频繁，请稍后再试" } }, 429);
+    const isAuthRoute = c.req.path.startsWith("/team-api/v1/auth/");
+    if (
+      isAuthRoute ||
+      (c.req.method === "POST" && ["join", "pair", "create", "mobile-pair"].includes(path ?? ""))
+    ) {
+      if (c.req.method === "POST" && ++attempts > 120)
+        return c.json({ error: { message: "尝试过于频繁，请稍后再试" } }, 429);
       return next();
     }
     const authorization = c.req.header("authorization") ?? "";
@@ -91,6 +106,10 @@ export function teamRoutes(
     c.set("actor", actor);
     return next();
   });
+  app.route(
+    "/auth",
+    teamAuthRoutes(options.auth ?? new TeamAuthService(service), options.adminKey),
+  );
   app.post("/create", async (c) => {
     const auth = c.req.header("authorization") ?? "";
     if (!options.adminKey || !safeEqual(auth, `Bearer ${options.adminKey}`))
@@ -139,7 +158,18 @@ export function teamRoutes(
       .parse(await c.req.json());
     return c.json(await service.revoke(c.get("actor"), c.req.param("id"), input.connectionOnly));
   });
-  app.route("/imports", teamImportRoutes(service.imports));
+  const planner = options.planner;
+  app.route(
+    "/imports",
+    teamImportRoutes(
+      service.imports,
+      planner ? (roomId) => planner.resolveModel(roomId) : undefined,
+    ),
+  );
+  app.route(
+    "/automations",
+    teamAutomationRoutes(options.automations ?? new TeamAutomations(service, options.planner)),
+  );
   app.route("/operations", teamOperationRoutes(service.operations));
   app.route("/knowledge", teamKnowledgeRoutes(service.knowledge));
   app.post("/proposals", async (c) => {

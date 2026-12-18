@@ -3,10 +3,12 @@ import { useTranslation } from "react-i18next";
 const views = [
   "chat",
   "command",
+  "atlas",
   "access",
   "map",
   "tasks",
   "operations",
+  "automations",
   "imports",
   "members",
   "knowledge",

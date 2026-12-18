@@ -9,6 +9,7 @@ import {
 } from "@agentdesk/shared";
 import { BookOpen, CheckCircle2 } from "lucide-react";
 import { teamRequest, teamErrorMessage } from "./team-api";
+import { TeamKnowledgeOpenApiFetch } from "./TeamKnowledgeOpenApiFetch";
 
 interface KnowledgeProps {
   canApprove: boolean;
@@ -127,6 +128,19 @@ export function TeamKnowledgePanel({ canApprove, roomId, memberId, token }: Know
             }}
           />
         </label>
+        <TeamKnowledgeOpenApiFetch
+          token={token}
+          disabled={busy}
+          onFetched={(result) => {
+            setFileError(false);
+            setOpenApiSummary(result);
+            setDraft((previous) => ({
+              title: previous.title || `${result.apiTitle} (${result.apiVersion})`.slice(0, 200),
+              source: result.resolvedUrl,
+              content: result.markdown,
+            }));
+          }}
+        />
         {fileError && (
           <p role="alert" className="text-danger">
             {t("knowledge.invalid")}

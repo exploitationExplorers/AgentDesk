@@ -43,6 +43,7 @@
       "openExisting": "Open existing project"
     },
     "name": "Project name",
+    "bindRepository": "Bind a Git repository (optional for operations or non-code projects)",
     "owner": "Your name",
     "goal": "Project goal",
     "repository": "Shared repository URL",
@@ -141,8 +142,10 @@
       "operations": "Operations",
       "members": "Members and connections",
       "command": "Project control",
+      "atlas": "Business atlas",
       "knowledge": "Project knowledge",
       "access": "Permissions & Skills",
+      "automations": "SOP & Cron",
       "imports": "Import monitor"
     },
     "refresh": "Refresh",
@@ -471,7 +474,12 @@
     "edit": "Edit document",
     "version": "Version {{version}}",
     "openApiParsed": "Parsed {{spec}} · {{title}} ({{version}}) · {{count}} endpoints",
-    "openApiReadOnlyNote": "Imported documents provide business facts only after owner approval and never grant execution permissions."
+    "openApiReadOnlyNote": "Imported documents provide business facts only after owner approval and never grant execution permissions.",
+    "openApiUrlTitle": "Fetch live Swagger / OpenAPI URL",
+    "openApiUrlPlaceholder": "https://api.example.com/swagger/index.html or /openapi.json",
+    "openApiUrlFetch": "Fetch spec",
+    "openApiUrlHint": "Public HTTPS read-only fetch with SSRF protection. Generates a draft for human approval.",
+    "openApiUrlError": "Could not fetch a valid OpenAPI / Swagger document from that public HTTPS URL."
   },
   "discussion": {
     "round": "Round {{round}} / {{max}}",
@@ -617,10 +625,116 @@
     "rules": "Access follows project roles. Credentials stay on the host. Changes require review.",
     "progress": "Progress",
     "start": "Start an import check →",
+    "workspace": "Workspace",
+    "teamMembers": "Team members",
+    "onlineCount": "{{count}} online",
+    "connectHint": "Pair local Codex / Claude / Cursor",
+    "recentActivity": "Recent activity",
+    "approvalCenter": "Approval center",
+    "pendingCount": "{{count}} pending",
     "rail": {
       "command": "Control",
+      "atlas": "Atlas",
       "chat": "Chat",
-      "access": "Access"
+      "access": "Access",
+      "automations": "SOP"
+    }
+  },
+  "portal": {
+    "kicker": "API-First Deterministic Core × Controlled Multi-Agent",
+    "supportedAgents": "Supported official Agent bases",
+    "trust1Title": "Zero credentials to LLMs",
+    "trust1Desc": "Business passwords and API keys stay isolated on the server",
+    "trust2Title": "Zero writes before approval",
+    "trust2Desc": "Disconnects fall back to read-only reconciliation",
+    "trust3Title": "Deterministic fallback",
+    "trust3Desc": "Fixed SOPs keep working even when cloud LLM quota is off",
+    "accessEyebrow": "TEAM ACCESS · ZERO-TRUST PORTAL",
+    "cardNote": "Create a team project or join via a single-use invite link while keeping credentials isolated from your personal workspace.",
+    "auth": {
+      "heading": "Team account sign-in",
+      "loginTab": "Sign in",
+      "registerTab": "Register with invite",
+      "username": "Account username",
+      "displayName": "Your display name",
+      "password": "Password (min 8 chars)",
+      "inviteCode": "Single-use invite code",
+      "loginSubmit": "Sign in to team account →",
+      "registerSubmit": "Register and enter project →",
+      "failed": "Invalid credentials or expired invite code.",
+      "noActiveProjects": "This account has no active project access. Ask your owner for an invite."
+    }
+  },
+  "atlas": {
+    "title": "Business knowledge atlas · Dual-layer view",
+    "subtitle": "Separates retrievable evidence memory from executable contracts, filtered by role perspective.",
+    "perspectives": {
+      "biz": "Overview",
+      "tech": "Technical (API & repos)",
+      "ops": "Operations (code hidden)"
+    },
+    "status": {
+      "verified": "Verified",
+      "warning": "Pending review",
+      "pending": "Pending setup"
+    },
+    "evidenceLabel": "Live evidence:",
+    "opsHiddenHint": "Repository URLs and low-level code paths are hidden in Operations perspective.",
+    "nodes": {
+      "projectSub": "{{count}} members · isolated",
+      "knowledgeTitle": "Memory & evidence",
+      "knowledgeSub": "{{approved}} approved · {{pending}} pending",
+      "knowledgeDetail": "Imported specs and documents are sanitized, versioned and reviewed before entering task retrieval.",
+      "sopTitle": "SOP & Cron playbooks",
+      "sopSub": "{{count}} configured SOPs",
+      "sopDetail": "Operational workflows run through deterministic reviewed playbooks with human pause gates.",
+      "execTitle": "Execution & verification",
+      "execSub": "{{online}} online · {{tasks}} tasks",
+      "execDetail": "API-first connectors and local Worktree runners run under scoped approvals and readback checks.",
+      "receiptsTitle": "Chat & audit receipts",
+      "receiptsSub": "{{count}} project records",
+      "receiptsDetail": "Every diff, approval and readback result is archived in the project chat timeline."
+    },
+    "evidence": {
+      "repos": "{{count}} linked repositories",
+      "knowledgeCount": "{{count}} versioned knowledge entries",
+      "roleScoped": "Visible summary scoped to current role",
+      "messages": "{{count}} messages and receipts archived"
+    }
+  },
+  "automations": {
+    "title": "SOP & scheduled automations",
+    "subtitle": "Fixed operational SOPs use reviewed playbooks and human confirmation gates.",
+    "computeTitle": "Hybrid compute boundary (server proxy vs local AI)",
+    "computeHelp": "Business roles use the server-managed planner proxy without exposing keys to browsers; developers pair local AI runners.",
+    "computeConfigured": "Server proxy ready · {{model}}",
+    "computeUnconfigured": "Server proxy not configured (local runners only)",
+    "localRunners": "Paired local AI · {{count}}",
+    "createTitle": "Create fixed SOP / Cron playbook (owner only)",
+    "fieldTitle": "SOP title (e.g. Daily catalog audit)",
+    "fieldTrigger": "Trigger mode",
+    "fieldCron": "Cron expression",
+    "fieldSurface": "Target surface",
+    "fieldSummary": "Describe the fixed execution steps and review boundaries…",
+    "triggerManual": "Manual trigger",
+    "triggerCron": "Scheduled (Cron)",
+    "pauseGateLabel": "Require human pause-confirmation gate before finishing",
+    "createAction": "Save SOP",
+    "playbooksTitle": "Configured SOP playbooks",
+    "emptyPlaybooks": "No SOP playbooks yet. Owners can create reviewed SOPs above.",
+    "disable": "Disable",
+    "enable": "Enable",
+    "runAction": "▶ Run now",
+    "runsTitle": "Recent SOP receipts (synced to project chat)",
+    "emptyRuns": "No SOP runs yet.",
+    "resumeAction": "✓ Confirm & resume",
+    "defaultStepInspect": "Inspect input and target state",
+    "defaultStepConfirm": "Human pause-confirmation gate",
+    "defaultStepReport": "Post receipt to project chat",
+    "runStatus": {
+      "paused": "Paused · awaiting confirmation",
+      "completed": "Completed",
+      "cancelled": "Cancelled"
     }
   },
   "imports": {
@@ -699,6 +813,25 @@
       "unavailable": "The upload did not start. Check Chrome, the admin session and the upload control before resuming.",
       "inspecting": "Admin page ready. Pause within 5 seconds to hold file selection."
     },
-    "receipt": "Test import #{{id}} · {{rows}} rows · {{fixes}} repairs · {{warnings}} warnings"
+    "receipt": "Test import #{{id}} · {{rows}} rows · {{fixes}} repairs · {{warnings}} warnings",
+    "steps": {
+      "inspect": "1. Archive inspect",
+      "repair": "2. Deterministic repair",
+      "review": "3. Human checkpoint",
+      "submit": "4. Single preflight",
+      "receipt": "5. Readback receipt"
+    },
+    "barrier": {
+      "pre_commit": "Commit barrier open · Safe to pause or cancel",
+      "committed_unverified": "Commit barrier locked · Replay forbidden",
+      "reconciled": "Commit barrier reconciled · Receipt verified",
+      "epoch": "Epoch #{{epoch}}",
+      "key": "Idempotency-Key: {{key}}",
+      "detail": {
+        "pre_commit": "No write request has been sent to the test backend yet. Pausing or canceling has zero side effects.",
+        "committed_unverified": "A single request with a unique idempotency key crossed the write barrier. Only read-only reconciliation is permitted.",
+        "reconciled": "The test backend batch receipt has been verified and recorded in the team audit trail."
+      }
+    }
   }
 }

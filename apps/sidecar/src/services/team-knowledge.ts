@@ -10,6 +10,7 @@ import {
 import type { BusinessDatabase } from "../db/business-database";
 import { formatProjectKnowledgeContext } from "./project-knowledge-context";
 import { ProjectKnowledgeService } from "./project-knowledge";
+import { fetchTeamOpenApiSummary } from "./team-openapi-fetch";
 import type { AsyncDocumentRepository } from "./storage/async-ports";
 import type { TeamActor } from "./team";
 
@@ -51,6 +52,12 @@ export class TeamKnowledge {
       (knowledge, roomId) => knowledge.approve(roomId, entryId, input),
       "approve",
     );
+  }
+
+  async fetchOpenApi(actor: TeamActor, input: unknown) {
+    // Authorize before performing any outbound network fetch; never hold a DB transaction open during I/O.
+    await this.manage(actor, async () => undefined, "knowledge");
+    return fetchTeamOpenApiSummary(input);
   }
 
   async skill(roomId: string, pin: TeamSkillPin) {

@@ -72,6 +72,7 @@ const batch = z
     return { ...rest, ...(combined.length ? { rowErrors: combined } : {}) };
   });
 export type ImportBatch = z.infer<typeof batch>;
+export type ImportCommitHeaders = { attemptEpoch: number; idempotencyKey: string };
 export type ImportConnector = {
   layout: ImportConfig["layout"];
   binding: string;
@@ -81,10 +82,11 @@ export type ImportConnector = {
   upload: (
     copy: Buffer,
     frame: (image: Buffer) => void,
-    authorize: () => Promise<void>,
+    authorize: () => Promise<ImportCommitHeaders | void>,
     beforeSelection: () => Promise<void>,
   ) => Promise<ImportBatch>;
   read: (id: string) => Promise<ImportBatch>;
+  readByKey?: (idempotencyKey: string) => Promise<ImportBatch | undefined>;
 };
 export function classifyImportFailure(error: unknown): TeamImportFailureReason {
   const message = error instanceof Error ? error.message : "";
@@ -116,7 +118,7 @@ export function createImportConnector(
   const binding = createHash("sha256")
     .update(JSON.stringify({ roomId, endpoint, layout, browser }))
     .digest("hex");
-  async function request(id?: string, copy?: Buffer) {
+  async function request(id?: string, copy?: Buffer, commit?: ImportCommitHeaders) {
     const body = copy ? new FormData() : undefined;
     if (copy)
       body?.set(
@@ -124,9 +126,14 @@ export function createImportConnector(
         new Blob([new Uint8Array(copy)], { type: "application/zip" }),
         "reviewed.zip",
       );
+    const headers: Record<string, string> = { Authorization: `Bearer ${entry.token}` };
+    if (copy && commit) {
+      headers["Idempotency-Key"] = commit.idempotencyKey;
+      headers["X-AgentDesk-Attempt-Epoch"] = String(commit.attemptEpoch);
+    }
     const response = await send(id ? `${endpoint}/${id}` : endpoint, {
       method: body ? "POST" : "GET",
-      headers: { Authorization: `Bearer ${entry.token}` },
+      headers,
       body,
       redirect: "error",
       signal: AbortSignal.timeout(resolvedTimeout),
@@ -139,6 +146,23 @@ export function createImportConnector(
     if (id && id !== parsed.id) throw new Error("TEAM_IMPORT_MISMATCH");
     return parsed;
   }
+  async function readByKey(idempotencyKey: string): Promise<ImportBatch | undefined> {
+    const url = `${endpoint}?idempotencyKey=${encodeURIComponent(idempotencyKey)}`;
+    const response = await send(url, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${entry.token}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(resolvedTimeout),
+    });
+    if (response.status === 404 || response.status === 405 || response.status === 501) {
+      return undefined;
+    }
+    if (!response.ok) throw new Error("TEAM_IMPORT_RESPONSE");
+    const result: unknown = await response.json();
+    const payload = result && typeof result === "object" && "data" in result ? result.data : result;
+    if (!payload) return undefined;
+    return batch.parse(payload);
+  }
   return {
     layout,
     binding,
@@ -146,10 +170,11 @@ export function createImportConnector(
     targetHost,
     timeoutMs: resolvedTimeout,
     read: (id) => request(id),
+    readByKey,
     upload: async (copy, frame, authorize, beforeSelection) => {
       const submit = async () => {
-        await authorize();
-        return request(undefined, copy);
+        const commit = await authorize();
+        return request(undefined, copy, commit ?? undefined);
       };
       if (!browser) return submit();
       if (browser.storageFile) privateFile(browser.storageFile);

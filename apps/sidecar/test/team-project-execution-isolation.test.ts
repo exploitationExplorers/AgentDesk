@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { TeamClaim, TeamExecutionPage } from "@agentdesk/shared";
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import { openDatabase } from "../src/db/client";
 import { TeamService } from "../src/services/team";
 import { createTeamApp } from "../src/team-app";
@@ -54,9 +54,14 @@ it("keeps concurrent runner credentials, leases and execution history scoped to 
       expect(response.status).toBe(200);
       return TeamClaim.parse(await response.json());
     }
+    const ordersRepository = orders.owner.room.repository;
+    const inventoryRepository = inventory.owner.room.repository;
+    if (!ordersRepository || !inventoryRepository) {
+      throw new Error("Expected both seeded project rooms to bind a repository");
+    }
     const [ordersClaim, inventoryClaim] = await Promise.all([
-      claimProject(orders.runner.token, orders.owner.room.repository),
-      claimProject(inventory.runner.token, inventory.owner.room.repository),
+      claimProject(orders.runner.token, ordersRepository),
+      claimProject(inventory.runner.token, inventoryRepository),
     ]);
     expect(ordersClaim.task.id).toBe(orders.task.id);
     expect(inventoryClaim.task.id).toBe(inventory.task.id);
