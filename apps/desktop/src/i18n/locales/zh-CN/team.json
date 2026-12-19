@@ -49,8 +49,12 @@
     "repository": "共享仓库地址",
     "baseRevision": "起始提交 SHA",
     "basePlaceholder": "完整的 40 位提交 SHA",
-    "adminKey": "团队服务管理密钥",
-    "adminHint": "用于创建项目，不是模型 API Key。",
+    "automaticRevision": "服务器会读取公开 GitHub 仓库默认分支的最新提交。",
+    "templateRevision": "使用导入模板中记录的起始提交。",
+    "setupRequired": "请打开团队管理员签发的项目创建链接，再提交此表单。",
+    "setupExpired": "此项目创建链接已过期或已使用，请向团队管理员获取新链接。",
+    "unsupportedRepository": "自动读取提交支持公开 GitHub 仓库。其他仓库可导入包含起始提交的项目模板。",
+    "repositoryLookupFailed": "无法读取默认分支的提交。请确认 GitHub 仓库公开且已有提交，然后重试。",
     "note": "每位成员使用自己的 Agent 和模型账号。代码通过独立分支交付，最终由你验收。",
     "error": "无法创建项目。",
     "submit": "创建项目群"
@@ -832,6 +836,80 @@
         "committed_unverified": "已携带唯一幂等键向测试后台发出单次请求。若超时或中断，仅允许只读回查，绝不二次提交。",
         "reconciled": "已收到测试后台批次读回并完成状态对账，记录已写入群聊审计链。"
       }
+    }
+  },
+  "onboarding": {
+    "planner": {
+      "title": "服务器公共 AI 模型（只写不回显）",
+      "subtitle": "供运营/产品中控规划、多仓智能筛选与异常只读诊断使用；API Key 仅保存在服务端，绝不下发浏览器。",
+      "configuredBadge": "已就绪 · {{model}} ({{mask}})",
+      "unconfiguredBadge": "未配置公共 AI",
+      "configure": "配置 / 更换 Key",
+      "collapse": "收起配置",
+      "presets": {
+        "codex": "Codex 兼容中转 (OpenAI)",
+        "claude": "Claude 兼容中转 (Anthropic)",
+        "deepseek": "DeepSeek / 通用兼容"
+      },
+      "protocol": "接口协议",
+      "protocols": {
+        "openai": "OpenAI 兼容 (openai-completions)",
+        "anthropic": "Anthropic 消息 (anthropic-messages)"
+      },
+      "model": "规划模型 ID",
+      "baseUrl": "公网 HTTPS 中转地址",
+      "baseUrlPlaceholder": "https://relay.example.com/v1",
+      "apiKey": "API Key（保存后不回显原文）",
+      "apiKeyPlaceholder": "输入独立中转 API Key",
+      "testAction": "测试连通性",
+      "saveAction": "保存公共模型",
+      "testOk": "服务端连通成功（{{latency}} ms）· 模型 {{model}} 可用",
+      "testFail": "服务端未能连通该模型接口，请核对公网 HTTPS 地址、模型 ID 与 Key。",
+      "saveError": "保存公共模型失败，请确认使用公网 HTTPS 地址且已获管理员授权。"
+    },
+    "repos": {
+      "title": "GitHub / Gitee 多仓智能发现",
+      "subtitle": "自动拉取默认分支最新 SHA，支持单项目绑定多达 20 个前后端仓库",
+      "profileUrlLabel": "GitHub 或 Gitee 个人/组织主页链接",
+      "profileUrlPlaceholder": "https://github.com/your-org 或 https://gitee.com/your-org",
+      "scanAction": "AI 扫描并筛选仓库",
+      "privateTokenToggle": "包含私有仓库（临时只读 Token，仅本次扫描，绝不落盘）",
+      "privateTokenPlaceholder": "输入只读 PAT / Gitee 私人令牌",
+      "scanError": "无法从该主页拉取仓库列表，请检查链接或私有仓只读令牌。",
+      "selectedSummary": "已勾选 {{selected}} / {{total}} 个仓库（首仓为主仓，其余自动绑定为附仓）",
+      "matchScore": "匹配度 {{score}}%",
+      "manualAddToggle": "＋ 手动追加更多代码仓库（多前端/后端）",
+      "manualNamePlaceholder": "端/仓库名称（如：小程序端）",
+      "manualUrlPlaceholder": "https://github.com/org/repo.git",
+      "manualShaPlaceholder": "40 位提交 SHA",
+      "removeRepo": "移除附加仓库"
+    },
+    "provision": {
+      "title": "管理员直发成员权限账号",
+      "subtitle": "选择岗位角色并签发账号密码，同事凭账密直接登录即可进入项目并自动获得对应权限。",
+      "roleHint": {
+        "operations": "默认开通测试导入、知识库与 SOP",
+        "engineering": "默认开通代码任务、本机 Runner 与知识库",
+        "product": "默认开通业务图谱、知识库与中控提需求",
+        "member": "基础群聊与受控提议权限"
+      },
+      "displayName": "成员姓名",
+      "displayNamePlaceholder": "例如：米娅 / 阿杰 / 凯",
+      "credModeLabel": "账号密码方式",
+      "modeAuto": "自动生成",
+      "modeManual": "管理员手填",
+      "username": "登录用户名",
+      "password": "初始密码（至少 8 位）",
+      "initialPassword": "初始密码",
+      "createAction": "创建并签发权限账号",
+      "error": "账号签发失败，请检查用户名是否重复或密码长度是否不少于 8 位。",
+      "issuedTitle": "已为 {{name}}（{{role}}）签发账号（仅展示一次）",
+      "copyAction": "一键复制凭据",
+      "copied": "已复制",
+      "copyTemplate": "【AgentDesk 团队工作台账号】\n项目：{{project}}\n岗位：{{role}}\n登录地址：{{url}}\n账号：{{username}}\n初始密码：{{password}}",
+      "rosterTitle": "本项目已签发账号台账",
+      "rosterEmpty": "尚未直接签发账号，可在左侧为运营、开发、产品一键创建。",
+      "resetAction": "重置密码"
     }
   }
 }

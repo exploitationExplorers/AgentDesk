@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { ZodError } from "zod";
 import { AppError, ErrorCode, httpStatusOf } from "@agentdesk/shared";
@@ -6,6 +6,10 @@ import type { TeamService } from "./services/team";
 import { TeamCommandPlanner, type CommandModel } from "./services/team-command-planner";
 import type { TeamAuthService } from "./services/team-auth";
 import { TeamAutomations, type RoomAutomationRecord } from "./services/team-automations";
+import {
+  TeamPlannerConfigService,
+  type TeamPlannerConfigRecord,
+} from "./services/team-planner-config";
 import type { AsyncDocumentRepository } from "./services/storage/async-ports";
 import { teamRoutes } from "./http/routes/team";
 
@@ -14,6 +18,8 @@ export function createTeamApp(
   service: TeamService,
   options: {
     commandModel?: CommandModel;
+    plannerConfig?: TeamPlannerConfigService;
+    plannerConfigStore?: AsyncDocumentRepository<TeamPlannerConfigRecord>;
     automations?: TeamAutomations;
     automationsStore?: AsyncDocumentRepository<RoomAutomationRecord>;
     auth?: TeamAuthService;
@@ -40,9 +46,10 @@ export function createTeamApp(
     return c.json(new AppError(ErrorCode.Internal, "团队服务暂不可用").toBody(), 500);
   });
   app.get("/health", (c) => c.json({ ok: true, service: "agentdesk-team" }));
-  const planner = options.commandModel
-    ? new TeamCommandPlanner(service, options.commandModel)
-    : undefined;
+  const plannerConfig =
+    options.plannerConfig ??
+    new TeamPlannerConfigService(options.plannerConfigStore, options.commandModel);
+  const planner = new TeamCommandPlanner(service, plannerConfig.createCommandModel());
   const automations =
     options.automations ?? new TeamAutomations(service, planner, options.automationsStore);
   app.route(
@@ -50,6 +57,7 @@ export function createTeamApp(
     teamRoutes(service, {
       adminKey: options.adminKey,
       planner,
+      plannerConfig,
       automations,
       auth: options.auth,
       allowedOrigins: options.publicOrigin ? [options.publicOrigin] : [],
@@ -59,7 +67,13 @@ export function createTeamApp(
     app.get("/agentdesk.svg", serveStatic({ root: options.webRoot }));
     app.get("/assets/*", serveStatic({ root: options.webRoot }));
     app.get("/reference/*", serveStatic({ root: options.webRoot }));
-    app.get("/", serveStatic({ path: `${options.webRoot}/index.html` }));
+    const servePortal: MiddlewareHandler = (c, next) => {
+      c.header("Cache-Control", "no-store");
+      return serveStatic({ path: `${options.webRoot}/index.html` })(c, next);
+    };
+    app.get("/", servePortal);
+    app.get("/team", servePortal);
+    app.get("/team/", servePortal);
   }
   return app;
 }

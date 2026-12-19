@@ -49,8 +49,7 @@ function isRouteSectionKey(value: string): value is RouteSectionKey {
 
 export function AppShell() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  // Standalone team-host builds render /team without local workbench chrome.
-  if (pathname === "/team" && import.meta.env.VITE_AGENTDESK_MODE === "team") return <Outlet />;
+  if (import.meta.env.VITE_AGENTDESK_MODE === "team") return <Outlet />;
   return <WorkbenchShell pathname={pathname} />;
 }
 

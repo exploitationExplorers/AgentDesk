@@ -6,7 +6,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type MouseEventHandler } from "react";
 import { TeamNavigationHeader, TeamRoomHeader } from "./TeamRoomHeader";
-import { teamCan } from "@agentdesk/shared";
+import { TeamProjectSetupCode, teamCan } from "@agentdesk/shared";
 import { TeamAccessPanel } from "./TeamAccessPanel";
 import { TeamAgentMounts } from "./TeamAgentMounts";
 import type { TeamDetail, TeamSession, TeamTaskInput, TeamOperationDraft } from "@agentdesk/shared";
@@ -49,12 +49,16 @@ function TeamWorkspace({
   initialView: TeamProjectView;
   change: (next?: TeamSession, tab?: TeamProjectView) => void;
 }) {
-  const search = useSearch({ strict: false }) as { invite?: string };
+  const search = useSearch({ from: "/team" });
+  const teamHost = isTeamHost();
+  const setup = teamHost ? TeamProjectSetupCode.safeParse(search.setup).data : undefined;
   const navigate = useNavigate();
   const sessions = projectSessions(identities);
   const session = identities[0];
   const selected = session?.room.id ?? "";
-  const [modal, setModal] = useState<TeamWorkspaceModalKind>(search.invite ? "join" : null);
+  const [modal, setModal] = useState<TeamWorkspaceModalKind>(
+    setup ? "create" : search.invite && (!teamHost || session) ? "join" : null,
+  );
   const [shared, setShared] = useState<TeamShare>();
   const [tab, setTab] = useState<TeamProjectView>(initialView);
   const [operationSource, setOperationSource] = useState<{
@@ -362,6 +366,7 @@ function TeamWorkspace({
             </>
           ) : (
             <TeamProjectStart
+              invite={teamHost ? search.invite : undefined}
               onCreate={openProjectCreation}
               onJoin={() => setModal("join")}
               onAuthenticated={(authSessions) => {
@@ -379,6 +384,7 @@ function TeamWorkspace({
         session={session}
         taskSource={taskSource}
         invite={search.invite}
+        setupCode={setup}
         shared={shared}
         clearShared={() => setShared(undefined)}
         onSaveSession={saveSession}

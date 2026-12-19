@@ -1,12 +1,7 @@
 import { z } from "zod";
-import {
-  TeamRepository,
-  TeamRepositoryInput,
-  TeamRevision,
-  TeamRoomGoal,
-  TeamRoomRepositoryLimit,
-  TeamSession,
-} from "./team";
+import { TeamBusinessRole } from "./team-access";
+import { TeamMember, TeamSession } from "./team";
+import { TeamAccountProjectInput } from "./team-project-setup";
 
 const Username = z
   .string()
@@ -27,21 +22,6 @@ export const TeamAccountRegisterInviteInput = z.strictObject({
   inviteCode: z.string().trim().min(6).max(200),
 });
 export type TeamAccountRegisterInviteInput = z.infer<typeof TeamAccountRegisterInviteInput>;
-
-const TeamAccountProjectInput = z
-  .strictObject({
-    name: z.string().trim().min(1).max(100),
-    goal: TeamRoomGoal,
-    repository: TeamRepository.optional(),
-    baseRevision: TeamRevision.optional(),
-    additionalRepositories: TeamRepositoryInput.array()
-      .max(TeamRoomRepositoryLimit - 1)
-      .optional(),
-  })
-  .refine(
-    (value) => Boolean(value.repository) === Boolean(value.baseRevision),
-    "Repository and baseRevision must be provided together",
-  );
 
 export const TeamAccountRegisterCreateInput = z.strictObject({
   mode: z.literal("create"),
@@ -78,3 +58,44 @@ export const TeamAccountAuthResult = z.object({
   sessions: z.array(TeamSession),
 });
 export type TeamAccountAuthResult = z.infer<typeof TeamAccountAuthResult>;
+
+export const TeamAccountProvisionInput = z.strictObject({
+  displayName: DisplayName,
+  role: TeamBusinessRole,
+  username: Username.optional(),
+  password: Password.optional(),
+});
+export type TeamAccountProvisionInput = z.infer<typeof TeamAccountProvisionInput>;
+
+export const TeamAccountProvisionResult = z.object({
+  member: TeamMember,
+  account: TeamAccountProfile,
+  username: z.string().min(1),
+  initialPassword: z.string().min(8),
+  role: TeamBusinessRole,
+});
+export type TeamAccountProvisionResult = z.infer<typeof TeamAccountProvisionResult>;
+
+export const TeamAccountRosterEntry = z.object({
+  accountId: z.string().min(1),
+  username: z.string().min(1),
+  displayName: z.string().min(1),
+  memberId: z.string().min(1),
+  role: TeamBusinessRole,
+  revoked: z.boolean(),
+  createdAt: z.string(),
+});
+export type TeamAccountRosterEntry = z.infer<typeof TeamAccountRosterEntry>;
+
+export const TeamAccountResetPasswordInput = z.strictObject({
+  accountId: z.string().trim().min(1).max(128),
+  password: Password.optional(),
+});
+export type TeamAccountResetPasswordInput = z.infer<typeof TeamAccountResetPasswordInput>;
+
+export const TeamAccountResetPasswordResult = z.object({
+  accountId: z.string().min(1),
+  username: z.string().min(1),
+  initialPassword: z.string().min(8),
+});
+export type TeamAccountResetPasswordResult = z.infer<typeof TeamAccountResetPasswordResult>;

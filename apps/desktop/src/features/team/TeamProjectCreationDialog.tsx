@@ -12,7 +12,7 @@ import {
   Plus,
 } from "lucide-react";
 import { Button, cn, Dialog } from "@agentdesk/ui";
-import type { TeamProjectTemplate, TeamRoomCreationInput, TeamSession } from "@agentdesk/shared";
+import { TeamSession, type TeamProjectTemplate, type TeamRoomSetupInput } from "@agentdesk/shared";
 import { http } from "../../lib/http";
 import { isTeamHost, teamRequest } from "./team-api";
 import { TeamProjectForm, type TeamProjectDraft } from "./TeamProjectForm";
@@ -27,7 +27,6 @@ const EMPTY_PROJECT_DRAFT: TeamProjectDraft = {
   name: "",
   goal: "",
   repository: "",
-  baseRevision: "",
 };
 
 const projectChoiceClass =
@@ -40,6 +39,7 @@ type TeamProjectCreationDialogProps = {
   onClose: () => void;
   onCreated: (session: TeamSession) => void;
   onOpenExisting?: (session: TeamSession) => void;
+  setupCode?: string;
   returnFocus: () => void;
 };
 
@@ -48,6 +48,7 @@ export function TeamProjectCreationDialog({
   onClose,
   onCreated,
   onOpenExisting,
+  setupCode,
   returnFocus,
 }: TeamProjectCreationDialogProps) {
   const { t } = useTranslation("team");
@@ -62,10 +63,15 @@ export function TeamProjectCreationDialog({
   const [preview, setPreview] = useState<TeamProjectTemplatePreview>({ status: "empty" });
 
   const createProject = useMutation({
-    mutationFn: ({ input, adminKey }: { input: TeamRoomCreationInput; adminKey: string }) =>
-      isTeamHost()
-        ? teamRequest<TeamSession>("/create", adminKey, input)
-        : http.post<TeamSession>("/team/rooms", input),
+    mutationFn: async (input: TeamRoomSetupInput) =>
+      TeamSession.parse(
+        isTeamHost()
+          ? await teamRequest<unknown>("/create/project-setup", undefined, {
+              code: setupCode,
+              project: input,
+            })
+          : await http.post<unknown>("/team/rooms", input),
+      ),
     onSuccess: onCreated,
   });
 
@@ -142,6 +148,7 @@ export function TeamProjectCreationDialog({
                 variant="primary"
                 form={formId}
                 loading={createProject.isPending}
+                disabled={isTeamHost() && !setupCode}
               >
                 {t("projectForm.submit")}
               </Button>
@@ -278,10 +285,12 @@ export function TeamProjectCreationDialog({
               active={detailsVisible}
               focusField={appliedTemplate ? "owner" : "name"}
               draft={draft}
+              setupCode={setupCode}
               busy={createProject.isPending}
+              needsSetup={isTeamHost() && !setupCode}
               error={createProject.error}
               onChange={setDraft}
-              onSubmit={(input, adminKey) => createProject.mutate({ input, adminKey })}
+              onSubmit={createProject.mutate}
             />
           </section>
         </div>

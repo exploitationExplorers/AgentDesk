@@ -79,11 +79,20 @@ export function TeamProjectNavigation({
 }
 
 export function TeamProjectStart({
+  invite,
   onCreate,
   onJoin,
   onAuthenticated,
 }: Pick<TeamProjectNavigationProps, "onCreate" | "onJoin"> & {
   onAuthenticated?: (sessions: TeamSession[]) => void;
+  invite?: string;
 }) {
-  return <TeamPortalStart onCreate={onCreate} onJoin={onJoin} onAuthenticated={onAuthenticated} />;
+  return (
+    <TeamPortalStart
+      invite={invite}
+      onCreate={onCreate}
+      onJoin={onJoin}
+      onAuthenticated={onAuthenticated}
+    />
+  );
 }

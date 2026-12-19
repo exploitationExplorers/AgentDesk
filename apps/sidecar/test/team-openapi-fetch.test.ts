@@ -66,6 +66,29 @@ describe("team OpenAPI live fetcher", () => {
     expect(result.markdown).toContain("POST /api/v1/catalog/import");
   });
 
+  it("cancels a response that exceeds the size limit without Content-Length", async () => {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(3 * 1024 * 1024));
+        controller.enqueue(new Uint8Array(3 * 1024 * 1024));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    await expect(
+      fetchTeamOpenApiSummary(
+        { url: "https://api.example.test/openapi.json" },
+        {
+          resolveHost: PUBLIC_DNS,
+          send: async () => new Response(body),
+        },
+      ),
+    ).rejects.toThrow("TEAM_OPENAPI_TOO_LARGE");
+    expect(cancelled).toBe(true);
+  });
+
   it("discovers same-origin Swagger JSON from Swagger UI HTML and initializer JS", async () => {
     const visited: string[] = [];
     const result = await fetchTeamOpenApiSummary(

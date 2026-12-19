@@ -1,5 +1,8 @@
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { get, type RequestOptions } from "node:https";
+import type { IncomingMessage } from "node:http";
+import { BlockList, isIP } from "node:net";
+import { Readable } from "node:stream";
 import {
   AppError,
   ErrorCode,
@@ -22,16 +25,24 @@ function isBlockedIpv4(ip: string): boolean {
   if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
     return true;
   }
-  const [a, b] = parts;
+  const [a, b, c] = parts;
   if (a === undefined || b === undefined) return true;
   if (a === 0 || a === 10 || a === 127) return true;
   if (a === 169 && b === 254) return true;
   if (a === 172 && b >= 16 && b <= 31) return true;
   if (a === 192 && b === 168) return true;
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return true;
+  if (a === 198 && (b === 18 || b === 19)) return true;
   if (a === 100 && b >= 64 && b <= 127) return true;
   if (a >= 224) return true;
   return false;
 }
+
+const globalIpv6 = new BlockList();
+globalIpv6.addSubnet("2000::", 3, "ipv6");
+const specialIpv6 = new BlockList();
+specialIpv6.addSubnet("2001::", 23, "ipv6");
+specialIpv6.addSubnet("2002::", 16, "ipv6");
 
 export function isBlockedIpAddress(raw: string): boolean {
   const normalized = raw
@@ -41,24 +52,20 @@ export function isBlockedIpAddress(raw: string): boolean {
   const version = isIP(normalized);
   if (version === 4) return isBlockedIpv4(normalized);
   if (version === 6) {
-    if (normalized === "::" || normalized === "::1") return true;
-    if (normalized.startsWith("fc") || normalized.startsWith("fd")) return true;
-    if (normalized.startsWith("fe8") || normalized.startsWith("fe9")) return true;
-    if (normalized.startsWith("fea") || normalized.startsWith("feb")) return true;
-    if (normalized.startsWith("ff")) return true;
-    if (normalized.startsWith("::ffff:")) {
-      const mapped = normalized.slice("::ffff:".length);
-      return isIP(mapped) === 4 ? isBlockedIpv4(mapped) : true;
-    }
-    return false;
+    return !globalIpv6.check(normalized, "ipv6") || specialIpv6.check(normalized, "ipv6");
   }
   return true;
+}
+
+interface PublicHttpsTarget {
+  url: URL;
+  addresses: string[];
 }
 
 async function assertSafePublicHttpsUrl(
   rawUrl: string,
   resolveHost: (hostname: string) => Promise<Array<{ address: string }>>,
-): Promise<URL> {
+): Promise<PublicHttpsTarget> {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
@@ -77,7 +84,7 @@ async function assertSafePublicHttpsUrl(
     if (isBlockedIpAddress(bareHost)) {
       throw new AppError(ErrorCode.BadRequest, "TEAM_OPENAPI_HOST_BLOCKED");
     }
-    return parsed;
+    return { url: parsed, addresses: [bareHost] };
   }
   let resolved: Array<{ address: string }>;
   try {
@@ -88,36 +95,93 @@ async function assertSafePublicHttpsUrl(
   if (resolved.length === 0 || resolved.some((item) => isBlockedIpAddress(item.address))) {
     throw new AppError(ErrorCode.BadRequest, "TEAM_OPENAPI_HOST_BLOCKED");
   }
-  return parsed;
+  return { url: parsed, addresses: resolved.map(({ address }) => address) };
+}
+
+async function requestVerifiedAddress(
+  { url, addresses }: PublicHttpsTarget,
+  accept: string,
+  signal: AbortSignal,
+): Promise<Response> {
+  const options: RequestOptions = {
+    agent: false,
+    headers: { Accept: accept },
+    signal,
+    // Preserve TLS validation for the URL hostname while dialing only the checked DNS results.
+    lookup: (_host, options, callback) => {
+      const choices = addresses.map((address) => ({ address, family: isIP(address) }));
+      if (options.all) return callback(null, choices);
+      const first = choices[0]!;
+      return callback(null, first.address, first.family);
+    },
+  };
+  const incoming = await new Promise<IncomingMessage>((resolve, reject) => {
+    get(url, options, resolve).once("error", reject);
+  });
+  const status = incoming.statusCode ?? 502;
+  const headers = {
+    "content-type": incoming.headers["content-type"] ?? "",
+    "content-length": incoming.headers["content-length"] ?? "",
+  };
+  if (status < 200 || status >= 300 || status === 204 || status === 205) {
+    incoming.destroy();
+    return new Response(null, { status: status >= 200 ? status : 502, headers });
+  }
+  return new Response(Readable.toWeb(incoming) as ReadableStream<Uint8Array>, { status, headers });
 }
 
 async function fetchBoundedText(
-  url: URL,
-  send: typeof fetch,
+  target: PublicHttpsTarget,
+  send: typeof fetch | undefined,
   accept: string,
 ): Promise<{ ok: boolean; contentType: string; text: string }> {
   let response: Response;
+  const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
   try {
-    response = await send(url.toString(), {
-      method: "GET",
-      headers: { Accept: accept },
-      redirect: "error",
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
+    response = send
+      ? await send(target.url.toString(), {
+          method: "GET",
+          headers: { Accept: accept },
+          redirect: "error",
+          signal,
+        })
+      : await requestVerifiedAddress(target, accept, signal);
   } catch {
     throw new AppError(ErrorCode.BadRequest, "TEAM_OPENAPI_UNREACHABLE");
   }
   const contentType = response.headers.get("content-type") ?? "";
-  if (!response.ok) return { ok: false, contentType, text: "" };
+  if (!response.ok) {
+    await response.body?.cancel();
+    return { ok: false, contentType, text: "" };
+  }
   const declared = Number(response.headers.get("content-length") ?? "0");
   if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+    await response.body?.cancel();
     throw new AppError(ErrorCode.BadRequest, "TEAM_OPENAPI_TOO_LARGE");
   }
-  const buffer = await response.arrayBuffer();
-  if (buffer.byteLength > MAX_BODY_BYTES) {
-    throw new AppError(ErrorCode.BadRequest, "TEAM_OPENAPI_TOO_LARGE");
+  const reader = response.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  if (reader) {
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        received += value.byteLength;
+        if (received > MAX_BODY_BYTES) {
+          await reader.cancel();
+          throw new AppError(ErrorCode.BadRequest, "TEAM_OPENAPI_TOO_LARGE");
+        }
+        chunks.push(value);
+      }
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      throw new AppError(ErrorCode.BadRequest, "TEAM_OPENAPI_UNREACHABLE");
+    } finally {
+      reader.releaseLock();
+    }
   }
-  return { ok: true, contentType, text: new TextDecoder("utf-8").decode(buffer) };
+  return { ok: true, contentType, text: Buffer.concat(chunks, received).toString("utf8") };
 }
 
 function trySummarizeJson(text: string, resolvedUrl: string): TeamOpenApiFetchResult | undefined {
@@ -151,7 +215,7 @@ function collectSameOriginMatches(text: string, base: URL, pattern: RegExp): str
 async function discoverSwaggerCandidates(
   html: string,
   base: URL,
-  send: typeof fetch,
+  send: typeof fetch | undefined,
   resolveHost: (hostname: string) => Promise<Array<{ address: string }>>,
 ): Promise<string[]> {
   const candidates = new Set<string>();
@@ -169,7 +233,7 @@ async function discoverSwaggerCandidates(
       const safeScript = await assertSafePublicHttpsUrl(scriptUrl, resolveHost);
       const scriptRes = await fetchBoundedText(safeScript, send, "application/javascript, */*");
       if (scriptRes.ok) {
-        for (const found of collectSameOriginMatches(scriptRes.text, safeScript, urlPattern)) {
+        for (const found of collectSameOriginMatches(scriptRes.text, safeScript.url, urlPattern)) {
           candidates.add(found);
         }
       }
@@ -199,7 +263,7 @@ export async function fetchTeamOpenApiSummary(
   deps: OpenApiFetchDeps = {},
 ): Promise<TeamOpenApiFetchResult> {
   const { url } = TeamOpenApiFetchInput.parse(rawInput);
-  const send = deps.send ?? fetch;
+  const { send } = deps;
   const resolveHost =
     deps.resolveHost ?? ((hostname: string) => lookup(hostname, { all: true, verbatim: true }));
 
@@ -208,19 +272,19 @@ export async function fetchTeamOpenApiSummary(
   if (!first.ok) {
     throw new AppError(ErrorCode.BadRequest, "TEAM_OPENAPI_UNREACHABLE");
   }
-  const direct = trySummarizeJson(first.text, target.toString());
+  const direct = trySummarizeJson(first.text, target.url.toString());
   if (direct) return direct;
 
   if (!first.contentType.includes("html") && !/<html|swagger/i.test(first.text.slice(0, 1024))) {
     throw new AppError(ErrorCode.BadRequest, "TEAM_OPENAPI_INVALID_SPEC");
   }
-  const candidates = await discoverSwaggerCandidates(first.text, target, send, resolveHost);
+  const candidates = await discoverSwaggerCandidates(first.text, target.url, send, resolveHost);
   for (const candidateUrl of candidates) {
     try {
       const safeCandidate = await assertSafePublicHttpsUrl(candidateUrl, resolveHost);
       const specRes = await fetchBoundedText(safeCandidate, send, "application/json");
       if (!specRes.ok) continue;
-      const summary = trySummarizeJson(specRes.text, safeCandidate.toString());
+      const summary = trySummarizeJson(specRes.text, safeCandidate.url.toString());
       if (summary) return summary;
     } catch {
       // Try next discovered candidate on the same origin.

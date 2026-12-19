@@ -6,7 +6,6 @@ import type Database from "better-sqlite3";
 import {
   AppError,
   ErrorCode,
-  TeamRoomCreationInput,
   TeamAccessChange,
   TeamRepositoryInput,
   TeamClaimInput,
@@ -24,7 +23,6 @@ import {
   TeamControlInput,
   TeamExecutionBatch,
   type TeamExecutionPage,
-  type TeamRoom,
   type TeamMember,
   type TeamTask,
   type TeamDetail,
@@ -59,6 +57,7 @@ import type { TeamOrderConnectorRegistry } from "./team-order-connector";
 
 import { changeTeamAccess, requireCapability } from "./team-access";
 import { TeamKnowledge } from "./team-knowledge";
+import { TeamProjectSetup } from "./team-project-setup";
 import type { RoomRecord, TeamActor } from "./team-room-record";
 export type { TeamActor } from "./team-room-record";
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -74,6 +73,7 @@ export class TeamService {
   private readonly records: AsyncDocumentRepository<RoomRecord>;
   private readonly credentials: AsyncDocumentRepository<TeamCredential>;
   private readonly execution: TeamExecutionHistory;
+  readonly projectSetup: TeamProjectSetup;
   readonly mobileDevices: TeamMobileDevices;
   readonly operations: TeamOperations;
   readonly imports: TeamImports;
@@ -93,6 +93,12 @@ export class TeamService {
     this.credentials =
       persistence?.documents<TeamCredential>("team_credentials") ??
       sqliteDocuments(db, "team_credentials");
+    this.projectSetup = new TeamProjectSetup(
+      this.business,
+      this.records,
+      this.credentials,
+      persistence?.documents("team_project_setup") ?? sqliteDocuments(db, "team_project_setup"),
+    );
     this.imports = new TeamImports(
       (actor, change) =>
         this.business
@@ -209,39 +215,8 @@ export class TeamService {
     appendTeamMessage(record, "system", record.room.ownerId, content);
     await this.records.put(record);
   }
-  async create(raw: unknown): Promise<TeamSession> {
-    const input = TeamRoomCreationInput.parse(raw);
-    return this.business
-      .transaction(async () => {
-        const roomId = randomUUID(),
-          memberId = randomUUID();
-        const { ownerName, additionalRepositories, ...data } = input;
-        const room: TeamRoom = { ...data, id: roomId, ownerId: memberId, createdAt: now() };
-        for (const repository of additionalRepositories ?? []) bindTeamRepository(room, repository);
-        const member: TeamMember = {
-          id: memberId,
-          roomId,
-          name: ownerName,
-          role: "owner",
-          revoked: false,
-        };
-        await this.records.put({
-          id: roomId,
-          room,
-          members: [member],
-          messages: [],
-          tasks: [],
-          receipts: {},
-        });
-        const { code: token } = await issueTeamCredential(
-          this.credentials,
-          "human",
-          roomId,
-          memberId,
-        );
-        return { token, member, room };
-      })
-      .immediate();
+  create(raw: unknown, signal?: AbortSignal): Promise<TeamSession> {
+    return this.projectSetup.create(raw, signal);
   }
   async invite(actor: TeamActor) {
     return this.business

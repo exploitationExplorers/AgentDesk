@@ -2,8 +2,10 @@ import { TeamImportLimit } from "@agentdesk/shared";
 import { teamImportRoutes } from "./team-imports";
 import { teamAuthRoutes } from "./team-auth";
 import { teamAutomationRoutes } from "./team-automations";
+import { teamOnboardingRoutes } from "./team-onboarding";
 import { TeamAuthService } from "../../services/team-auth";
 import { TeamAutomations } from "../../services/team-automations";
+import { TeamPlannerConfigService } from "../../services/team-planner-config";
 import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -30,6 +32,7 @@ export function teamRoutes(
   service: TeamService,
   options: {
     planner?: TeamCommandPlanner;
+    plannerConfig?: TeamPlannerConfigService;
     automations?: TeamAutomations;
     auth?: TeamAuthService;
     adminKey?: string;
@@ -43,7 +46,7 @@ export function teamRoutes(
     "*",
     cors({
       origin: (origin) => (options.allowedOrigins?.includes(origin) ? origin : null),
-      allowHeaders: ["Content-Type", "Authorization", "X-Team-Admin-Key"],
+      allowHeaders: ["Content-Type", "Authorization", "X-Team-Admin-Key", "X-Team-Setup-Code"],
       allowMethods: ["GET", "POST", "OPTIONS"],
     }),
   );
@@ -73,9 +76,12 @@ export function teamRoutes(
     }
     const path = c.req.path.split("/").at(-1);
     const isAuthRoute = c.req.path.startsWith("/team-api/v1/auth/");
+    const isOnboardingRoute = c.req.path.startsWith("/team-api/v1/onboarding/");
     if (
       isAuthRoute ||
-      (c.req.method === "POST" && ["join", "pair", "create", "mobile-pair"].includes(path ?? ""))
+      isOnboardingRoute ||
+      (c.req.method === "POST" &&
+        ["join", "pair", "create", "mobile-pair", "project-setup"].includes(path ?? ""))
     ) {
       if (c.req.method === "POST" && ++attempts > 120)
         return c.json({ error: { message: "尝试过于频繁，请稍后再试" } }, 429);
@@ -108,13 +114,32 @@ export function teamRoutes(
   });
   app.route(
     "/auth",
-    teamAuthRoutes(options.auth ?? new TeamAuthService(service), options.adminKey),
+    teamAuthRoutes(options.auth ?? new TeamAuthService(service), service, options.adminKey),
   );
-  app.post("/create", async (c) => {
-    const auth = c.req.header("authorization") ?? "";
-    if (!options.adminKey || !safeEqual(auth, `Bearer ${options.adminKey}`))
+  app.route(
+    "/onboarding",
+    teamOnboardingRoutes(service, options.plannerConfig ?? new TeamPlannerConfigService(), {
+      adminKey: options.adminKey,
+      allowLocalNoAdmin: !options.adminKey,
+    }),
+  );
+  const requireAdmin = (header: string | undefined) => {
+    if (!options.adminKey || !safeEqual(header ?? "", `Bearer ${options.adminKey}`))
       throw new AppError(ErrorCode.Unauthorized, "需要团队服务管理员授权");
-    return c.json(await service.create(await c.req.json()), 201);
+  };
+  app.post("/create", async (c) => {
+    requireAdmin(c.req.header("authorization"));
+    return c.json(await service.create(await c.req.json(), c.req.raw.signal), 201);
+  });
+  app.post("/project-setup", async (c) => {
+    requireAdmin(c.req.header("authorization"));
+    return c.json(await service.projectSetup.issue(), 201);
+  });
+  app.post("/create/project-setup", async (c) => {
+    return c.json(
+      await service.projectSetup.createWithGrant(await c.req.json(), c.req.raw.signal),
+      201,
+    );
   });
   app.post("/join", async (c) => c.json(await service.join(await c.req.json()), 201));
   app.post("/pair", async (c) => c.json(await service.pair(await c.req.json()), 201));

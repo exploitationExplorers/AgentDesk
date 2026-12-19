@@ -19,6 +19,10 @@ import {
 } from "../services/team-auth";
 import { TeamAutomations, type RoomAutomationRecord } from "../services/team-automations";
 import { TeamCommandPlanner } from "../services/team-command-planner";
+import {
+  TeamPlannerConfigService,
+  type TeamPlannerConfigRecord,
+} from "../services/team-planner-config";
 import { teamRoutes } from "./routes/team";
 import { cliMonitorRoutes } from "./routes/cli-monitor";
 import { deployRoutes } from "./routes/deploy";
@@ -117,11 +121,15 @@ export function createApp(container: Container, options: { webRoot?: string } = 
     sqliteDocuments<TeamAccountRecord>(container.dbHandle.db, "team_accounts"),
     sqliteDocuments<TeamAccountSessionRecord>(container.dbHandle.db, "team_account_sessions"),
   );
+  const teamPlannerConfig = new TeamPlannerConfigService(
+    sqliteDocuments<TeamPlannerConfigRecord>(container.dbHandle.db, "team_planner_configs"),
+  );
   app.route(
     "/team-api/v1",
     teamRoutes(container.team, {
       allowedOrigins: config.allowedOrigins,
       planner,
+      plannerConfig: teamPlannerConfig,
       automations: teamAutomations,
       auth: teamAuth,
     }),
@@ -135,7 +143,7 @@ export function createApp(container: Container, options: { webRoot?: string } = 
     return c.json(await planner.propose(actor, input, c.req.raw.signal));
   });
   app.post("/api/team/rooms", async (c) =>
-    c.json(await container.team.create(await c.req.json()), 201),
+    c.json(await container.team.create(await c.req.json(), c.req.raw.signal), 201),
   );
   app.route("/api", sessionHubRoutes(container));
   app.route("/api", sessionWorkbenchRoutes(container));

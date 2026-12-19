@@ -1,22 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Field, Input, Textarea } from "@agentdesk/ui";
-import type { TeamRoomCreationInput } from "@agentdesk/shared";
+import type { TeamRoomSetupInput } from "@agentdesk/shared";
 import { useTranslation } from "react-i18next";
 import { isTeamHost, teamErrorMessage } from "./team-api";
+import { TeamPlannerSetupCard } from "./onboarding/TeamPlannerSetupCard";
+import { TeamRepoDiscoveryPanel } from "./onboarding/TeamRepoDiscoveryPanel";
 
 const EXAMPLE_REPOSITORY_URL = "https://github.com/team/project.git";
 
-export type TeamProjectDraft = Omit<TeamRoomCreationInput, "ownerName">;
+export type TeamProjectDraft = Omit<TeamRoomSetupInput, "ownerName">;
 
 type TeamProjectFormProps = {
   id: string;
   active: boolean;
   focusField: "name" | "owner";
   draft: TeamProjectDraft;
+  setupCode?: string;
   busy: boolean;
+  needsSetup: boolean;
   error: unknown;
   onChange: (draft: TeamProjectDraft) => void;
-  onSubmit: (input: TeamRoomCreationInput, adminKey: string) => void;
+  onSubmit: (input: TeamRoomSetupInput) => void;
 };
 
 export function TeamProjectForm({
@@ -24,16 +28,26 @@ export function TeamProjectForm({
   active,
   focusField,
   draft,
+  setupCode,
   busy,
+  needsSetup,
   error,
   onChange,
   onSubmit,
 }: TeamProjectFormProps) {
   const { t } = useTranslation("team", { keyPrefix: "projectForm" });
+  const teamHost = isTeamHost();
   const ownerInput = useRef<HTMLInputElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const { additionalRepositories = [], ...project } = draft;
-  const [bindRepo, setBindRepo] = useState(true);
+  const [bindRepo, setBindRepo] = useState(!teamHost || !!draft.repository);
+  const serverMessage = teamErrorMessage(error, t("error"));
+  const errorMessage =
+    {
+      TEAM_PROJECT_SETUP_EXPIRED: t("setupExpired"),
+      TEAM_REPOSITORY_LOOKUP_UNSUPPORTED: t("unsupportedRepository"),
+      TEAM_REPOSITORY_LOOKUP_FAILED: t("repositoryLookupFailed"),
+    }[serverMessage] ?? serverMessage;
 
   useEffect(() => {
     if (draft.repository || draft.baseRevision) setBindRepo(true);
@@ -48,16 +62,16 @@ export function TeamProjectForm({
       id={id}
       onSubmit={(event) => {
         event.preventDefault();
-        if (!active || busy) return;
+        if (!active || busy || needsSetup) return;
         const fields = new FormData(event.currentTarget);
-        const payload: TeamRoomCreationInput = bindRepo
+        const payload: TeamRoomSetupInput = bindRepo
           ? { ...draft, ownerName: String(fields.get("owner") ?? "") }
           : {
               name: draft.name,
               goal: draft.goal,
               ownerName: String(fields.get("owner") ?? ""),
             };
-        onSubmit(payload, String(fields.get("admin") ?? ""));
+        onSubmit(payload);
       }}
     >
       <fieldset disabled={busy} className="grid min-w-0 gap-3 sm:grid-cols-2">
@@ -84,6 +98,9 @@ export function TeamProjectForm({
             rows={2}
           />
         </Field>
+        <div className="sm:col-span-2">
+          <TeamPlannerSetupCard setupCode={setupCode} compact />
+        </div>
         <label className="flex items-center gap-2 text-xs text-muted sm:col-span-2">
           <input
             type="checkbox"
@@ -98,31 +115,49 @@ export function TeamProjectForm({
         </label>
         {bindRepo && (
           <>
+            <TeamRepoDiscoveryPanel
+              draft={draft}
+              setupCode={setupCode}
+              disabled={busy}
+              onChange={onChange}
+            />
             <Field label={t("repository")} htmlFor={`${id}-repository`} className="sm:col-span-2">
               <Input
                 id={`${id}-repository`}
                 value={draft.repository ?? ""}
-                onChange={(event) => onChange({ ...draft, repository: event.currentTarget.value })}
+                onChange={(event) =>
+                  onChange({
+                    ...draft,
+                    repository: event.currentTarget.value,
+                    baseRevision: undefined,
+                  })
+                }
                 type="url"
                 required
                 maxLength={500}
                 placeholder={EXAMPLE_REPOSITORY_URL}
               />
             </Field>
-            <Field label={t("baseRevision")} htmlFor={`${id}-base`} className="sm:col-span-2">
-              <Input
-                id={`${id}-base`}
-                value={draft.baseRevision ?? ""}
-                onChange={(event) =>
-                  onChange({ ...draft, baseRevision: event.currentTarget.value })
-                }
-                required
-                pattern="[a-f0-9]{40}"
-                maxLength={40}
-                placeholder={t("basePlaceholder")}
-                className="font-mono"
-              />
-            </Field>
+            {teamHost ? (
+              <p className="text-xs text-muted sm:col-span-2">
+                {t(draft.baseRevision ? "templateRevision" : "automaticRevision")}
+              </p>
+            ) : (
+              <Field label={t("baseRevision")} htmlFor={`${id}-base`} className="sm:col-span-2">
+                <Input
+                  id={`${id}-base`}
+                  value={draft.baseRevision ?? ""}
+                  onChange={(event) =>
+                    onChange({ ...draft, baseRevision: event.currentTarget.value })
+                  }
+                  required
+                  pattern="[a-f0-9]{40}"
+                  maxLength={40}
+                  placeholder={t("basePlaceholder")}
+                  className="font-mono"
+                />
+              </Field>
+            )}
           </>
         )}
         {additionalRepositories.length > 0 && (
@@ -146,24 +181,14 @@ export function TeamProjectForm({
             </Button>
           </div>
         )}
-        {isTeamHost() ? (
-          <Field label={t("adminKey")} htmlFor={`${id}-admin`} className="sm:col-span-2">
-            <Input
-              id={`${id}-admin`}
-              name="admin"
-              type="password"
-              required
-              autoComplete="off"
-              aria-describedby={`${id}-admin-hint`}
-            />
-            <small id={`${id}-admin-hint`} className="mt-1 block text-xs text-muted">
-              {t("adminHint")}
-            </small>
-          </Field>
-        ) : null}
+        {needsSetup && (
+          <p role="status" className="text-sm text-muted sm:col-span-2">
+            {t("setupRequired")}
+          </p>
+        )}
         {error ? (
           <p role="alert" className="text-sm text-danger sm:col-span-2">
-            {teamErrorMessage(error, t("error"))}
+            {errorMessage}
           </p>
         ) : null}
       </fieldset>

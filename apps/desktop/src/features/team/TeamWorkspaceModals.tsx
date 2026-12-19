@@ -17,6 +17,7 @@ export function TeamWorkspaceModals({
   session,
   taskSource,
   invite,
+  setupCode,
   shared,
   clearShared,
   onSaveSession,
@@ -34,6 +35,7 @@ export function TeamWorkspaceModals({
   session?: TeamSession;
   taskSource?: TeamMessage;
   invite?: string;
+  setupCode?: string;
   shared?: TeamShare;
   clearShared: () => void;
   onSaveSession: (value: TeamSession) => Promise<void>;
@@ -49,6 +51,7 @@ export function TeamWorkspaceModals({
     <>
       {modal === "create" ? (
         <TeamProjectCreationDialog
+          setupCode={setupCode}
           existingSessions={sessions}
           onCreated={onSaveSession}
           onOpenExisting={onSelectSession}

@@ -1,4 +1,5 @@
 import {
+  createBrowserHistory,
   createHashHistory,
   createRootRoute,
   createRoute,
@@ -30,7 +31,10 @@ const inboxRoute = createRoute({
 const teamRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/team",
-  validateSearch: z.object({ invite: z.string().max(256).optional() }),
+  validateSearch: z.object({
+    invite: z.string().max(256).optional(),
+    setup: z.string().max(256).optional(),
+  }),
 });
 const collaborationRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -218,14 +222,36 @@ const routeTree = rootRoute.addChildren([
   settingsRoute,
 ]);
 
-/** Tauri 的自定义协议下使用 hash 路由，避免刷新时 404 */
-const history = createHashHistory();
-// 仅无深链接的启动进入介绍页，已有会话和其它显式路由保持原地址。
-if (!window.location.hash || window.location.hash === "#")
-  history.replace(import.meta.env.VITE_AGENTDESK_MODE === "team" ? "/team" : "/welcome");
+const teamHost = import.meta.env.VITE_AGENTDESK_MODE === "team";
+
+function normalizeTeamLocation() {
+  const url = new URL(window.location.href);
+  const legacySearch = /^#\/team\/?(?:\?([^#]*))?$/.exec(url.hash)?.[1];
+  const legacyInvite = new URLSearchParams(legacySearch).get("invite");
+  if (legacyInvite && !url.searchParams.has("invite")) url.searchParams.set("invite", legacyInvite);
+  url.pathname = "/team/";
+  url.hash = "";
+  if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
+}
+
+function createAppHistory() {
+  if (teamHost) {
+    normalizeTeamLocation();
+    // Pasting an old link in an already open portal can navigate within the same document.
+    window.addEventListener("hashchange", normalizeTeamLocation);
+    return createBrowserHistory();
+  }
+
+  // Tauri's custom protocol and packaged workbenches rely on hash routing.
+  const history = createHashHistory();
+  if (!window.location.hash || window.location.hash === "#") history.replace("/welcome");
+  return history;
+}
+
 export const router = createRouter({
   routeTree,
-  history,
+  history: createAppHistory(),
+  trailingSlash: teamHost ? "always" : "never",
   defaultPreload: "intent",
   defaultPendingMs: 150,
   defaultPendingMinMs: 0,
@@ -242,4 +268,4 @@ declare module "@tanstack/react-router" {
   }
 }
 
-export { chatRoute, codeRoute, settingsRoute, workflowEditorRoute, collaborationRoute };
+export { chatRoute, codeRoute, settingsRoute, workflowEditorRoute, collaborationRoute, teamRoute };

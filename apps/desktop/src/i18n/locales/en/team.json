@@ -49,8 +49,12 @@
     "repository": "Shared repository URL",
     "baseRevision": "Base commit SHA",
     "basePlaceholder": "Full 40-character commit SHA",
-    "adminKey": "Team server admin key",
-    "adminHint": "Used to create the project, not a model API key.",
+    "automaticRevision": "The server uses the latest commit on the public GitHub repository’s default branch.",
+    "templateRevision": "The imported template already pins the base commit.",
+    "setupRequired": "Open a project creation link issued by your team administrator to submit this form.",
+    "setupExpired": "This project creation link has expired or already been used. Ask your team administrator for a new link.",
+    "unsupportedRepository": "Automatic commit lookup requires a public GitHub repository. To use a different repository, import a project template with the base commit.",
+    "repositoryLookupFailed": "The default branch commit could not be read. Check that the GitHub repository is public and has at least one commit, then try again.",
     "note": "Each member uses their own Agent and model account. Code is delivered through isolated branches for your review.",
     "error": "The project could not be created.",
     "submit": "Create project room"
@@ -832,6 +836,80 @@
         "committed_unverified": "A single request with a unique idempotency key crossed the write barrier. Only read-only reconciliation is permitted.",
         "reconciled": "The test backend batch receipt has been verified and recorded in the team audit trail."
       }
+    }
+  },
+  "onboarding": {
+    "planner": {
+      "title": "Server public AI model (write-only)",
+      "subtitle": "Used for command planning, multi-repo discovery ranking, and read-only diagnosis. Keys stay server-side and are never returned to browsers.",
+      "configuredBadge": "Ready · {{model}} ({{mask}})",
+      "unconfiguredBadge": "Not configured",
+      "configure": "Configure / rotate key",
+      "collapse": "Hide config",
+      "presets": {
+        "codex": "Codex relay (OpenAI)",
+        "claude": "Claude relay (Anthropic)",
+        "deepseek": "DeepSeek / OpenAI-compatible"
+      },
+      "protocol": "Protocol",
+      "protocols": {
+        "openai": "OpenAI-compatible (openai-completions)",
+        "anthropic": "Anthropic Messages (anthropic-messages)"
+      },
+      "model": "Planner model ID",
+      "baseUrl": "Public HTTPS base URL",
+      "baseUrlPlaceholder": "https://relay.example.com/v1",
+      "apiKey": "API key (write-only, never echoed)",
+      "apiKeyPlaceholder": "Enter dedicated relay API key",
+      "testAction": "Test connection",
+      "saveAction": "Save public model",
+      "testOk": "Server connection succeeded ({{latency}} ms) · model {{model}} ready",
+      "testFail": "Server could not reach that model endpoint. Check the HTTPS URL, model ID, and key.",
+      "saveError": "Could not save public model. Verify the public HTTPS URL and admin authorization."
+    },
+    "repos": {
+      "title": "GitHub / Gitee multi-repo discovery",
+      "subtitle": "Resolves default-branch HEAD SHAs automatically; binds up to 20 repositories per project",
+      "profileUrlLabel": "GitHub or Gitee user / org profile URL",
+      "profileUrlPlaceholder": "https://github.com/your-org or https://gitee.com/your-org",
+      "scanAction": "AI scan & rank repos",
+      "privateTokenToggle": "Include private repos (temporary read-only token, never persisted)",
+      "privateTokenPlaceholder": "Read-only PAT or Gitee token",
+      "scanError": "Could not fetch repositories from that profile. Check the URL or read-only token.",
+      "selectedSummary": "Selected {{selected}} / {{total}} repositories (first is primary, rest added automatically)",
+      "matchScore": "Match {{score}}%",
+      "manualAddToggle": "+ Add extra repository manually",
+      "manualNamePlaceholder": "Role / repo name (e.g. MiniApp)",
+      "manualUrlPlaceholder": "https://github.com/org/repo.git",
+      "manualShaPlaceholder": "40-char commit SHA",
+      "removeRepo": "Remove extra repository"
+    },
+    "provision": {
+      "title": "Direct member account provisioning",
+      "subtitle": "Pick a role and issue credentials directly. Teammates sign in with username and password and receive their role permissions immediately.",
+      "roleHint": {
+        "operations": "Includes test imports, knowledge, and SOPs",
+        "engineering": "Includes code tasks, local runner pairing, and knowledge",
+        "product": "Includes Atlas, knowledge, and command requests",
+        "member": "Basic group chat and reviewed proposals"
+      },
+      "displayName": "Member display name",
+      "displayNamePlaceholder": "e.g. Mia / Alex / Kai",
+      "credModeLabel": "Credential mode",
+      "modeAuto": "Auto-generate",
+      "modeManual": "Manual entry",
+      "username": "Username",
+      "password": "Initial password (8+ chars)",
+      "initialPassword": "Initial password",
+      "createAction": "Provision role account",
+      "error": "Could not provision account. Check if the username already exists or password is too short.",
+      "issuedTitle": "Account issued for {{name}} ({{role}}) · shown once",
+      "copyAction": "Copy credentials",
+      "copied": "Copied",
+      "copyTemplate": "[AgentDesk Team Account]\nProject: {{project}}\nRole: {{role}}\nLogin URL: {{url}}\nUsername: {{username}}\nInitial password: {{password}}",
+      "rosterTitle": "Provisioned accounts for this project",
+      "rosterEmpty": "No provisioned accounts yet. Issue accounts for ops, engineering, or product on the left.",
+      "resetAction": "Reset password"
     }
   }
 }

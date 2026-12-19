@@ -12,6 +12,10 @@ import {
 } from "./services/team-auth";
 import { TeamAutomations, type RoomAutomationRecord } from "./services/team-automations";
 import { TeamCommandPlanner } from "./services/team-command-planner";
+import {
+  TeamPlannerConfigService,
+  type TeamPlannerConfigRecord,
+} from "./services/team-planner-config";
 import { createTeamApp } from "./team-app";
 import { loadTeamCommandModel } from "./services/team-command-model";
 import { loadTeamImageConnector } from "./services/team-image-connector";
@@ -40,8 +44,12 @@ const teamService = new TeamService(
   loadTeamOrderConnector(process.env.TEAM_ORDER_CONNECTOR_FILE),
   loadTeamImports(process.env.TEAM_IMPORT_CONNECTOR_FILE),
 );
-const commandModel = loadTeamCommandModel(process.env.TEAM_PLANNER_FILE);
-const planner = commandModel ? new TeamCommandPlanner(teamService, commandModel) : undefined;
+const fileCommandModel = loadTeamCommandModel(process.env.TEAM_PLANNER_FILE);
+const plannerConfig = new TeamPlannerConfigService(
+  sqliteDocuments<TeamPlannerConfigRecord>(database.db, "team_planner_configs"),
+  fileCommandModel,
+);
+const planner = new TeamCommandPlanner(teamService, plannerConfig.createCommandModel());
 const automations = new TeamAutomations(
   teamService,
   planner,
@@ -54,7 +62,7 @@ const auth = new TeamAuthService(
 );
 const app = createTeamApp(teamService, {
   adminKey,
-  commandModel,
+  plannerConfig,
   automations,
   auth,
   publicOrigin,

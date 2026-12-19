@@ -27,7 +27,16 @@ test("previews a template and creates a project with its additional repositories
   });
   await openProjectCreation.click();
   const form = page.getByRole("dialog", { name: "Create a team project" });
-  await expect(form.getByRole("button", { name: /Start from scratch/ })).toBeFocused();
+  const startFromScratch = form.getByRole("button", { name: /Start from scratch/ });
+  await expect(startFromScratch).toBeFocused();
+  await startFromScratch.click();
+  const name = form.getByLabel("Project name", { exact: true });
+  await expect(name).toBeFocused();
+  await page.keyboard.type("Order workbench");
+  await expect(name).toHaveValue("Order workbench");
+  await expect(name).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(form.getByLabel("Your name")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(form).toBeHidden();
   await expect(openProjectCreation).toBeFocused();
@@ -45,7 +54,6 @@ test("previews a template and creates a project with its additional repositories
   await expect(form.getByRole("alert")).toContainText("Select a valid version 1 project template");
   await selectTemplate(template);
   await expect(form.getByText("Orders API", { exact: true })).toBeVisible();
-  const name = form.getByLabel("Project name", { exact: true });
   await expect(name).toBeHidden();
   await form.getByRole("button", { name: "Use this template" }).click();
   await expect(name).toHaveValue(template.name);

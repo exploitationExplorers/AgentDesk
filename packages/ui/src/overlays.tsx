@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "./cn";
 import { AnimatePresence, drawerVariants, motion, panelVariants } from "./motion";
@@ -14,14 +14,19 @@ function useDialogLifecycle(
   onOpenAutoFocus?: (event: Event) => void,
   onCloseAutoFocus?: (event: Event) => void,
 ) {
-  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const callbacks = useRef({ onOpenChange, onOpenAutoFocus, onCloseAutoFocus });
+
+  // Changing handlers during a render must not restart the dialog's focus lifecycle.
+  useLayoutEffect(() => {
+    callbacks.current = { onOpenChange, onOpenAutoFocus, onCloseAutoFocus };
+  }, [onOpenChange, onOpenAutoFocus, onCloseAutoFocus]);
 
   useEffect(() => {
     if (!open) return;
-    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    const previousFocus = document.activeElement;
 
     const focusEvent = new Event("openAutoFocus", { cancelable: true });
-    onOpenAutoFocus?.(focusEvent);
+    callbacks.current.onOpenAutoFocus?.(focusEvent);
     if (!focusEvent.defaultPrevented) {
       contentRef.current?.focus();
     }
@@ -29,19 +34,19 @@ function useDialogLifecycle(
     function handleKeyDown(event: globalThis.KeyboardEvent) {
       if (event.key === "Escape") {
         event.stopPropagation();
-        onOpenChange(false);
+        callbacks.current.onOpenChange(false);
       }
     }
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
       const closeEvent = new Event("closeAutoFocus", { cancelable: true });
-      onCloseAutoFocus?.(closeEvent);
-      if (!closeEvent.defaultPrevented) {
-        previousFocusRef.current?.focus();
+      callbacks.current.onCloseAutoFocus?.(closeEvent);
+      if (!closeEvent.defaultPrevented && previousFocus instanceof HTMLElement) {
+        previousFocus.focus();
       }
     };
-  }, [open, onOpenChange, contentRef, onOpenAutoFocus, onCloseAutoFocus]);
+  }, [open, contentRef]);
 }
 
 export function Dialog({

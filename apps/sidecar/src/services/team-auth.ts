@@ -4,13 +4,24 @@ import {
   AppError,
   ErrorCode,
   TeamAccountLoginInput,
+  TeamAccountProvisionInput,
   TeamAccountRegisterInput,
+  TeamAccountResetPasswordInput,
   type TeamAccountAuthResult,
   type TeamAccountProfile,
+  type TeamAccountProvisionResult,
+  type TeamAccountResetPasswordResult,
+  type TeamAccountRosterEntry,
   type TeamSession,
 } from "@agentdesk/shared";
 import type { AsyncDocumentRepository } from "./storage/async-ports";
-import type { TeamService } from "./team";
+import type { TeamActor, TeamService } from "./team";
+import {
+  applyProvisionRoleDefaults,
+  generateProvisionUsername,
+  generateStrongPassword,
+  revokeSessionsForAccount,
+} from "./team-auth-provision";
 
 const scryptAsync = promisify(scrypt);
 const KEY_LENGTH = 64;
@@ -219,5 +230,91 @@ export class TeamAuthService {
   async logout(accountToken: string): Promise<{ ok: true }> {
     await this.deleteSession(sha256(accountToken));
     return { ok: true };
+  }
+
+  private async assertRoomOwner(actor: TeamActor) {
+    if (actor.kind !== "human" || actor.deviceId) {
+      throw new AppError(ErrorCode.Forbidden, "TEAM_OWNER_REQUIRED");
+    }
+    const detail = await this.team.detail(actor);
+    if (detail.me.role !== "owner") {
+      throw new AppError(ErrorCode.Forbidden, "TEAM_OWNER_REQUIRED");
+    }
+    return detail;
+  }
+
+  async provisionMember(actor: TeamActor, raw: unknown): Promise<TeamAccountProvisionResult> {
+    await this.assertRoomOwner(actor);
+    const input = TeamAccountProvisionInput.parse(raw);
+    const accounts = await this.listAccounts();
+    const taken = new Set(accounts.map((item) => item.username));
+    const username = input.username ?? generateProvisionUsername(input.role, taken);
+    if (taken.has(username)) throw new AppError(ErrorCode.Conflict, "TEAM_ACCOUNT_EXISTS");
+    const initialPassword = input.password ?? generateStrongPassword();
+    const invite = await this.team.invite(actor);
+    const joined = await this.team.join({ code: invite.code, name: input.displayName });
+    await applyProvisionRoleDefaults(this.team, actor, joined.member.id, input.role);
+    const latestDetail = await this.team.detail(actor);
+    const member = latestDetail.members.find((item) => item.id === joined.member.id) ?? {
+      ...joined.member,
+      businessRole: input.role,
+    };
+    const salt = randomBytes(16).toString("hex");
+    const passwordHash = await hashPassword(initialPassword, salt);
+    const account: TeamAccountRecord = {
+      id: randomUUID(),
+      username,
+      displayName: input.displayName,
+      passwordSalt: salt,
+      passwordHash,
+      createdAt: new Date().toISOString(),
+      sessions: [{ token: joined.token, member, room: latestDetail.room }],
+    };
+    await this.saveAccount(account);
+    return {
+      member,
+      account: this.profileOf(account),
+      username,
+      initialPassword,
+      role: input.role,
+    };
+  }
+
+  async listRoomAccounts(actor: TeamActor): Promise<TeamAccountRosterEntry[]> {
+    const detail = await this.assertRoomOwner(actor);
+    const byMember = new Map(detail.members.map((item) => [item.id, item]));
+    const entries: TeamAccountRosterEntry[] = [];
+    for (const account of await this.listAccounts()) {
+      const roomSession = account.sessions.find((item) => item.room.id === detail.room.id);
+      if (!roomSession) continue;
+      const member = byMember.get(roomSession.member.id);
+      if (!member) continue;
+      entries.push({
+        accountId: account.id,
+        username: account.username,
+        displayName: member.name,
+        memberId: member.id,
+        role: member.businessRole ?? "member",
+        revoked: member.revoked,
+        createdAt: account.createdAt,
+      });
+    }
+    return entries;
+  }
+
+  async resetPassword(actor: TeamActor, raw: unknown): Promise<TeamAccountResetPasswordResult> {
+    const detail = await this.assertRoomOwner(actor);
+    const input = TeamAccountResetPasswordInput.parse(raw);
+    const account = await this.getAccount(input.accountId);
+    if (!account || !account.sessions.some((item) => item.room.id === detail.room.id)) {
+      throw new AppError(ErrorCode.NotFound, "TEAM_ACCOUNT_NOT_FOUND");
+    }
+    const initialPassword = input.password ?? generateStrongPassword();
+    const salt = randomBytes(16).toString("hex");
+    account.passwordSalt = salt;
+    account.passwordHash = await hashPassword(initialPassword, salt);
+    await this.saveAccount(account);
+    await revokeSessionsForAccount(this.sessionsStore, this.sessionsMem, account.id);
+    return { accountId: account.id, username: account.username, initialPassword };
   }
 }

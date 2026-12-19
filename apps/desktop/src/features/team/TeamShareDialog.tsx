@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { isTeamHost, teamRequest } from "./team-api";
 import { TeamModal } from "./TeamModal";
@@ -53,6 +54,7 @@ export function TeamShareDialog({ shared, onClose }: { shared: TeamShare; onClos
   );
 }
 export function useTeamShare(token: string | undefined, onSuccess: (share: TeamShare) => void) {
+  const router = useRouter();
   return useMutation({
     mutationFn: async (kind: "invite" | "pair") => {
       const value = await teamRequest<{ code: string; expiresAt: string }>(
@@ -60,14 +62,12 @@ export function useTeamShare(token: string | undefined, onSuccess: (share: TeamS
         token,
         {},
       );
-      return {
-        kind,
-        expiresAt: value.expiresAt,
-        text:
-          kind === "invite"
-            ? `${window.location.origin}${window.location.pathname}#/team?invite=${encodeURIComponent(value.code)}`
-            : value.code,
-      };
+      const { code, expiresAt } = value;
+      if (kind === "pair") return { kind, expiresAt, text: code };
+
+      const route = router.buildLocation({ to: "/team", search: { invite: code } });
+      const href = router.history.createHref(route.publicHref);
+      return { kind, expiresAt, text: new URL(href, window.location.origin).href };
     },
     onSuccess,
   });

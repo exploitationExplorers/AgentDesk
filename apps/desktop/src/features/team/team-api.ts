@@ -31,6 +31,7 @@ export async function teamRequest<T>(
   token?: string,
   body?: unknown,
   signal?: AbortSignal,
+  extraHeaders?: Record<string, string>,
 ): Promise<T> {
   const response = await fetch(await teamApiUrl(path), {
     method: body === undefined ? "GET" : "POST",
@@ -39,6 +40,7 @@ export async function teamRequest<T>(
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...extraHeaders,
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });

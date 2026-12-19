@@ -15,10 +15,12 @@ const PORTAL_AGENTS: ReadonlyArray<{ id: AgentBaseId | "gemini"; label: string }
 ];
 
 export function TeamPortalStart({
+  invite,
   onCreate,
   onJoin,
   onAuthenticated,
 }: {
+  invite?: string;
   onCreate: MouseEventHandler<HTMLButtonElement>;
   onJoin: () => void;
   onAuthenticated?: (sessions: TeamSession[]) => void;
@@ -148,7 +150,9 @@ export function TeamPortalStart({
               {t("page.haveInvite")}
             </button>
           </div>
-          {onAuthenticated && <TeamAccountAuthForm onAuthenticated={onAuthenticated} />}
+          {onAuthenticated && (
+            <TeamAccountAuthForm key={invite} invite={invite} onAuthenticated={onAuthenticated} />
+          )}
         </div>
       </div>
     </section>

@@ -5,16 +5,18 @@ import { TeamAccountAuthResult, type TeamSession } from "@agentdesk/shared";
 import { teamErrorMessage, teamRequest } from "../team-api";
 
 export function TeamAccountAuthForm({
+  invite,
   onAuthenticated,
 }: {
+  invite?: string;
   onAuthenticated: (sessions: TeamSession[]) => void;
 }) {
   const { t } = useTranslation("team");
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register">(invite ? "register" : "login");
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
-  const [inviteCode, setInviteCode] = useState("");
+  const [inviteCode, setInviteCode] = useState(invite ?? "");
   const [emptyNotice, setEmptyNotice] = useState(false);
 
   const submit = useMutation({

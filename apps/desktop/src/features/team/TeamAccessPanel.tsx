@@ -11,6 +11,8 @@ import {
   type TeamDetail,
 } from "@agentdesk/shared";
 import { teamRequest, TeamHttpError } from "./team-api";
+import { TeamMemberProvisionPanel } from "./access/TeamMemberProvisionPanel";
+import { TeamPlannerSetupCard } from "./onboarding/TeamPlannerSetupCard";
 
 export interface TeamAccessProps {
   team: TeamDetail;
@@ -83,6 +85,12 @@ export function TeamAccessPanel(
           <p role="alert" className="text-sm text-rose-300">
             {error}
           </p>
+        )}
+        {owner && (
+          <div className="space-y-4">
+            <TeamPlannerSetupCard token={props.token} compact />
+            <TeamMemberProvisionPanel team={team} token={props.token} refreshed={props.refreshed} />
+          </div>
         )}
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-2">
           {team.members

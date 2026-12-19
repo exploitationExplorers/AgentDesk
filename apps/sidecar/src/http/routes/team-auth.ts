@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { AppError, ErrorCode } from "@agentdesk/shared";
 import type { TeamAuthService } from "../../services/team-auth";
+import type { TeamService } from "../../services/team";
 
 const safeEqual = (left: string, right: string) => {
   const a = Buffer.from(left);
@@ -16,7 +17,7 @@ function bearer(header: string | undefined): string {
   return header.slice(7);
 }
 
-export function teamAuthRoutes(auth: TeamAuthService, adminKey?: string) {
+export function teamAuthRoutes(auth: TeamAuthService, team: TeamService, adminKey?: string) {
   const app = new Hono();
 
   app.post("/register", async (c) => {
@@ -32,6 +33,21 @@ export function teamAuthRoutes(auth: TeamAuthService, adminKey?: string) {
   app.post("/logout", async (c) =>
     c.json(await auth.logout(bearer(c.req.header("authorization")))),
   );
+
+  app.post("/provision", async (c) => {
+    const actor = await team.authenticate(bearer(c.req.header("authorization")));
+    return c.json(await auth.provisionMember(actor, await c.req.json()), 201);
+  });
+
+  app.get("/accounts", async (c) => {
+    const actor = await team.authenticate(bearer(c.req.header("authorization")));
+    return c.json(await auth.listRoomAccounts(actor));
+  });
+
+  app.post("/reset-password", async (c) => {
+    const actor = await team.authenticate(bearer(c.req.header("authorization")));
+    return c.json(await auth.resetPassword(actor, await c.req.json()));
+  });
 
   return app;
 }
