@@ -1,12 +1,14 @@
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, Link2, X } from "lucide-react";
+import { AlertTriangle, History, Link2, X } from "lucide-react";
 import type { TeamMemoryGraphEdge, TeamMemoryGraphNode } from "@agentdesk/shared";
 
 interface TeamMemoryEvidenceCardProps {
   node: TeamMemoryGraphNode;
   nodes: readonly TeamMemoryGraphNode[];
   edges: readonly TeamMemoryGraphEdge[];
+  isHistorical?: boolean;
   onSelectNode: (id: string) => void;
+  onReplayBeforeReview?: (node: TeamMemoryGraphNode) => void;
   onClose: () => void;
 }
 
@@ -17,28 +19,38 @@ const KIND_BADGE: Record<TeamMemoryGraphNode["kind"], string> = {
   delivery: "border-emerald-400/40 bg-emerald-400/12 text-emerald-200",
 };
 
-function formatDate(iso: string): string {
+export function formatTeamMemoryTimestamp(iso: string, locale?: string): string {
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return iso;
-  return parsed.toLocaleString(undefined, {
+  return new Intl.DateTimeFormat(locale || undefined, {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
-  });
+    second: "2-digit",
+    fractionalSecondDigits: 3,
+    hourCycle: "h23",
+  }).format(parsed);
 }
 
 export function TeamMemoryEvidenceCard({
   node,
   nodes,
   edges,
+  isHistorical = false,
   onSelectNode,
+  onReplayBeforeReview,
   onClose,
 }: TeamMemoryEvidenceCardProps) {
-  const { t } = useTranslation("team");
+  const { t, i18n } = useTranslation("team");
+  const displayLocale = i18n.resolvedLanguage || i18n.language;
   const nodeMap = new Map(nodes.map((item) => [item.id, item]));
   const linked = edges.filter((edge) => edge.from === node.id || edge.to === node.id);
+  const canReplayBefore =
+    Boolean(onReplayBeforeReview) &&
+    (node.kind === "document" || node.kind === "experience") &&
+    !Number.isNaN(Date.parse(node.recordedAt));
 
   return (
     <aside
@@ -47,11 +59,18 @@ export function TeamMemoryEvidenceCard({
       className="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-white/12 bg-[#0b0f1b] p-3.5 text-xs text-slate-100"
     >
       <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
-        <span
-          className={`rounded-md border px-2 py-0.5 text-[10px] font-medium ${KIND_BADGE[node.kind]}`}
-        >
-          {t(`memoryGraph.kinds.${node.kind}`)}
-        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            className={`rounded-md border px-2 py-0.5 text-[10px] font-medium ${KIND_BADGE[node.kind]}`}
+          >
+            {t(`memoryGraph.kinds.${node.kind}`)}
+          </span>
+          {isHistorical && (
+            <span className="rounded-md border border-amber-400/40 bg-amber-500/12 px-1.5 py-0.5 text-[10px] text-amber-200">
+              {t("memoryGraph.replay.readOnlyTag")}
+            </span>
+          )}
+        </div>
         <button
           type="button"
           aria-label={t("memoryGraph.closeEvidence")}
@@ -95,7 +114,7 @@ export function TeamMemoryEvidenceCard({
         <div className="rounded-lg border border-white/10 bg-white/[0.03] p-2">
           <span className="block text-[10px] text-slate-400">{t("memoryGraph.recordedAt")}</span>
           <strong className="font-mono text-[10.5px] text-slate-100">
-            {formatDate(node.recordedAt)}
+            {formatTeamMemoryTimestamp(node.recordedAt, displayLocale)}
           </strong>
         </div>
         <div className="rounded-lg border border-white/10 bg-white/[0.03] p-2">
@@ -105,6 +124,18 @@ export function TeamMemoryEvidenceCard({
           </strong>
         </div>
       </div>
+
+      {canReplayBefore && onReplayBeforeReview && (
+        <button
+          type="button"
+          data-testid="team-memory-before-review"
+          onClick={() => onReplayBeforeReview(node)}
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/12 px-2.5 py-1.5 text-[11px] font-medium text-amber-100 transition-colors hover:bg-amber-500/20"
+        >
+          <History size={12} />
+          {t("memoryGraph.replay.beforeReview")}
+        </button>
+      )}
 
       {linked.length > 0 && (
         <div className="space-y-1.5 border-t border-white/10 pt-2">

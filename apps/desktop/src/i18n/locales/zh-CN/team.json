@@ -80,6 +80,18 @@
       "derived_from": "派生自",
       "depends_on": "依赖",
       "resolved_with": "解决关联"
+    },
+    "replay": {
+      "badge": "历史回放 · 只读",
+      "readOnlyTag": "历史只读",
+      "pickerLabel": "按审核时间回放",
+      "apply": "应用回放",
+      "backToLive": "回到实时",
+      "beforeReview": "查看审核前瞬间",
+      "bannerTitle": "当前为历史回放视图（截至 {{time}}）",
+      "bannerNote": "按审核记录时间回放，不是业务生效时间；历史模式为只读且不展示任务交付，可点选星点核对历史版本与原文。",
+      "futureError": "不能选择未来时间，请选择当前或更早的审核时点。",
+      "empty": "该历史时点下暂无已审核的资料或交付经验。"
     }
   },
   "reminders": {

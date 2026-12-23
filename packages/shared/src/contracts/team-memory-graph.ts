@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { TeamMemoryRecallInput } from "./team-command";
 
-export const TeamMemoryGraphQuery = TeamMemoryRecallInput.pick({ environment: true });
+const snapshotTime = z.iso.datetime({ precision: 3 }).optional();
+export const TeamMemoryGraphQuery = TeamMemoryRecallInput.pick({ environment: true }).extend({
+  asOf: snapshotTime,
+});
 export type TeamMemoryGraphQuery = z.infer<typeof TeamMemoryGraphQuery>;
 
 export const TeamMemoryGraphNode = z.strictObject({
@@ -26,6 +29,7 @@ export type TeamMemoryGraphEdge = z.infer<typeof TeamMemoryGraphEdge>;
 export const TeamMemoryGraph = z.strictObject({
   roomId: z.string().min(1),
   environment: TeamMemoryRecallInput.shape.environment.unwrap(),
+  asOf: snapshotTime,
   truncated: z.boolean(),
   nodes: z.array(TeamMemoryGraphNode).max(100),
   edges: z.array(TeamMemoryGraphEdge).max(300),

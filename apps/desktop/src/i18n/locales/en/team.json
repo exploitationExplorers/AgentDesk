@@ -80,6 +80,18 @@
       "derived_from": "Derived from",
       "depends_on": "Depends on",
       "resolved_with": "Resolved with"
+    },
+    "replay": {
+      "badge": "Historical replay · Read-only",
+      "readOnlyTag": "Historical read-only",
+      "pickerLabel": "Replay by review time",
+      "apply": "Apply replay",
+      "backToLive": "Back to live",
+      "beforeReview": "View before this review",
+      "bannerTitle": "Historical replay view (as of {{time}})",
+      "bannerNote": "Replayed by review record time, not business effective time. Read-only mode omits task deliveries; select any star to inspect its historical version and excerpt.",
+      "futureError": "Future timestamps cannot be replayed. Choose the current time or an earlier review timestamp.",
+      "empty": "No reviewed documents or delivery lessons existed at this timestamp."
     }
   },
   "reminders": {

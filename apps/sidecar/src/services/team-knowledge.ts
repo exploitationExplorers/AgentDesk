@@ -12,6 +12,7 @@ import {
   type TeamTaskKnowledge,
 } from "@agentdesk/shared";
 import type { BusinessDatabase } from "../db/business-database";
+import { historicalTeamMemory } from "./team-memory-history";
 import { projectTeamMemoryGraph } from "./team-memory-graph";
 import { TeamReminders } from "./team-reminders";
 import { TeamExperience } from "./team-experience";
@@ -52,13 +53,15 @@ export class TeamKnowledge {
   }
 
   async graph(actor: TeamActor, input: unknown) {
-    const { environment } = TeamMemoryGraphQuery.parse(input);
+    const query = TeamMemoryGraphQuery.parse(input);
     const snapshot = await this.manage(actor, async (knowledge, roomId, record) => ({
       roomId,
-      reviewed: await reviewedMemory(knowledge, roomId, environment),
+      reviewed: query.asOf
+        ? await historicalTeamMemory(knowledge, roomId, query.environment, query.asOf)
+        : await reviewedMemory(knowledge, roomId, query.environment),
       tasks: record.tasks,
     }));
-    return projectTeamMemoryGraph(snapshot.roomId, environment, snapshot.reviewed, snapshot.tasks);
+    return projectTeamMemoryGraph(snapshot.roomId, query, snapshot.reviewed, snapshot.tasks);
   }
 
   async contextForCommand(

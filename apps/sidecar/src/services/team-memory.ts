@@ -4,6 +4,7 @@ import {
   teamDeliveryChecksPassed,
   teamExperienceSourcePrefix,
   type ProjectKnowledgeEntry,
+  type ProjectKnowledgeConflict,
   type TeamDetail,
   type TeamTask,
   type TeamTaskKnowledge,
@@ -24,6 +25,16 @@ export async function reviewedMemory(
 ) {
   const entries = await knowledge.list(roomId);
   const conflicts = await knowledge.conflicts.list(roomId, entries);
+  return selectReviewedMemory(roomId, entries, conflicts, environment, Date.now());
+}
+
+export function selectReviewedMemory(
+  roomId: string,
+  entries: ProjectKnowledgeEntry[],
+  conflicts: ProjectKnowledgeConflict[],
+  environment: TeamMemoryRecallInput["environment"] | undefined,
+  at: number,
+) {
   const blocked = new Set(
     conflicts.flatMap((conflict) =>
       conflict.status === "pending" ? conflict.evidence.map((item) => item.entryId) : [],
@@ -32,8 +43,7 @@ export async function reviewedMemory(
   const eligible = entries.filter((entry) => {
     if (entry.projectId !== roomId || blocked.has(entry.id)) return false;
     const review = currentProjectKnowledgeReview(entry);
-    if (!review || (review.reviewDueAt && Date.parse(review.reviewDueAt) <= Date.now()))
-      return false;
+    if (!review || (review.reviewDueAt && Date.parse(review.reviewDueAt) <= at)) return false;
     const revision = entry.revisions.find((item) => item.version === review.version);
     return (
       revision &&

@@ -6,6 +6,7 @@ import {
   TeamExperienceQueue,
   TeamExperienceComparison,
   ProjectKnowledgeEntry,
+  type ProjectKnowledgeConflictRecord,
   TeamClaim,
   TeamSession,
   TeamTask,
@@ -14,6 +15,7 @@ import {
 } from "@agentdesk/shared";
 import { expect, it, vi } from "vite-plus/test";
 import { openDatabase } from "../src/db/client";
+import { sqliteDocuments } from "../src/services/storage/async-documents";
 import { TeamService } from "../src/services/team";
 import { createTeamApp } from "../src/team-app";
 
@@ -71,7 +73,7 @@ function teamKnowledgeFixture() {
     const recall = () => request(memoryPath, runner.token, { lease: claim.lease });
     return { owner, runner, claim, knowledgePath, read, memoryPath, recall };
   }
-  return { request, prepareProject, raw: db.raw, close: db.close };
+  return { request, prepareProject, database: db.db, raw: db.raw, close: db.close };
 }
 
 it("shares only approved project revisions with the runner that holds the task lease", async () => {
@@ -309,10 +311,13 @@ it("keeps accepted deliveries separate from reviewed development knowledge and b
     const reference = (await recall("development")).references[0];
     expect(reference?.entryId).toBe(receipt.entryId);
     expect(reference?.source).toContain(identity.taskId);
-    const graph = async (environment: string) =>
-      TeamMemoryGraph.parse(
-        await (await request(`/memory/graph?environment=${environment}`, owner.token)).json(),
+    const graph = async (environment: string, asOf?: string) => {
+      const params = new URLSearchParams({ environment });
+      if (asOf) params.set("asOf", asOf);
+      return TeamMemoryGraph.parse(
+        await (await request(`/memory/graph?${params}`, owner.token)).json(),
       );
+    };
     const development = await graph("development");
     expect(development.nodes.map((node) => node.kind)).toEqual(["delivery", "experience"]);
     expect(development.edges).toEqual([
@@ -321,6 +326,14 @@ it("keeps accepted deliveries separate from reviewed development knowledge and b
     expect(JSON.stringify(development)).not.toMatch(/private command|review notes/);
     expect((await graph("production")).nodes).toEqual([]);
     expect((await graph("test")).edges).toEqual([]);
+    const asOf = new Date().toISOString();
+    expect(await graph("development", asOf)).toMatchObject({
+      asOf,
+      nodes: [{ kind: "experience", excerpt: content }],
+      edges: [],
+    });
+    expect((await graph("production", asOf)).nodes).toEqual([]);
+    expect((await graph("test", asOf)).nodes).toEqual([]);
     expect((await recall("test")).references).toEqual([]);
     expect((await recall("production")).references).toEqual([]);
     expect(
@@ -505,6 +518,149 @@ it("projects approved relations with stable provenance and removes stale clues o
     expect(JSON.stringify(updated)).not.toContain("Logistics");
     expect(updated.nodes[1]?.id).not.toBe(original.nodes[1]?.id);
   } finally {
+    fixture.close();
+  }
+});
+
+it("replays review boundaries, expiry, renewal and rollback without revealing later content", async () => {
+  const fixture = teamKnowledgeFixture();
+  const { request, prepareProject } = fixture;
+  const instant = (day: number) => new Date(Date.UTC(2026, 0, day)).toISOString();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(instant(1));
+    const { owner, runner } = await prepareProject("Orders");
+    const other = await prepareProject("Inventory");
+    const first = document("Orders are reviewed by Logistics.");
+    const entry = ProjectKnowledgeEntry.parse(
+      await (await request("/knowledge", owner.token, first)).json(),
+    );
+    const path = `/knowledge/${entry.id}`;
+    const review = async (day: number, input: object) => {
+      vi.setSystemTime(instant(day));
+      expect((await request(`${path}/approve`, owner.token, input)).ok).toBe(true);
+    };
+    await review(2, { ...approve(1, 0), reviewAfterDays: 1 });
+    await review(4, { ...approve(1, 1), reviewAfterDays: null });
+    const second = {
+      title: "New rules",
+      content: "Orders are reviewed by Finance.",
+      source: "finance.md",
+    };
+    expect(
+      (await request(`${path}/revisions`, owner.token, { ...second, expectedVersion: 1 })).ok,
+    ).toBe(true);
+    await review(5, approve(2, 2));
+    await review(6, { ...approve(2, 3), reviewAfterDays: 1 });
+    await review(6, { ...approve(1, 4), expectedLatestVersion: 2 });
+    const replay = async (day: number, token = owner.token) => {
+      const response = await request(`/memory/graph?asOf=${instant(day)}`, token);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      const graph = TeamMemoryGraph.parse(await response.json());
+      expect(graph.asOf).toBe(instant(day));
+      return graph.nodes;
+    };
+    expect(await replay(1)).toEqual([]);
+    expect(await replay(2)).toMatchObject([
+      { version: "1", recordedAt: instant(2) },
+      { kind: "relation" },
+    ]);
+    expect(await replay(3)).toEqual([]);
+    expect(JSON.stringify(await replay(4))).not.toMatch(/Finance|finance.md|New rules/);
+    expect(await replay(5)).toMatchObject([
+      { version: "2", excerpt: second.content },
+      { source: second.source },
+    ]);
+    expect(await replay(6)).toMatchObject([
+      { version: "1", recordedAt: instant(6) },
+      { excerpt: first.content },
+    ]);
+    expect(await replay(5, other.owner.token)).toEqual([]);
+    expect((await request(`/memory/graph?asOf=${instant(5)}`, runner.token)).status).toBe(403);
+    for (const invalid of [instant(7), "", "not-a-date", "2026-01-03T10:30:00.000"]) {
+      expect((await request(`/memory/graph?asOf=${invalid}`, owner.token)).status).toBe(400);
+    }
+    expect(
+      (await request("/memory/recall", owner.token, { query: "Orders", asOf: instant(5) })).status,
+    ).toBe(400);
+    expect(await (await request("/memory/graph", owner.token)).json()).not.toHaveProperty("asOf");
+  } finally {
+    vi.useRealTimers();
+    fixture.close();
+  }
+});
+
+it("reconstructs conflicts against historical versions and withholds later decisions", async () => {
+  const fixture = teamKnowledgeFixture();
+  const { request, prepareProject, database } = fixture;
+  const instant = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(instant(0));
+    const { owner } = await prepareProject("Returns");
+    const projectId = owner.room.id;
+    const evidence = async (title: string, days: number) => {
+      const input = { title, content: `Return within ${days} days.`, source: `${title}.md` };
+      const { id } = ProjectKnowledgeEntry.parse(
+        await (await request("/knowledge", owner.token, input)).json(),
+      );
+      expect((await request(`/knowledge/${id}/approve`, owner.token, approve(1, 0))).ok).toBe(true);
+      return {
+        projectId,
+        entryId: id,
+        version: 1,
+        title,
+        source: input.source,
+        excerpt: input.content,
+      };
+    };
+    const policy = await evidence("Policy", 7);
+    const manual = await evidence("Manual", 14);
+    vi.setSystemTime(instant(3));
+    const conflicts = sqliteDocuments<ProjectKnowledgeConflictRecord>(
+      database,
+      `team_knowledge_conflicts:${projectId}`,
+    );
+    await conflicts.put({
+      id: "return-window",
+      projectId,
+      topic: "Returns",
+      evidence: [policy, manual],
+      createdAt: instant(1),
+      decision: {
+        preferredEntryId: policy.entryId,
+        reason: "Current policy",
+        decidedAt: instant(2),
+      },
+    });
+    const path = `/knowledge/${manual.entryId}`;
+    expect(
+      (
+        await request(`${path}/revisions`, owner.token, {
+          title: manual.title,
+          source: manual.source,
+          content: policy.excerpt,
+          expectedVersion: 1,
+        })
+      ).ok,
+    ).toBe(true);
+    expect((await request(`${path}/approve`, owner.token, approve(2, 1))).ok).toBe(true);
+    const replay = async (second: number) =>
+      TeamMemoryGraph.parse(
+        await (await request(`/memory/graph?asOf=${instant(second)}`, owner.token)).json(),
+      );
+    expect(await replay(0)).toMatchObject({
+      nodes: [{ version: "1" }, { version: "1" }],
+      edges: [],
+    });
+    expect(await replay(1)).toMatchObject({ nodes: [], edges: [] });
+    expect((await replay(2)).edges).toEqual([
+      { from: `entry:${manual.entryId}`, to: `entry:${policy.entryId}`, kind: "resolved_with" },
+    ]);
+    expect((await replay(3)).edges).toEqual([]);
+  } finally {
+    vi.useRealTimers();
     fixture.close();
   }
 });

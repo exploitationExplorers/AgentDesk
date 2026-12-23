@@ -163,3 +163,30 @@ it("pins an approved Skill, rejects foreign pins, and stops a lease when the run
     "TEAM_SKILL_UNAVAILABLE",
   );
 });
+
+it("requires current knowledge access even for snapshots taken before revocation", async () => {
+  const { owner, member, role } = await fixture();
+  await service.changeAccess(owner, role);
+  const draft = await service.knowledge.create(owner, {
+    title: "Support",
+    source: "support.md",
+    content: "Use the internal support queue.",
+  });
+  await service.knowledge.approve(owner, draft.id, {
+    version: 1,
+    expectedLatestVersion: 1,
+    expectedReviewCount: 0,
+  });
+  const query = { environment: "test", asOf: new Date().toISOString() };
+  expect((await service.knowledge.graph(member, query)).nodes[0]?.title).toBe("Support");
+  await expect(service.knowledge.graph({ ...member, deviceId: "mobile" }, query)).rejects.toThrow();
+  await service.changeAccess(owner, {
+    kind: "grant",
+    revision: 1,
+    role: "product",
+    capability: "knowledge",
+    grant: "deny",
+  });
+  await expect(service.knowledge.graph(member, query)).rejects.toThrow("TEAM_ACCESS_DENIED");
+  expect((await service.knowledge.graph(owner, query)).nodes).toHaveLength(1);
+});

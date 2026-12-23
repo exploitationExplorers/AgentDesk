@@ -66,15 +66,16 @@ function reviewedDeliveries(roomId: string, tasks: readonly TeamTask[], environm
     .sort((left, right) => right.node.recordedAt.localeCompare(left.node.recordedAt));
 }
 
-// Build the projection from an authorized, current snapshot. It never writes extracted claims
+// Build the projection from an authorized snapshot. It never writes extracted claims
 // into the knowledge store or promotes a delivery to a reviewed operating procedure.
 export function projectTeamMemoryGraph(
   roomId: string,
-  environment: Environment,
+  { environment, asOf }: TeamMemoryGraphQuery,
   { eligible, decisions }: ReviewedMemory,
   tasks: readonly TeamTask[],
 ) {
-  const deliveries = reviewedDeliveries(roomId, tasks, environment);
+  // Task records are mutable. Their last update cannot prove what was delivered at a past instant.
+  const deliveries = asOf ? [] : reviewedDeliveries(roomId, tasks, environment);
   const nodes: TeamMemoryGraphNode[] = [];
   const edges: TeamMemoryGraphEdge[] = [];
   const sources = new Map<string, string>();
@@ -128,6 +129,7 @@ export function projectTeamMemoryGraph(
   return TeamMemoryGraph.parse({
     roomId,
     environment,
+    ...(asOf && { asOf }),
     nodes,
     edges: visible.slice(0, 300),
     truncated: truncated || visible.length > 300,
