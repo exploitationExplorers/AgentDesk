@@ -253,6 +253,12 @@ it("binds a reviewed integration delivery to the remote preview and readback", a
   const accepted = await post(owner.token, `/tasks/${task.id}/review`, review);
   expect(accepted.status).toBe(200);
   expect(TeamTask.parse(await accepted.json()).operationsHandoff).toEqual(operationsHandoff);
+  const lookup = (environment: string) =>
+    post(owner.token, "/memory/recall", { query: "catalog-v2", environment });
+  expect(await (await lookup("test")).json()).toMatchObject({
+    handoffs: [{ taskId: task.id, interfaceVersion: "catalog-v2" }],
+  });
+  expect(await (await lookup("production")).json()).toMatchObject({ handoffs: [] });
   const proposed = await post(member.token, "/operations", input);
   expect(proposed.status).toBe(201);
   const preview = TeamOperation.parse(await proposed.json());

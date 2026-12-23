@@ -30,3 +30,30 @@ export const collaborationApi = {
   decide: (id: string, input: CollaborationDecisionInput) =>
     http.post<CollaborationRoomDetail>(`${roomPath(id)}/decision`, input),
 };
+
+export type RoomAction = {
+  kind: "discuss" | "message" | "stop" | "agree" | "continue";
+  roomId: string;
+  requestId: string;
+  content?: string;
+  mentionIds?: string[];
+  replyToId?: string;
+};
+
+export function performRoomAction(input: RoomAction) {
+  const { roomId: id, requestId, content, mentionIds, replyToId } = input;
+  if (input.kind === "stop") return collaborationApi.stop(id);
+  if (input.kind === "agree" || input.kind === "continue") {
+    return collaborationApi.decide(id, {
+      requestId,
+      action: input.kind,
+      ...(content ? { content } : {}),
+    });
+  }
+  return collaborationApi[input.kind](id, {
+    requestId,
+    ...(content ? { content } : {}),
+    ...(mentionIds?.length ? { mentionIds } : {}),
+    ...(replyToId ? { replyToId } : {}),
+  });
+}

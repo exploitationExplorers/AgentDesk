@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   TeamAccountAuthResult,
   TeamAccountProvisionResult,
@@ -12,6 +12,7 @@ import { openDatabase } from "../src/db/client";
 import { TeamService } from "../src/services/team";
 import { TeamAuthService } from "../src/services/team-auth";
 import { TeamPlannerConfigService } from "../src/services/team-planner-config";
+import { fetchTeamPlannerModels } from "../src/services/team-planner-model-catalog";
 import { discoverTeamRepositories } from "../src/services/team-repo-discovery";
 import { createTeamApp } from "../src/team-app";
 
@@ -127,6 +128,144 @@ describe("Phase 4 onboarding: write-only planner config, multi-repo discovery, a
     expect(result.items.find((item) => item.name === "personal-blog")?.recommended).toBe(false);
   });
 
+  it("limits shared planner setup to an explicit operator grant and the approved endpoint", async () => {
+    const db = openDatabase(":memory:");
+    cleanup.push(() => db.close());
+    const service = new TeamService(db.db);
+    const adminKey = randomUUID() + randomUUID();
+    const baseUrl = "https://relay.example.test/v1";
+    const project = { name: "Planner Pilot", ownerName: "Owner", goal: "Validate planner scope" };
+    const plannerConfig = new TeamPlannerConfigService(
+      undefined,
+      undefined,
+      undefined,
+      new URL(baseUrl),
+    );
+    const app = createTeamApp(service, { adminKey, plannerConfig });
+    const owner = await service.create(project);
+    const normal = await service.projectSetup.issue();
+    const operator = await service.projectSetup.issue({ configurePlanner: true });
+    const config = {
+      api: "openai-completions",
+      baseUrl,
+      model: "test-model",
+      apiKey: syntheticRelayKey,
+    };
+    const save = (headers: Record<string, string>, body = config) =>
+      app.request("/team-api/v1/onboarding/planner", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify(body),
+      });
+    const operatorHeaders = { "X-Team-Setup-Code": operator.code };
+    expect((await save({ Authorization: `Bearer ${owner.token}` })).status).toBe(403);
+    expect((await save({ "X-Team-Setup-Code": normal.code })).status).toBe(403);
+    expect((await save(operatorHeaders, { ...config, baseUrl: `${baseUrl}/other` })).status).toBe(
+      403,
+    );
+    const savePlannerRes = await save(operatorHeaders);
+    expect(savePlannerRes.status).toBe(200);
+    const body = await savePlannerRes.json();
+    const plannerStatus = TeamPlannerConfigStatus.parse(body);
+    expect(plannerStatus.configured).toBe(true);
+    expect(plannerStatus.canConfigure).toBe(true);
+    expect(plannerStatus.keyMask).toBe("****e7b4");
+    expect(JSON.stringify(body)).not.toContain(syntheticRelayKey);
+    await service.projectSetup.createWithGrant({ code: operator.code, project });
+    expect((await save(operatorHeaders)).status).toBe(401);
+    const disabled = new TeamPlannerConfigService(undefined, undefined, undefined, null);
+    await expect(disabled.save(config)).rejects.toThrow("TEAM_PLANNER_URL_NOT_APPROVED");
+  });
+
+  it("lists models only through an authorized grant at the registered HTTPS endpoint", async () => {
+    const db = openDatabase(":memory:");
+    cleanup.push(() => db.close());
+    const service = new TeamService(db.db);
+    const fetchModels = vi.fn(async () => ["relay-codex"]);
+    const baseUrl = "https://relay.example.test";
+    const planner = new TeamPlannerConfigService(
+      undefined,
+      undefined,
+      undefined,
+      new URL(`${baseUrl}/v1`),
+      fetchModels,
+    );
+    const app = createTeamApp(service, { adminKey: randomUUID(), plannerConfig: planner });
+    const normal = await service.projectSetup.issue();
+    const operator = await service.projectSetup.issue({ configurePlanner: true });
+    const owner = await service.create({
+      name: "Catalog Pilot",
+      ownerName: "Owner",
+      goal: "Validate scope",
+    });
+    const credentials = { api: "openai-responses", baseUrl, apiKey: syntheticRelayKey };
+    const path = "/team-api/v1/onboarding/planner/models";
+    const list = (headers: Record<string, string>, url = baseUrl) =>
+      app.request(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify({ ...credentials, baseUrl: url }),
+      });
+
+    expect((await list({})).status).toBe(401);
+    expect((await list({ Authorization: `Bearer ${owner.token}` })).status).toBe(403);
+    expect((await list({ "X-Team-Setup-Code": normal.code })).status).toBe(403);
+    const setup = { "X-Team-Setup-Code": operator.code };
+    expect((await list(setup, `${baseUrl}/other`)).status).toBe(403);
+    expect((await list(setup, "https://other.example.test/v1")).status).toBe(403);
+    expect(fetchModels).not.toHaveBeenCalled();
+
+    const response = await list(setup);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ models: ["relay-codex"] });
+    expect(fetchModels).toHaveBeenCalledExactlyOnceWith(
+      new URL(`${baseUrl}/v1`),
+      syntheticRelayKey,
+      expect.any(AbortSignal),
+    );
+    expect(await planner.createCommandModel()("without-save")).toBeUndefined();
+
+    await planner.save({ ...credentials, model: "relay-codex" });
+    const resolved = await planner.createCommandModel()("with-save");
+    expect(resolved?.model).toMatchObject({
+      api: "openai-responses",
+      baseUrl: `${baseUrl}/v1`,
+      id: "relay-codex",
+    });
+  });
+
+  it("reads model IDs only and redacts upstream errors", async () => {
+    const baseUrl = new URL("https://relay.example.test/custom/v1");
+    const response = (status: number, body: unknown) => ({
+      status,
+      headers: {},
+      contentType: "application/json",
+      text: JSON.stringify(body),
+    });
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(
+        response(200, {
+          data: [{ id: "beta", private: syntheticRelayKey }, { id: "alpha" }, { id: "beta" }, null],
+        }),
+      )
+      .mockResolvedValueOnce(response(401, { debug: syntheticRelayKey }));
+    expect(await fetchTeamPlannerModels(baseUrl, syntheticRelayKey, undefined, request)).toEqual([
+      "alpha",
+      "beta",
+    ]);
+    expect(request).toHaveBeenCalledWith(
+      `${baseUrl.href}/models`,
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: `Bearer ${syntheticRelayKey}` }),
+        maxRedirects: 0,
+      }),
+    );
+    await expect(
+      fetchTeamPlannerModels(baseUrl, syntheticRelayKey, undefined, request),
+    ).rejects.toThrow("TEAM_PLANNER_MODELS_AUTH_FAILED");
+  });
+
   it("allows owner to directly provision role accounts, login immediately, and reset passwords", async () => {
     const db = openDatabase(":memory:");
     cleanup.push(() => db.close());
@@ -134,31 +273,11 @@ describe("Phase 4 onboarding: write-only planner config, multi-repo discovery, a
     const auth = new TeamAuthService(service);
     const adminKey = randomUUID() + randomUUID();
     const app = createTeamApp(service, { adminKey, auth });
-
     const owner = await service.create({
       name: "Direct Provision Pilot",
       ownerName: "Admin",
       goal: "Verify direct member account provisioning",
     });
-
-    // Save managed public planner via owner token and confirm status hides raw key.
-    const savePlannerRes = await app.request("/team-api/v1/onboarding/planner", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${owner.token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        api: "openai-completions",
-        baseUrl: "https://relay.example.test/v1",
-        model: "gpt-5.4",
-        apiKey: syntheticRelayKey,
-      }),
-    });
-    expect(savePlannerRes.status).toBe(200);
-    const plannerStatus = TeamPlannerConfigStatus.parse(await savePlannerRes.json());
-    expect(plannerStatus.configured).toBe(true);
-    expect(plannerStatus.keyMask).toBe("****e7b4");
 
     // Owner directly provisions an operations member with auto-generated credentials.
     const provRes = await app.request("/team-api/v1/auth/provision", {

@@ -37,7 +37,7 @@ test("operator registers via invite on Spatial Portal for a no-repo project, ins
   await page.getByLabel("账号用户名（字母/数字）").fill(username);
   await page.getByLabel("成员姓名").fill("米娅");
   await page.getByLabel("密码（至少 8 位）").fill("OpsSecure!2026");
-  await page.getByLabel("单次邀请码").fill(invite.code);
+  await page.getByLabel("项目邀请链接").fill(`${page.url()}?invite=${invite.code}`);
   await page.getByRole("button", { name: "注册并进入项目 →", exact: true }).click();
 
   // 3. Operator enters project, opens Command Center -> sees true "0 在线" -> opens Atlas in Ops view.

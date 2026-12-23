@@ -81,6 +81,10 @@ cpSync(
   join(root, "node_modules/@voidzero-dev/vite-plus-prompts/LICENSE"),
   join(dist, "licenses/vite-plus-prompts-LICENSE.txt"),
 );
+cpSync(
+  join(root, "node_modules/@modelcontextprotocol/sdk/LICENSE"),
+  join(dist, "licenses/modelcontextprotocol-sdk-LICENSE.txt"),
+);
 const requireCli = createRequire(join(root, "package.json"));
 const requirePrompts = createRequire(requireCli.resolve("@voidzero-dev/vite-plus-prompts"));
 for (const [name, license] of [

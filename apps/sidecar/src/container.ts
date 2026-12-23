@@ -44,7 +44,7 @@ import { ReachService } from "./services/reach";
 import { LearningService } from "./services/learning";
 import { LearningLibraryService } from "./services/learning-library";
 import { InterviewService } from "./services/interview";
-import { MemoryService } from "./services/memory";
+import { createManagedMemory } from "./services/memory-maintenance";
 import { EvaluationService } from "./services/evaluation";
 import { EvolutionService } from "./services/evolution";
 import { ProjectService } from "./services/projects";
@@ -89,7 +89,7 @@ export interface Container {
   learning: LearningService;
   library: LearningLibraryService;
   interview: InterviewService;
-  memory: MemoryService;
+  memory: ReturnType<typeof createManagedMemory>;
   evaluation: EvaluationService;
   evolution: EvolutionService;
   disk: DiskService;
@@ -235,7 +235,7 @@ export async function createContainer(
     : null;
   const feed = new FeedService(db, settings, providers, hub);
   const reach = new ReachService(db, secrets);
-  const memory = new MemoryService(dbHandle.raw, providers);
+  const memory = createManagedMemory(dbHandle.raw, providers, shutdown.signal);
   const evaluation = new EvaluationService(dbHandle.raw, providers);
   const evolution = new EvolutionService(dbHandle.raw, providers, evaluation, shutdown.signal);
   const learning = new LearningService(db, providers);

@@ -8,6 +8,7 @@ export function CollaborationRoomHeader({
   room,
   mesh,
   active,
+  localInbox = false,
   centerTab,
   actionPending,
   remainingRounds,
@@ -20,6 +21,7 @@ export function CollaborationRoomHeader({
   room: CollaborationRoom;
   mesh?: MeshSessionInfo;
   active: boolean;
+  localInbox?: boolean;
   centerTab: "messages" | "knowledge";
   actionPending: boolean;
   remainingRounds: boolean;
@@ -39,19 +41,30 @@ export function CollaborationRoomHeader({
             <h2 className="truncate text-[14.5px] font-semibold whitespace-nowrap text-fg">
               # {room.name}
             </h2>
-            <Badge tone={active ? "brand" : "neutral"} className="shrink-0">
-              <span role="status">
-                {t(`discussion.status.${room.status}`)} ·{" "}
-                {t("discussion.round", { round: room.round, max: room.maxRounds })}
-              </span>
-            </Badge>
-            {mesh?.peers
-              .filter((p) => p.status === "connected")
-              .map((p) => (
-                <Badge key={p.id} tone="success" className="hidden xl:inline-flex">
-                  {osLabel(p.os)} · {p.name} ({p.latencyMs}ms)
+            {localInbox ? (
+              <Badge tone="warning" className="shrink-0">
+                <span role="status" className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
+                  {t("discussion.localInbox.modeBadge")}
+                </span>
+              </Badge>
+            ) : (
+              <>
+                <Badge tone={active ? "brand" : "neutral"} className="shrink-0">
+                  <span role="status">
+                    {t(`discussion.status.${room.status}`)} ·{" "}
+                    {t("discussion.round", { round: room.round, max: room.maxRounds })}
+                  </span>
                 </Badge>
-              ))}
+                {mesh?.peers
+                  .filter((p) => p.status === "connected")
+                  .map((p) => (
+                    <Badge key={p.id} tone="success" className="hidden xl:inline-flex">
+                      {osLabel(p.os)} · {p.name} ({p.latencyMs}ms)
+                    </Badge>
+                  ))}
+              </>
+            )}
           </div>
         </div>
 
@@ -82,46 +95,55 @@ export function CollaborationRoomHeader({
           </button>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <LiquidCallButton size="sm" onClick={onOpenInvite}>
-            <Link2 className="h-3.5 w-3.5" />
-            {t("discussion.invite")}
-          </LiquidCallButton>
-          {active ? (
-            <Button size="sm" variant="danger" disabled={actionPending} onClick={onStop}>
-              <Square className="h-3 w-3 fill-current" />
-              {t("discussion.stop")}
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={actionPending || !remainingRounds || !configured}
-              onClick={onDiscuss}
-            >
-              <Play className="h-3 w-3 fill-current" />
-              {retry
-                ? t("discussion.retry")
-                : room.round > 0
-                  ? t("discussion.resume")
-                  : t("discussion.start")}
-            </Button>
-          )}
-        </div>
+        {localInbox ? null : (
+          <div className="flex shrink-0 items-center gap-2">
+            <LiquidCallButton size="sm" onClick={onOpenInvite}>
+              <Link2 className="h-3.5 w-3.5" />
+              {t("discussion.invite")}
+            </LiquidCallButton>
+            {active ? (
+              <Button size="sm" variant="danger" disabled={actionPending} onClick={onStop}>
+                <Square className="h-3 w-3 fill-current" />
+                {t("discussion.stop")}
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={actionPending || !remainingRounds || !configured}
+                onClick={onDiscuss}
+              >
+                <Play className="h-3 w-3 fill-current" />
+                {retry
+                  ? t("discussion.retry")
+                  : room.round > 0
+                    ? t("discussion.resume")
+                    : t("discussion.start")}
+              </Button>
+            )}
+          </div>
+        )}
       </header>
 
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-brand/[0.04] px-4 py-1.5 text-[11px] text-muted">
         <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
           <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-brand" />
-          {t("discussion.boundary")}
+          {localInbox ? t("discussion.localInbox.boundary") : t("discussion.boundary")}
         </span>
-        <span className="shrink-0 font-semibold text-emerald-500">
-          {mesh?.publicUrl
-            ? t("discussion.remote")
-            : mesh
-              ? t("discussion.local")
-              : t("discussion.offline")}
-        </span>
+        {localInbox ? (
+          <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-amber-600 dark:text-amber-400">
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+            {t("discussion.localInbox.offlineStatus")}
+          </span>
+        ) : (
+          <span className="shrink-0 font-semibold text-emerald-500">
+            {mesh?.publicUrl
+              ? t("discussion.remote")
+              : mesh
+                ? t("discussion.local")
+                : t("discussion.offline")}
+          </span>
+        )}
       </div>
     </>
   );

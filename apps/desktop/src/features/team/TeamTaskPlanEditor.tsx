@@ -99,6 +99,11 @@ export function TeamTaskPlanEditor({
                   )?.name}
             </p>
             <p className="text-sm whitespace-pre-wrap">{task.instructions}</p>
+            {task.requiredCheck && (
+              <p className="text-sm text-muted">
+                {t("command.requiredCheck", { check: task.requiredCheck })}
+              </p>
+            )}
             <p className="text-sm text-muted">
               {t("plan.acceptance")}: {task.acceptance.join("; ")}
             </p>

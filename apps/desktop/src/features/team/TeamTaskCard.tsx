@@ -6,9 +6,12 @@ import {
   type TeamDetail,
   type TeamReviewInput,
   type TeamTask,
+  type TeamTaskDeadline,
+  type TeamTaskDeadlineChange,
 } from "@agentdesk/shared";
 import { TeamExecutionPanel } from "./TeamExecutionPanel";
 import { TeamOperationsHandoffSummary } from "./TeamOperationsHandoffSummary";
+import { TeamTaskDeadlineControl } from "./TeamTaskDeadlineControl";
 import { TeamTaskDelivery } from "./TeamTaskDelivery";
 import { TeamTaskReview } from "./TeamTaskReview";
 import { isTeamHost } from "./team-api";
@@ -25,6 +28,9 @@ type TeamTaskCardProps = {
   control: (action: "accept" | "stop" | "retry") => void;
   busy: boolean;
   token: string;
+  deadline?: TeamTaskDeadline;
+  deadlineBusy?: boolean;
+  onSaveDeadline?: (change: TeamTaskDeadlineChange) => void;
 };
 
 export function TeamTaskCard({
@@ -35,6 +41,9 @@ export function TeamTaskCard({
   control,
   busy,
   token,
+  deadline,
+  deadlineBusy = false,
+  onSaveDeadline,
 }: TeamTaskCardProps) {
   const { t } = useTranslation("team");
   const owner = detail.me.role === "owner";
@@ -62,6 +71,19 @@ export function TeamTaskCard({
         <SourceMessageLink messageId={task.sourceMessageId} onLocateSource={onLocateSource} />
       ) : null}
       <TeamExecutionPanel task={task} token={token} online={online} />
+      {task.requiredCheck && (
+        <p className="text-sm text-muted">
+          {t("command.requiredCheck", { check: task.requiredCheck })}
+        </p>
+      )}
+      {owner && onSaveDeadline ? (
+        <TeamTaskDeadlineControl
+          task={task}
+          deadline={deadline}
+          busy={deadlineBusy}
+          onSave={onSaveDeadline}
+        />
+      ) : null}
       {mine && !["approved", "cancelled", "submitted"].includes(task.status) ? (
         <div className="team-execution">
           <p className="team-muted">

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useTranslation } from "react-i18next";
 import type {
   CollaborationMember,
   CollaborationMessage,
@@ -9,7 +10,7 @@ import { Button, EmptyState } from "@agentdesk/ui";
 import { Globe, MessageSquarePlus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readTeamSessions } from "../team/team-api";
-import { collaborationApi } from "./collaboration-api";
+import { collaborationApi, performRoomAction, type RoomAction } from "./collaboration-api";
 import { CollaborationDecision } from "./CollaborationDecision";
 import { CollaborationAvatar } from "./CollaborationAvatar";
 import {
@@ -26,19 +27,13 @@ import { CollaborationRightRail } from "./CollaborationRightRail";
 import { CollaborationRoomHeader } from "./CollaborationRoomHeader";
 import { ConnectAgentPromptDialog } from "./ConnectAgentPromptDialog";
 import { CrossDeviceInviteDialog } from "./CrossDeviceInviteDialog";
+import { mentionedInboxSeats, inboxMemberId } from "@agentdesk/shared";
+import { isLocalInboxRoom } from "./local-inbox";
 import { meshApi } from "./mesh-api";
 import "./collaboration.css";
 
-type RoomAction = {
-  kind: "discuss" | "message" | "stop" | "agree" | "continue";
-  roomId: string;
-  requestId: string;
-  content?: string;
-  mentionIds?: string[];
-  replyToId?: string;
-};
-
 export function CollaborationPage() {
+  const { t } = useTranslation("team");
   const { room: roomId } = useSearch({ strict: false }) as { room?: string };
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -117,6 +112,7 @@ export function CollaborationPage() {
     inputRef.current?.focus();
   }, []);
   const active = room?.status === "running" || room?.status === "waiting_approval";
+  const localInbox = isLocalInboxRoom(room, roomMembers);
   const activeMember = roomMembers.find((m) => m.id === room?.activeMemberId);
   const configured = roomMembers.every((m) => m.available);
   const sameRoundRetry = room
@@ -126,23 +122,7 @@ export function CollaborationPage() {
   const teamSessions = readTeamSessions();
 
   const action = useMutation({
-    mutationFn: (input: RoomAction) => {
-      const { roomId: id, requestId, content, mentionIds, replyToId } = input;
-      if (input.kind === "stop") return collaborationApi.stop(id);
-      if (input.kind === "agree" || input.kind === "continue") {
-        return collaborationApi.decide(id, {
-          requestId,
-          action: input.kind,
-          ...(content ? { content } : {}),
-        });
-      }
-      return collaborationApi[input.kind](id, {
-        requestId,
-        ...(content ? { content } : {}),
-        ...(mentionIds?.length ? { mentionIds } : {}),
-        ...(replyToId ? { replyToId } : {}),
-      });
-    },
+    mutationFn: performRoomAction,
     onSuccess: (data, input) => {
       client.setQueryData<CollaborationRoomDetail>(["collaboration", "room", data.room.id], data);
       void client.invalidateQueries({ queryKey: ["collaboration", "rooms"] });
@@ -175,12 +155,16 @@ export function CollaborationPage() {
 
   function perform(kind: RoomAction["kind"], content?: string) {
     if (!activeRoomId || action.isPending) return;
-    const mentioned = [
-      ...new Set([
-        ...mentions,
-        ...roomMembers.filter((m) => content?.includes(`@${m.name}`)).map((m) => m.id),
-      ]),
-    ];
+    const mentioned = localInbox
+      ? mentionedInboxSeats(content ?? "").map(inboxMemberId)
+      : [
+          ...new Set([
+            ...mentions,
+            ...roomMembers
+              .filter((member) => content?.includes(`@${member.name}`))
+              .map((member) => member.id),
+          ]),
+        ];
     action.mutate({
       kind,
       roomId: activeRoomId,
@@ -192,15 +176,20 @@ export function CollaborationPage() {
   }
 
   function handleMentionClick(member: CollaborationMember) {
-    setMentions((prev) => (prev.includes(member.id) ? prev : [...prev, member.id]));
-    setDraft((prev) => (prev.includes(`@${member.name}`) ? prev : `${prev}@${member.name} `));
+    if (!localInbox)
+      setMentions((prev) => (prev.includes(member.id) ? prev : [...prev, member.id]));
+    setDraft((prev) =>
+      prev.includes(`@${member.name}`)
+        ? prev
+        : `${prev}${prev && !prev.endsWith(" ") ? " " : ""}@${member.name} `,
+    );
     inputRef.current?.focus();
   }
 
   function handleSubmit(messageOnly: boolean) {
     if (!draft.trim() || !activeRoomId || action.isPending) return;
     setPulseKey((k) => k + 1);
-    perform(active || messageOnly || !remainingRounds ? "message" : "discuss", draft);
+    perform(localInbox || active || messageOnly || !remainingRounds ? "message" : "discuss", draft);
   }
 
   return (
@@ -212,6 +201,7 @@ export function CollaborationPage() {
         rooms={rooms.data}
         roomsPending={rooms.isPending}
         activeRoomId={activeRoomId}
+        localInbox={localInbox}
         teamSessionCount={teamSessions.length}
         pulseKey={pulseKey}
         onSelectRoom={selectRoom}
@@ -232,6 +222,7 @@ export function CollaborationPage() {
               room={room}
               mesh={mesh.data}
               active={active}
+              localInbox={localInbox}
               centerTab={centerTab}
               actionPending={action.isPending}
               remainingRounds={remainingRounds}
@@ -255,8 +246,14 @@ export function CollaborationPage() {
               <div ref={bodyRef} className="cc-messages-scroll">
                 {messages.length === 0 ? (
                   <EmptyState
-                    title="多 Agent 群聊已就绪"
-                    description="在下方输入需求或 @ 指定智能体，也可以点击右上角「拉入跨设备 Agent」邀请产品或后端同事的 Agent 一起讨论。"
+                    title={
+                      localInbox ? t("discussion.localInbox.emptyTitle") : t("discussion.roomReady")
+                    }
+                    description={
+                      localInbox
+                        ? t("discussion.localInbox.emptyDescription")
+                        : t("discussion.roomReadyHint")
+                    }
                   />
                 ) : (
                   messages.map((msg) => (
@@ -265,6 +262,7 @@ export function CollaborationPage() {
                       message={msg}
                       reply={msg.replyToId ? messageById.get(msg.replyToId) : undefined}
                       memberNames={memberNameById}
+                      localInbox={localInbox}
                       onReply={handleReply}
                     />
                   ))
@@ -274,7 +272,7 @@ export function CollaborationPage() {
                   <CollaborationApproval key={approval.id} approval={approval} roomId={room.id} />
                 ))}
 
-                {room.status === "awaiting_decision" ? (
+                {!localInbox && room.status === "awaiting_decision" ? (
                   <CollaborationDecision
                     pending={action.isPending}
                     canContinue={remainingRounds && configured}
@@ -309,10 +307,10 @@ export function CollaborationPage() {
               </div>
             ) : null}
 
-            {/* Bloome-style @Mention Bar & Glass Composer */}
             <CollaborationComposer
               key={room.id}
-              allowDiscussion={!active && remainingRounds && configured}
+              allowDiscussion={!localInbox && !active && remainingRounds && configured}
+              localInbox={localInbox}
               inputRef={inputRef}
               draft={draft}
               replyTo={replyTo}
@@ -349,6 +347,7 @@ export function CollaborationPage() {
       {/* Column 3: Squad Presence, Cross-Device Agents & Consensus */}
       <CollaborationRightRail
         roomId={room?.id}
+        localInbox={localInbox}
         members={roomMembers}
         participants={room?.participants ?? []}
         activeMemberId={room?.activeMemberId}

@@ -69,7 +69,7 @@ test("manage live seats, bind a reviewed skill and trace a request back to its c
   await page.getByLabel("发送到项目群").fill("Private owner draft");
   await switcher.selectOption("join");
   await page.getByLabel("你的名字").fill("Morgan");
-  await page.getByLabel("单次邀请码").fill(invite.code);
+  await page.getByLabel("项目邀请链接").fill(`${page.url()}?invite=${invite.code}`);
   await page.getByRole("button", { name: "确认加入" }).click();
   await expect(switcher.locator("option:checked")).toContainText("Morgan");
   await expect(switcher.locator("option")).toHaveCount(3);

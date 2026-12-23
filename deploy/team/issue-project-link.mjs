@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-const [publicOrigin, adminKeyFile, port = "17895"] = process.argv.slice(2);
+const [publicOrigin, adminKeyFile, port = "17895", scope] = process.argv.slice(2);
 
 async function issue() {
   const url = new URL(publicOrigin ?? "");
@@ -10,15 +10,18 @@ async function issue() {
     !adminKeyFile ||
     !/^\d{1,5}$/.test(port) ||
     Number(port) < 1 ||
-    Number(port) > 65_535
+    Number(port) > 65_535 ||
+    (scope !== undefined && scope !== "--configure-planner")
   ) {
-    throw new Error("Usage: node issue-project-link.mjs <https-origin> <admin-key-file> [port]");
+    throw new Error(
+      "Usage: node issue-project-link.mjs <https-origin> <admin-key-file> [port] [--configure-planner]",
+    );
   }
   const adminKey = (await readFile(adminKeyFile, "utf8")).trim();
   const response = await fetch(`http://127.0.0.1:${port}/team-api/v1/project-setup`, {
     method: "POST",
     headers: { Authorization: `Bearer ${adminKey}`, "Content-Type": "application/json" },
-    body: "{}",
+    body: JSON.stringify(scope === "--configure-planner" ? { configurePlanner: true } : {}),
     redirect: "error",
     signal: AbortSignal.timeout(10_000),
   });

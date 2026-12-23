@@ -20,7 +20,26 @@ const textContent = (value: unknown): string =>
         .join("\n");
 
 /** Project visible replies and tool activity without reading reasoning or user input. */
-export function transcriptEntries(executor: "codex" | "claude", raw: unknown) {
+export function transcriptEntries(
+  executor: "codex" | "claude",
+  raw: unknown,
+  sharedCalls?: Set<string>,
+) {
+  // An output may arrive after a truncated or missing call. Share only paired non-memory results.
+  function recordCall(name: unknown, id: unknown) {
+    if (!sharedCalls) return;
+    if (typeof id !== "string" || !id) return;
+    sharedCalls.delete(id);
+    if (
+      typeof name === "string" &&
+      !name.includes("read_task_memory") &&
+      !name.includes("agentdesk_memory") &&
+      sharedCalls.size < 512
+    )
+      sharedCalls.add(id);
+  }
+  const visibleResult = (id: unknown) =>
+    !sharedCalls || (typeof id === "string" && sharedCalls.delete(id));
   const row = object(raw),
     entries: Array<Omit<TeamExecutionInput, "id">> = [];
   const add = (kind: TeamExecutionInput["kind"], text: unknown) => {
@@ -36,6 +55,7 @@ export function transcriptEntries(executor: "codex" | "claude", raw: unknown) {
           .map((c) => c.text)
           .join("\n"),
       );
+    if (p.type === "function_call" || p.type === "custom_tool_call") recordCall(p.name, p.call_id);
     if (p.type === "function_call") {
       let args: Record<string, unknown> = {};
       try {
@@ -49,7 +69,10 @@ export function transcriptEntries(executor: "codex" | "claude", raw: unknown) {
       );
     }
     if (p.type === "custom_tool_call") add("command", String(p.name));
-    if (p.type === "function_call_output" || p.type === "custom_tool_call_output")
+    if (
+      (p.type === "function_call_output" || p.type === "custom_tool_call_output") &&
+      visibleResult(p.call_id)
+    )
       add("output", typeof p.output === "string" ? p.output : textContent(p.output));
   }
   if (executor === "claude") {
@@ -57,13 +80,18 @@ export function transcriptEntries(executor: "codex" | "claude", raw: unknown) {
     for (const content of contents(message.content)) {
       if (row.type === "assistant" && content.type === "text") add("message", content.text);
       if (row.type === "assistant" && content.type === "tool_use") {
+        recordCall(content.name, content.id);
         const input = object(content.input);
         add(
           "command",
           `${String(content.name)}${typeof input.command === "string" ? "\n" + input.command : typeof input.file_path === "string" ? "\n" + input.file_path : ""}`,
         );
       }
-      if (row.type === "user" && content.type === "tool_result")
+      if (
+        row.type === "user" &&
+        content.type === "tool_result" &&
+        visibleResult(content.tool_use_id)
+      )
         add("output", textContent(content.content));
     }
   }
@@ -85,6 +113,7 @@ export function watchTaskTranscript(options: {
   startedAt?: number;
 }) {
   const { catalog } = cliTranslation("team-command");
+  const sharedCalls = new Set<string>();
   const startedAt = options.startedAt ?? Date.now();
   const root =
     options.root ??
@@ -171,7 +200,7 @@ export function watchTaskTranscript(options: {
         pending = pending.subarray(newline + 1);
         if (line.length > 256 * 1024) continue;
         try {
-          for (const entry of transcriptEntries(options.executor, JSON.parse(line)))
+          for (const entry of transcriptEntries(options.executor, JSON.parse(line), sharedCalls))
             options.emit(entry);
         } catch {
           /* Do not upload malformed log content or exception bodies. */

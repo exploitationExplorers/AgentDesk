@@ -46,4 +46,9 @@ export default defineConfig({
       env: { VITE_SIDECAR_URL: `http://127.0.0.1:${SIDECAR_PORT}` },
     },
   ],
+  // Record an existing local duo without launching a competing Vite server.
+  ...(process.env.E2E_LOCAL_DUO === "1" && {
+    testMatch: "**/collaboration-inbox.spec.ts",
+    webServer: [],
+  }),
 });

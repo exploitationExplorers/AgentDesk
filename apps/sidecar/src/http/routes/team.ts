@@ -1,3 +1,4 @@
+import { teamMemoryRoutes } from "./team-memory";
 import { TeamImportLimit } from "@agentdesk/shared";
 import { teamImportRoutes } from "./team-imports";
 import { teamAuthRoutes } from "./team-auth";
@@ -127,13 +128,17 @@ export function teamRoutes(
     if (!options.adminKey || !safeEqual(header ?? "", `Bearer ${options.adminKey}`))
       throw new AppError(ErrorCode.Unauthorized, "需要团队服务管理员授权");
   };
+  app.route("/", teamMemoryRoutes(service));
   app.post("/create", async (c) => {
     requireAdmin(c.req.header("authorization"));
     return c.json(await service.create(await c.req.json(), c.req.raw.signal), 201);
   });
   app.post("/project-setup", async (c) => {
     requireAdmin(c.req.header("authorization"));
-    return c.json(await service.projectSetup.issue(), 201);
+    const options = z
+      .object({ configurePlanner: z.literal(true).optional() })
+      .parse(await c.req.json());
+    return c.json(await service.projectSetup.issue(options), 201);
   });
   app.post("/create/project-setup", async (c) => {
     return c.json(
@@ -197,6 +202,12 @@ export function teamRoutes(
   );
   app.route("/operations", teamOperationRoutes(service.operations));
   app.route("/knowledge", teamKnowledgeRoutes(service.knowledge));
+  // Desktop model access requires the additional local session in /api/team/conversation.
+  if (options.adminKey && planner) {
+    app.post("/conversation", async (c) =>
+      c.json(await planner.converse(c.get("actor"), await c.req.json(), c.req.raw.signal)),
+    );
+  }
   app.post("/proposals", async (c) => {
     if (!options.planner)
       throw new AppError(ErrorCode.ProviderUnavailable, "TEAM_PLANNER_UNAVAILABLE");
@@ -232,15 +243,6 @@ export function teamRoutes(
     }
     return c.json(await service.claim(c.get("actor"), input));
   });
-  app.post("/tasks/:id/knowledge", async (c) =>
-    c.json(
-      await service.taskKnowledge(
-        c.get("actor"),
-        z.uuid().parse(c.req.param("id")),
-        await c.req.json(),
-      ),
-    ),
-  );
   app.get("/tasks/:id/events", async (c) => {
     const after = executionCursor.parse(c.req.query("after") ?? "0");
     return c.json(await service.executionPage(c.get("actor"), c.req.param("id"), after));

@@ -1,6 +1,25 @@
 {
   "overview": "Overview",
+  "memory": "Memory",
   "review": "Review",
+  "memoryPanel": {
+    "title": "Project memory (read-only)",
+    "readOnlyHint": "Queries reviewed knowledge and accepted handoffs for this authorized team project only. Personal private memory is never accessed.",
+    "queryLabel": "Search project memory",
+    "placeholder": "Search by topic or task keyword",
+    "search": "Search project memory",
+    "searching": "Searching…",
+    "empty": "No matching reviewed sources or handoffs found.",
+    "error": "Could not load team project memory. Check your connection or project access and retry.",
+    "referencesTitle": "Reviewed references",
+    "handoffsTitle": "Accepted handoffs",
+    "versionPrefix": "v",
+    "environments": {
+      "development": "Development",
+      "test": "Test",
+      "production": "Production"
+    }
+  },
   "live": "Live",
   "activity": "Team activity",
   "allTasks": "All tasks",

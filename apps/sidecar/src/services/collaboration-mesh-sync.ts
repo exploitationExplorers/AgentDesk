@@ -80,6 +80,8 @@ export function presentMeshMember(
   member: CollaborationMember,
   mesh?: { isPeerConnected: (peerId: string) => boolean },
 ): CollaborationMember | null {
+  // An on-demand desktop inbox must never fall through to a configured model provider.
+  if (member.modelSelection.providerId === "local-inbox") return { ...member, available: false };
   if (!member.modelSelection.providerId.startsWith("mesh:")) return null;
   const peerId = member.modelSelection.providerId.slice(5);
   const online = mesh?.isPeerConnected(peerId) ?? false;

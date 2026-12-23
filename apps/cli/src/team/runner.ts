@@ -11,6 +11,9 @@ import {
   type TeamTaskKnowledge,
 } from "@agentdesk/shared";
 import { watchTaskTranscript, type ExecutionSink } from "./execution.js";
+import type { ReadTaskMemory } from "./task-memory.js";
+import { memoryMcpArguments, startTaskMemoryMcp } from "./task-memory-mcp.js";
+import { runGeminiTaskSession } from "./gemini-task-session.js";
 import { runTeamProcess } from "./runner-process.js";
 import { cliTranslation } from "../i18n/i18n.js";
 import { agentPrompt, approvalSummary, deliveryConfirmation } from "./runner-prompts.js";
@@ -24,6 +27,7 @@ export const LocalTeamRunner = z.strictObject({
   command: z.string().min(1).optional(),
   args: z.array(z.string()).max(40).default([]),
   shareExecution: z.boolean().default(false),
+  taskMemoryMcp: z.boolean().optional(),
   checks: z
     .array(
       z.strictObject({
@@ -81,6 +85,7 @@ export async function executeTeamTask(options: {
   summarize: () => Promise<string>;
   discussion?: Array<{ author: string; kind: string; content: string }>;
   execution?: ExecutionSink;
+  readMemory?: ReadTaskMemory;
   readKnowledge?: () => Promise<TeamTaskKnowledge | null>;
 }): Promise<TeamDelivery> {
   const { claim, config, signal, confirm, progress } = options;
@@ -97,6 +102,16 @@ export async function executeTeamTask(options: {
     throw new Error(catalog.crossRepositoryIntegration);
   if (claim.dependencies.some((task) => task.status !== "approved" || !task.delivery))
     throw new Error(catalog.dependenciesNotApproved);
+  const memoryExecutor =
+    config.taskMemoryMcp !== false &&
+    options.readMemory &&
+    claim.task.kind === "develop" &&
+    process.platform !== "win32" &&
+    (config.executor === "codex" ||
+      config.executor === "claude" ||
+      (config.executor === "gemini" && config.taskMemoryMcp === true))
+      ? config.executor
+      : undefined;
   if (await git(repo, ["status", "--porcelain"], signal)) throw new Error(catalog.repositoryDirty);
   if (
     !(await confirm(
@@ -109,6 +124,7 @@ export async function executeTeamTask(options: {
         review: claim.task.review,
         executor: config.executor,
         checkCount: config.checks.length,
+        memory: !!memoryExecutor,
         shareExecution: config.shareExecution,
       }),
     ))
@@ -170,11 +186,15 @@ export async function executeTeamTask(options: {
     progress(catalog.agentProgress);
     const binary = agentBinary(config);
     const externalDependencies = claim.dependencies
-      .filter((task) => (task.repositoryId ?? PrimaryTeamRepositoryId) !== repositoryId)
+      .filter(
+        (task) =>
+          !task.operationsHandoff &&
+          (task.repositoryId ?? PrimaryTeamRepositoryId) !== repositoryId,
+      )
       .map((task) => ({
         title: task.title,
         revision: task.delivery?.revision,
-        summary: task.delivery?.summary,
+        summary: memoryExecutor ? undefined : task.delivery?.summary,
       }));
     const prompt = agentPrompt({
       project: claim.room.name,
@@ -185,13 +205,20 @@ export async function executeTeamTask(options: {
       dependencies: externalDependencies,
       discussion: options.discussion ?? [],
       knowledge: knowledge?.text,
+      memory: !!memoryExecutor,
     });
-    const args =
-      config.executor === "codex"
-        ? [...binary.args, "--sandbox", "workspace-write", prompt]
-        : config.executor === "claude"
-          ? [...binary.args, "--permission-mode", "default", prompt]
-          : [...binary.args, prompt];
+    const memory =
+      memoryExecutor && options.readMemory
+        ? await startTaskMemoryMcp(options.readMemory, signal)
+        : undefined;
+    const mcpArgs =
+      memory && memoryExecutor && memoryExecutor !== "gemini"
+        ? memoryMcpArguments(memoryExecutor, memory)
+        : [];
+    const args = [...binary.args, ...mcpArgs];
+    if (config.executor === "codex") args.push("--sandbox", "workspace-write");
+    if (config.executor === "claude") args.push("--permission-mode", "default");
+    args.push(prompt);
     const sharing = config.shareExecution && emit;
     const transcriptExecutor =
       config.executor === "codex" || config.executor === "claude" ? config.executor : undefined;
@@ -205,18 +232,20 @@ export async function executeTeamTask(options: {
         : undefined;
     const filesTimer = sharing ? setInterval(() => void reportFiles(), 2000) : undefined;
     try {
-      if (
-        (await runTeamProcess(
-          binary.command,
-          args,
-          cwd,
-          signal,
-          sharing && !transcriptExecutor ? (text) => emit({ kind: "output", text }) : undefined,
-        )) !== 0
-      )
-        throw new Error(catalog.agentFailed);
+      const exitCode =
+        memory && memoryExecutor === "gemini"
+          ? await runGeminiTaskSession({ ...binary, cwd, prompt, memory, signal, confirm })
+          : await runTeamProcess(
+              binary.command,
+              args,
+              cwd,
+              signal,
+              sharing && !transcriptExecutor ? (text) => emit({ kind: "output", text }) : undefined,
+            );
+      if (exitCode !== 0) throw new Error(catalog.agentFailed);
     } finally {
       clearInterval(filesTimer);
+      await memory?.close();
       await filePoll;
       if (sharing) await reportFiles();
       await stopTranscript?.();

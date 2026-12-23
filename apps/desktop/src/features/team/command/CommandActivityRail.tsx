@@ -11,7 +11,10 @@ import { ImportReceipt } from "../imports/ImportReceipt";
 import { TeamCommandProposal } from "../TeamCommandProposal";
 import { TeamCommandReceipts } from "../TeamCommandReceipts";
 import type { TeamProjectView } from "../TeamProjectTabs";
+import { TeamTaskDeadlineControl } from "../TeamTaskDeadlineControl";
 import { assignmentStatus } from "../team-task-display";
+import type { useTeamReminders } from "../use-team-reminders";
+import { CommandReminderQueue } from "./CommandReminderQueue";
 import { TeamAgentIcon } from "./TeamAgentIcon";
 
 export interface CommandActivityRailProps {
@@ -22,6 +25,8 @@ export interface CommandActivityRailProps {
   messages: TeamMessage[];
   source?: TeamMessage;
   onSelectSource: (id: string) => void;
+  autoPlan?: { includeKnowledge: boolean };
+  onPlanStarted: () => void;
   pinSource: () => void;
   tasks: TeamTask[];
   operations: TeamOperation[];
@@ -31,6 +36,7 @@ export interface CommandActivityRailProps {
   tone: string;
   progress: number;
   pendingApprovals: number;
+  ownerReminders?: ReturnType<typeof useTeamReminders>;
   toggle: () => void;
   navigate: (view: TeamProjectView) => void;
   openPlan: (sourceId: string) => void;
@@ -46,6 +52,8 @@ export function CommandActivityRail({
   messages,
   source,
   onSelectSource,
+  autoPlan,
+  onPlanStarted,
   pinSource,
   tasks,
   operations,
@@ -55,6 +63,7 @@ export function CommandActivityRail({
   tone,
   progress,
   pendingApprovals,
+  ownerReminders,
   toggle,
   navigate,
   openPlan,
@@ -62,6 +71,9 @@ export function CommandActivityRail({
   locateMessage,
 }: CommandActivityRailProps) {
   const { t } = useTranslation("team");
+  const deadlineByTask = new Map(
+    (ownerReminders?.deadlinesQuery.data?.items ?? []).map((item) => [item.id, item]),
+  );
 
   return (
     <aside className="right-panel">
@@ -78,6 +90,22 @@ export function CommandActivityRail({
         </div>
       </div>
       <div className="stream">
+        {owner && ownerReminders && (
+          <CommandReminderQueue
+            queue={ownerReminders.remindersQuery.data}
+            tasks={team.tasks}
+            loading={
+              ownerReminders.remindersQuery.isPending || ownerReminders.remindersQuery.isFetching
+            }
+            error={ownerReminders.remindersQuery.isError || ownerReminders.decideMutation.isError}
+            conflictReloaded={ownerReminders.conflictReloaded}
+            deciding={ownerReminders.decideMutation.isPending}
+            lastReceipt={ownerReminders.lastReceipt}
+            onRefresh={() => void ownerReminders.reloadAll()}
+            onDecide={(input) => ownerReminders.decideMutation.mutate(input)}
+            onOpenTasks={() => navigate("tasks")}
+          />
+        )}
         <article className="req-bubble" key={source?.id}>
           <div className="req-meta">
             <span>
@@ -182,6 +210,8 @@ export function CommandActivityRail({
                 team={team}
                 token={token}
                 sourceId={source.id}
+                autoPlan={autoPlan}
+                onPlanStarted={onPlanStarted}
                 pinSource={pinSource}
                 openPlan={openPlan}
                 openOperations={openOperations}
@@ -210,6 +240,15 @@ export function CommandActivityRail({
                   {t(`taskCard.status.${assignmentStatus(task)}`)}
                 </p>
                 <p className="text-[#b5b7c5]">{task.delivery?.summary ?? task.progress}</p>
+                {owner && ownerReminders && (
+                  <TeamTaskDeadlineControl
+                    task={task}
+                    deadline={deadlineByTask.get(task.id)}
+                    busy={ownerReminders.deadlineMutation.isPending}
+                    dark
+                    onSave={(change) => ownerReminders.deadlineMutation.mutate(change)}
+                  />
+                )}
               </div>
             ))}
             <TeamCommandReceipts

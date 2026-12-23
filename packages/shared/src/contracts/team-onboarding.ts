@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { ProviderApi } from "./provider";
 import { TeamRepository, TeamRevision } from "./team";
 
 const HttpsNoCredsUrl = z
@@ -18,18 +17,36 @@ const HttpsNoCredsUrl = z
     }
   }, "Only credential-free HTTPS URLs are allowed");
 
+const OpenAiPlannerApi = z.enum(["openai-completions", "openai-responses"]);
+export const TeamPlannerApi = z.union([OpenAiPlannerApi, z.literal("anthropic-messages")]);
+export type TeamPlannerApi = z.infer<typeof TeamPlannerApi>;
+
+const ModelId = z.string().trim().min(1).max(200);
+const PlannerKey = z.string().trim().min(1).max(4096);
 export const TeamPlannerConfigInput = z.strictObject({
-  api: ProviderApi,
+  api: TeamPlannerApi,
   baseUrl: HttpsNoCredsUrl,
-  model: z.string().trim().min(1).max(200),
-  apiKey: z.string().trim().min(1).max(4096),
+  model: ModelId,
+  apiKey: PlannerKey,
 });
 export type TeamPlannerConfigInput = z.infer<typeof TeamPlannerConfigInput>;
 
+export const TeamPlannerModelsInput = z.strictObject({
+  api: OpenAiPlannerApi,
+  baseUrl: HttpsNoCredsUrl,
+  apiKey: PlannerKey,
+});
+export const TeamPlannerModelLimit = 500;
+export const TeamPlannerModelsResult = z.object({
+  models: ModelId.array().max(TeamPlannerModelLimit),
+});
+
 export const TeamPlannerConfigStatus = z.object({
   configured: z.boolean(),
+  canConfigure: z.boolean().optional(),
+  approvedBaseUrl: HttpsNoCredsUrl.optional(),
   source: z.enum(["managed", "file"]).optional(),
-  api: ProviderApi.optional(),
+  api: TeamPlannerApi.optional(),
   baseUrlHost: z.string().max(256).optional(),
   model: z.string().max(200).optional(),
   keyMask: z.string().max(32).optional(),
@@ -61,15 +78,19 @@ export const TeamRepoDiscoveryInput = z.strictObject({
           url.protocol === "https:" &&
           (url.host === "github.com" || url.host === "gitee.com") &&
           !url.username &&
-          !url.password
+          !url.password &&
+          !url.search &&
+          !url.hash &&
+          /^\/[\w.-]+(?:\/[\w.-]+)?\/?$/.test(url.pathname)
         );
       } catch {
         return false;
       }
-    }, "Only https://github.com/<owner> or https://gitee.com/<owner> URLs are supported"),
+    }, "Enter a GitHub or Gitee profile, organization, or repository URL"),
   projectName: z.string().trim().max(120).optional(),
   projectGoal: z.string().trim().max(2000).optional(),
   accessToken: z.string().trim().min(1).max(512).optional(),
+  scope: z.literal("accessible").optional(),
 });
 export type TeamRepoDiscoveryInput = z.infer<typeof TeamRepoDiscoveryInput>;
 

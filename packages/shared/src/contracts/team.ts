@@ -122,6 +122,7 @@ export const TeamMember = z.object({
   executor: z.string().optional(),
   workerSeenAt: z.string().optional(),
   workerRepositorySeenAt: z.record(Id, z.iso.datetime()).optional(),
+  workerRepositoryCapabilities: z.record(Id, TeamWorkerCapabilities).optional(),
   workerCapabilities: TeamWorkerCapabilities.optional(),
 });
 export type TeamMember = z.infer<typeof TeamMember>;
@@ -183,6 +184,7 @@ export const TeamTaskInput = z.strictObject({
   assigneeId: Id,
   repositoryId: Id.optional(),
   kind: z.enum(["develop", "integrate"]).default("develop"),
+  requiredCheck: Text.max(40).optional(),
   dependsOn: z.array(Id).max(30).default([]),
   acceptance: z.array(Text.max(1000)).min(1).max(20),
 });
@@ -258,6 +260,7 @@ export const TeamClaim = z.object({
   room: TeamRoom,
   dependencies: z.array(TeamTask),
   taskKnowledge: z.literal(true).optional(),
+  taskMemory: z.literal(true).optional(),
 });
 export type TeamClaim = z.infer<typeof TeamClaim>;
 export const TeamProgressInput = z.strictObject({

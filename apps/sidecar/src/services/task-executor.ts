@@ -358,8 +358,10 @@ export function createOrchestratorExecutor(deps: RealExecutorDeps): RunExecutor 
             : undefined,
           conversationId: task.conversationId ?? undefined,
         };
-        const memoryContext = deps.memory?.withContext(memoryScope, () =>
-          deps.memory!.sessionIndex(),
+        const memoryContext = deps.memory?.sessionContext(
+          memoryScope,
+          run.input.userMessage,
+          run.agent,
         );
         const context =
           [
@@ -413,15 +415,10 @@ export function createOrchestratorExecutor(deps: RealExecutorDeps): RunExecutor 
           createdAt: nowIso(),
         });
         if (!isPlanGate && deps.memory) {
-          await deps.memory.withContext(
+          await deps.memory.captureRun(
             memoryScope,
-            async () =>
-              await deps.memory!.captureFromTurn({
-                userText: run.input.userMessage,
-                assistantText: result.text,
-                conversationId: task.conversationId,
-                signal,
-              }),
+            { userText: run.input.userMessage, conversationId: task.conversationId, signal },
+            result,
           );
         }
         await emit({ type: "run_ended", runId: run.id, status: "succeeded" });

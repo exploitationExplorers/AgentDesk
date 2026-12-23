@@ -11,9 +11,20 @@ import {
   type TeamTaskReassignInput,
   type TeamWorkerCapabilities,
 } from "@agentdesk/shared";
+import type { TeamActor, RoomRecord } from "./team-room-record";
 import { nowIso } from "../util";
 
 export type LeasedTask = TeamTask & { leaseHash?: string };
+
+// Existing CLI releases strictly parse task responses. The host enforces the required check;
+// the runner already executes all checks it advertised, so it needs no new wire field.
+export function runnerTask({
+  leaseHash: _leaseHash,
+  requiredCheck: _requiredCheck,
+  ...task
+}: LeasedTask): TeamTask {
+  return task;
+}
 
 const leaseDurationMs = 45_000;
 
@@ -31,6 +42,13 @@ export function hasActiveTeamLease(task: LeasedTask, lease: string) {
 
 export function renewTeamTaskLease(task: LeasedTask) {
   task.leaseExpiresAt = new Date(Date.now() + leaseDurationMs).toISOString();
+}
+
+export function clearWorkerHeartbeat(member: TeamMember) {
+  member.workerSeenAt = undefined;
+  member.workerRepositorySeenAt = undefined;
+  member.workerCapabilities = undefined;
+  member.workerRepositoryCapabilities = undefined;
 }
 
 export function recordWorkerHeartbeat(
@@ -60,6 +78,9 @@ export function claimTeamTask(
         )?.id;
   if (!repositoryId) return undefined;
   recordWorkerHeartbeat(member, repositoryId, capabilities);
+  const reported = (member.workerRepositoryCapabilities ??= {});
+  if (capabilities) reported[repositoryId] = capabilities;
+  else delete reported[repositoryId];
   if (member.mount && (!member.mount.active || member.mount.surface !== "code")) return undefined;
   if (record.tasks.some((task) => task.assigneeId === member.id && task.status === "running")) {
     return undefined;
@@ -69,6 +90,8 @@ export function claimTeamTask(
       candidate.assigneeId === member.id &&
       (candidate.repositoryId ?? PrimaryTeamRepositoryId) === repositoryId &&
       candidate.status === "queued" &&
+      // A cached heartbeat may belong to another checkout or an earlier runner process.
+      (!candidate.requiredCheck || capabilities?.tools.includes(candidate.requiredCheck)) &&
       !!candidate.executionRequestedAt &&
       candidate.dependsOn.every((id) =>
         record.tasks.some((dependency) => dependency.id === id && dependency.status === "approved"),
@@ -179,4 +202,23 @@ export function reassignTeamTask(
     : `已转派给 ${assignee.name}，等待领取`;
   task.updatedAt = nowIso();
   return { task, assignee };
+}
+
+export function leasedTask(
+  record: RoomRecord,
+  actor: TeamActor,
+  id: string,
+  lease: string,
+): LeasedTask {
+  const task = record.tasks.find((value) => value.id === id);
+  if (
+    actor.kind !== "agent" ||
+    !task ||
+    task.roomId !== actor.roomId ||
+    task.assigneeId !== actor.memberId ||
+    !hasActiveTeamLease(task, lease)
+  ) {
+    throw new AppError(ErrorCode.Conflict, "执行租约已失效，停止本机运行并等待明确重试");
+  }
+  return task;
 }

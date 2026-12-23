@@ -3,10 +3,12 @@ import type { CollaborationMember, CollaborationMessage } from "@agentdesk/share
 import { LiquidCallButton, cn } from "@agentdesk/ui";
 import { ArrowUp, Mic, Sparkles, X } from "lucide-react";
 import { useState, type RefObject } from "react";
+import { LocalInboxRightPanel } from "./LocalInboxRightPanel";
 import { CollaborationAvatar } from "./CollaborationAvatar";
 
 export function CollaborationComposer({
   allowDiscussion,
+  localInbox = false,
   inputRef,
   draft,
   replyTo,
@@ -18,6 +20,7 @@ export function CollaborationComposer({
   onSubmit,
 }: {
   allowDiscussion: boolean;
+  localInbox?: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
   draft: string;
   replyTo: CollaborationMessage | null;
@@ -30,8 +33,11 @@ export function CollaborationComposer({
 }) {
   const { t } = useTranslation("team");
   const [messageOnly, setMessageOnly] = useState(false);
-  const postOnly = messageOnly || !allowDiscussion;
+  const postOnly = localInbox || messageOnly || !allowDiscussion;
   const [recording, setRecording] = useState(false);
+  const inputHint = localInbox
+    ? t("discussion.localInbox.inputPlaceholder")
+    : t("discussion.input");
 
   return (
     <form
@@ -41,6 +47,16 @@ export function CollaborationComposer({
       }}
       className="shrink-0 border-t border-border/75 bg-surface/35 px-5 py-3 backdrop-blur-md"
     >
+      {localInbox ? (
+        <details className="shrink-0 border-t border-border px-4 py-1 text-xs text-muted min-[1121px]:hidden">
+          <summary className="cursor-pointer py-1">
+            {t("discussion.localInbox.copyWakePrompt")}
+          </summary>
+          <div className="max-h-[36vh] overflow-auto">
+            <LocalInboxRightPanel members={roomMembers} onMentionMember={onMentionClick} />
+          </div>
+        </details>
+      ) : null}
       {replyTo ? (
         <div className="mb-2 flex items-center justify-between rounded-xl border border-border bg-surface-2/75 px-3 py-1.5 text-[11.5px] text-muted">
           <span className="truncate">
@@ -83,6 +99,9 @@ export function CollaborationComposer({
                 className="h-4 w-4 rounded-sm p-0.5"
               />
               <span>@{m.name}</span>
+              {localInbox ? (
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+              ) : null}
             </button>
           ))}
         </div>
@@ -93,8 +112,8 @@ export function CollaborationComposer({
           ref={inputRef}
           value={draft}
           onChange={(e) => onDraftChange(e.target.value)}
-          aria-label={t("discussion.input")}
-          placeholder={t("discussion.input")}
+          aria-label={inputHint}
+          placeholder={inputHint}
           className="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none placeholder:text-subtle"
         />
         {recording ? (
@@ -116,16 +135,18 @@ export function CollaborationComposer({
         >
           <Mic className="h-3.5 w-3.5" />
         </button>
-        <select
-          className="max-w-28 bg-transparent text-xs text-muted"
-          aria-label={t("discussion.mode")}
-          disabled={!allowDiscussion}
-          value={postOnly ? "message" : "discuss"}
-          onChange={(event) => setMessageOnly(event.currentTarget.value === "message")}
-        >
-          <option value="discuss">{t("discussion.discuss")}</option>
-          <option value="message">{t("discussion.message")}</option>
-        </select>
+        {localInbox ? null : (
+          <select
+            className="max-w-28 bg-transparent text-xs text-muted"
+            aria-label={t("discussion.mode")}
+            disabled={!allowDiscussion}
+            value={postOnly ? "message" : "discuss"}
+            onChange={(event) => setMessageOnly(event.currentTarget.value === "message")}
+          >
+            <option value="discuss">{t("discussion.discuss")}</option>
+            <option value="message">{t("discussion.message")}</option>
+          </select>
+        )}
         <LiquidCallButton type="submit" size="sm" disabled={!draft.trim() || pending}>
           <ArrowUp className="h-3.5 w-3.5" />
           {t("discussion.send")}

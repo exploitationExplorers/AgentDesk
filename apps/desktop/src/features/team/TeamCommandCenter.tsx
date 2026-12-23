@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { CommandComposer } from "./command/CommandComposer";
 import {
   CommandPermissions,
   CommandNavigation,
@@ -8,20 +9,21 @@ import {
 } from "./command/CommandNavigation";
 import { CommandActivityRail } from "./command/CommandActivityRail";
 import {
-  TeamMessage,
-  TeamMessageContentLimit,
+  teamCan,
+  type ProjectKnowledgeInput,
   TeamOperationPage,
   type TeamOperationDraft,
   type TeamSurfaceCheck,
 } from "@agentdesk/shared";
-import { teamRequest, teamErrorMessage } from "./team-api";
+import { teamRequest } from "./team-api";
 import { isTeamWorkerOnline } from "./team-task-display";
 import { TeamCommandOrbit } from "./TeamCommandOrbit";
+import { useTeamReminders } from "./use-team-reminders";
 import "./command/console.css";
 
 interface CommandProps extends CommandNavigationProps {
+  prepareKnowledge?: (draft: ProjectKnowledgeInput) => void;
   initialSource?: string;
-
   token: string;
   refreshed: () => Promise<unknown>;
   openPlan: (sourceId: string) => void;
@@ -31,6 +33,7 @@ interface CommandProps extends CommandNavigationProps {
 
 export function TeamCommandCenter({
   team,
+  prepareKnowledge,
   initialSource,
   openAgents,
   token,
@@ -42,28 +45,19 @@ export function TeamCommandCenter({
   switcher,
 }: CommandProps) {
   const { t } = useTranslation("team");
-  const [draft, setDraft] = useState("");
+  const [planSource, setPlanSource] = useState<{ id: string; includeKnowledge: boolean }>();
   const [selected, setSelected] = useState<string | undefined>(initialSource);
   const [collapsed, setCollapsed] = useState(false);
   const [compactOpen, setCompactOpen] = useState(false);
   const [paused, setPaused] = useState(false);
-  const request = useRef<{ content: string; requestId: string } | undefined>(undefined);
-  const send = useMutation({
-    mutationFn: async (content: string) => {
-      if (request.current?.content !== content)
-        request.current = { content, requestId: crypto.randomUUID() };
-      return TeamMessage.parse(await teamRequest<unknown>("/messages", token, request.current));
-    },
-    onSuccess: async (message) => {
-      request.current = undefined;
-      setDraft("");
-      setSelected(message.id);
-      setCollapsed(false);
-      setCompactOpen(true);
-      await refreshed();
-    },
-  });
   const owner = team.me.role === "owner";
+  const ownerReminders = useTeamReminders({
+    roomId: team.room.id,
+    memberId: team.me.id,
+    token,
+    owner,
+    refreshed,
+  });
   const members = team.members.filter(
     (member) => !member.revoked && member.mount?.active !== false,
   );
@@ -176,72 +170,22 @@ export function TeamCommandCenter({
             phase={stageStatus}
             onOpen={openAgents}
           />
-          <div className="composer-wrap">
-            <div className="scenario-chips">
-              <button className="scenario-chip" onClick={() => setDraft(t("console.orderRequest"))}>
-                {t("console.order")}
-              </button>
-              <button className="scenario-chip" onClick={() => setDraft(t("console.crossRequest"))}>
-                {t("console.cross")}
-              </button>
-              <button className="scenario-chip" onClick={() => navigate("imports")}>
-                {t("console.import")}
-              </button>
-            </div>
-            <form
-              className="composer"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (draft.trim() && !send.isPending) send.mutate(draft.trim());
-              }}
-            >
-              <textarea
-                disabled={send.isPending}
-                maxLength={TeamMessageContentLimit}
-                aria-label={t("command.request")}
-                placeholder={t("console.placeholder")}
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                    event.preventDefault();
-                    event.currentTarget.form?.requestSubmit();
-                  }
-                }}
-              />
-              <div className="composer-bar">
-                <div className="composer-left">
-                  <button type="button" className="mini-btn" onClick={() => navigate("access")}>
-                    {t("console.bind")}
-                  </button>
-                  <button type="button" className="mini-btn" onClick={() => navigate("chat")}>
-                    {t("console.discuss")}
-                  </button>
-                </div>
-                <div className="composer-right">
-                  <button
-                    type="button"
-                    className="env-pill"
-                    onClick={() => (source ? openOperations(source.id) : navigate("operations"))}
-                  >
-                    {t("console.environment")}
-                  </button>
-                  <button
-                    className="send-btn"
-                    aria-label={t("command.send")}
-                    disabled={send.isPending}
-                  >
-                    ↑
-                  </button>
-                </div>
-              </div>
-            </form>
-            {send.error && (
-              <p role="alert" className="text-rose-300">
-                {teamErrorMessage(send.error, t("error"))}
-              </p>
-            )}
-          </div>
+          <CommandComposer
+            key={team.room.access?.revision ?? 0}
+            token={token}
+            roomId={team.room.id}
+            prepareKnowledge={prepareKnowledge}
+            canAsk={teamCan(team.room, team.me, "plan")}
+            navigate={navigate}
+            showOperations={() => (source ? openOperations(source.id) : navigate("operations"))}
+            onPosted={(id, plan) => {
+              setPlanSource(plan ? { id, ...plan } : undefined);
+              setSelected(id);
+              setCollapsed(false);
+              setCompactOpen(true);
+              void refreshed();
+            }}
+          />
         </div>
       </div>
       <CommandActivityRail
@@ -251,7 +195,12 @@ export function TeamCommandCenter({
         connectedCount={connected.length}
         messages={messages}
         source={source}
-        onSelectSource={setSelected}
+        onSelectSource={(id) => {
+          setPlanSource(undefined);
+          setSelected(id);
+        }}
+        autoPlan={source && source.id === planSource?.id ? planSource : undefined}
+        onPlanStarted={() => setPlanSource(undefined)}
         pinSource={pinSource}
         tasks={tasks}
         operations={operations}
@@ -261,6 +210,7 @@ export function TeamCommandCenter({
         tone={tone}
         progress={progress}
         pendingApprovals={pendingApprovals}
+        ownerReminders={owner ? ownerReminders : undefined}
         toggle={toggle}
         navigate={navigate}
         openPlan={openPlan}

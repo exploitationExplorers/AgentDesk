@@ -375,7 +375,7 @@ export class ChatService {
         };
         let memoryContext: string | undefined;
         try {
-          memoryContext = this.memory.withContext(memoryScope, () => this.memory.sessionIndex());
+          memoryContext = this.memory.sessionContext(memoryScope, req.message, req.agent);
         } catch (error) {
           console.error("[memory] index failed", error);
         }
@@ -463,15 +463,10 @@ export class ChatService {
           createdAt: nowIso(),
         });
         try {
-          await this.memory.withContext(
+          await this.memory.captureRun(
             memoryScope,
-            async () =>
-              await this.memory.captureFromTurn({
-                userText: req.message,
-                assistantText: text,
-                conversationId,
-                signal,
-              }),
+            { userText: req.message, conversationId, signal },
+            result,
           );
         } catch (error) {
           console.error("[memory] capture failed", error);

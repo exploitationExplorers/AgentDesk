@@ -40,6 +40,10 @@ writeFileSync(
   ),
 );
 cpSync(join(root, "../../deploy/team/runner.example.json"), join(output, "runner.example.json"));
+cpSync(
+  join(root, "node_modules/@modelcontextprotocol/sdk/LICENSE"),
+  join(output, "licenses/modelcontextprotocol-sdk-LICENSE.txt"),
+);
 const requireCli = createRequire(join(root, "package.json"));
 const requirePrompts = createRequire(requireCli.resolve("@voidzero-dev/vite-plus-prompts"));
 for (const [name, license] of [

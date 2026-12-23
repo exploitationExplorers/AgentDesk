@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Sparkles } from "lucide-react";
 import {
   matchTeamSteps,
+  PrimaryTeamRepositoryId,
   teamCan,
   TeamCommandResult,
   teamRepositories,
@@ -18,6 +19,8 @@ interface ProposalProps {
   team: TeamDetail;
   token: string;
   sourceId: string;
+  autoPlan?: { includeKnowledge: boolean };
+  onPlanStarted: () => void;
   pinSource: () => void;
   openPlan: (id: string) => void;
   openOperations: (id: string, draft: TeamOperationDraft) => void;
@@ -27,20 +30,22 @@ export function TeamCommandProposal({
   team,
   token,
   sourceId,
+  autoPlan,
+  onPlanStarted,
   pinSource,
   openPlan,
   openOperations,
 }: ProposalProps) {
   const { t } = useTranslation("team");
-  const [includeKnowledge, setIncludeKnowledge] = useState(false);
+  const [includeKnowledge, setIncludeKnowledge] = useState(autoPlan?.includeKnowledge ?? false);
   const [draftError, setDraftError] = useState(false);
   const controller = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => controller.current?.abort(), []);
   const analysis = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (useKnowledge: boolean) => {
       controller.current = new AbortController();
       const signal = controller.current.signal;
-      const input = { sourceMessageId: sourceId, includeKnowledge };
+      const input = { sourceMessageId: sourceId, includeKnowledge: useKnowledge };
       const response = isTeamHost()
         ? await teamRequest<unknown>("/proposals", token, input, signal)
         : await http.post<unknown>("/team/proposals", { teamToken: token, input }, { signal });
@@ -53,6 +58,17 @@ export function TeamCommandProposal({
       return result;
     },
   });
+  const { mutate: startAnalysis } = analysis;
+  useEffect(() => {
+    if (!autoPlan) return;
+    // Only a confirmed share can start planning. Cancel the scheduled call on remount.
+    const timer = window.setTimeout(() => {
+      onPlanStarted();
+      setIncludeKnowledge(autoPlan.includeKnowledge);
+      startAnalysis(autoPlan.includeKnowledge);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [autoPlan, onPlanStarted, startAnalysis]);
   const proposal = analysis.data?.proposal;
   const steps = proposal?.kind === "development" ? proposal.steps : [];
   const repositories = teamRepositories(team.room);
@@ -66,6 +82,7 @@ export function TeamCommandProposal({
           team.members.filter((member) => teamCan(team.room, member, "runner")),
           team.tasks,
           Date.now(),
+          (position) => ({ requiredTool: steps[position]?.requiredCheck }),
         )
       : undefined;
   function reviewPlan() {
@@ -103,7 +120,7 @@ export function TeamCommandProposal({
         <input
           type="checkbox"
           checked={includeKnowledge}
-          disabled={analysis.isPending}
+          disabled={!!autoPlan || analysis.isPending}
           onChange={(event) => {
             setIncludeKnowledge(event.currentTarget.checked);
             analysis.reset();
@@ -115,11 +132,11 @@ export function TeamCommandProposal({
       <button
         type="button"
         className="cc-primary"
-        disabled={analysis.isPending}
+        disabled={!!autoPlan || analysis.isPending}
         onClick={() => {
           setDraftError(false);
           pinSource();
-          analysis.mutate();
+          analysis.mutate(includeKnowledge);
         }}
       >
         <Sparkles size={15} />
@@ -174,12 +191,29 @@ export function TeamCommandProposal({
           <ol className="list-inside list-decimal space-y-2">
             {steps.map((step, index) => {
               const worker = workers?.get(index);
+              const repository = repositories.find(({ id }) => id === step.repositoryId);
               return (
                 <li key={index}>
                   <strong>{step.title}</strong>
                   <p className="text-xs text-muted">
-                    {worker ? `${worker.name} · ${worker.executor}` : t("command.noWorker")}
+                    {step.repositoryId === PrimaryTeamRepositoryId
+                      ? t("projectForm.template.primaryRepository")
+                      : repository?.name}
+                    {step.requiredCheck &&
+                      ` · ${t("command.requiredCheck", { check: step.requiredCheck })}`}
                   </p>
+                  <p className="text-xs text-muted">
+                    {worker
+                      ? `${worker.name} · ${worker.executor}`
+                      : t(
+                          step.requiredCheck ? "command.checkUnavailable" : "command.connectRunner",
+                        )}
+                  </p>
+                  {step.prerequisitePositions.map((position) => (
+                    <p key={position} className="text-xs text-muted">
+                      {t("plan.prerequisite")}: {steps[position]?.title}
+                    </p>
+                  ))}
                   <p>{step.instructions}</p>
                 </li>
               );

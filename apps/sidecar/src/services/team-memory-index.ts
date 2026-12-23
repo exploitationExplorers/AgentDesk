@@ -1,0 +1,149 @@
+import { createHash } from "node:crypto";
+import { Pool } from "pg";
+import { z } from "zod";
+import type { ProjectKnowledgeEntry } from "@agentdesk/shared";
+import { canRecallMemory } from "./memory-safety";
+import { encodeLoopbackBatch } from "./memory-os-encoder";
+import { passageWindows, passageBudget } from "./memory-os-passages";
+import { computeLocalEmbedding, type EmbeddingConfig } from "./memory-os-vectors";
+
+export interface TeamMemoryMatch {
+  score: number;
+  offset: number;
+}
+
+export interface TeamMemoryIndex {
+  rank(
+    roomId: string,
+    entries: readonly ProjectKnowledgeEntry[],
+    query: string,
+  ): Promise<Map<string, TeamMemoryMatch>>;
+}
+
+const hitSchema = z.object({
+  entry_id: z.string(),
+  revision_key: z.string(),
+  score: z.number().finite(),
+});
+const revisionKey = (entry: ProjectKnowledgeEntry) => `${entry.id}:${entry.approvedVersion}`;
+
+// The index never authorizes a document or returns its content. Only approved revisions supplied by the caller are searchable.
+export class PostgresTeamMemoryIndex implements TeamMemoryIndex {
+  private readonly pool: Pool;
+  constructor(
+    connectionString: string,
+    private readonly embedding: EmbeddingConfig = {},
+  ) {
+    this.pool = new Pool({
+      connectionString,
+      max: 3,
+      connectionTimeoutMillis: 2500,
+      statement_timeout: 4000,
+      idleTimeoutMillis: 15000,
+    });
+    this.pool.on("error", () => console.warn("[memory] Index connection interrupted"));
+  }
+
+  async initialize() {
+    await this.pool.query(`CREATE TABLE IF NOT EXISTS agentdesk_reviewed_memory (
+      room_id text NOT NULL, revision_key text NOT NULL, entry_id text NOT NULL,
+      provider text NOT NULL, digest text NOT NULL, terms tsvector NOT NULL,
+      embedding vector NOT NULL, indexed_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY(room_id,revision_key,provider)
+    )`);
+  }
+
+  async rank(roomId: string, entries: readonly ProjectKnowledgeEntry[], query: string) {
+    const documents = entries.flatMap((entry) => {
+      if (entry.projectId !== roomId) return [];
+      const revision = entry.revisions.find((item) => item.version === entry.approvedVersion);
+      if (!revision) return [];
+      const text = `${revision.title}\n${revision.content}`;
+      if (!canRecallMemory(text)) return [];
+      const digest = createHash("sha256").update(text).digest("hex");
+      const sections = passageWindows(revision);
+      // Visit both ends first so a long policy's final clause is searchable on the first pass.
+      const tail = sections.pop();
+      if (tail) sections.splice(1, 0, tail);
+      return sections.map(({ text, start }, round) => ({
+        round,
+        id: entry.id,
+        key: `${revisionKey(entry)}:p1:${start}`,
+        text,
+        start,
+        digest,
+      }));
+    });
+    const scores = new Map<string, TeamMemoryMatch>();
+    if (!documents.length || !canRecallMemory(query)) return scores;
+    const model = this.embedding.ollamaModel;
+    const provider = model ? `ollama:${model}` : "local-trigram-256";
+    const keys = documents.map((document) => document.key);
+    const cached = await this.pool.query<{ revision_key: string; digest: string }>(
+      `SELECT revision_key,digest FROM agentdesk_reviewed_memory WHERE room_id=$1 AND provider=$2 AND revision_key=ANY($3::text[])`,
+      [roomId, provider, keys],
+    );
+    const indexed = new Map(cached.rows.map((row) => [row.revision_key, row.digest]));
+    // Round numbers include cached passages, so even a collection larger than the budget
+    // gets every first passage indexed before any document consumes its second turn.
+    const pending = documents
+      .filter((doc) => indexed.get(doc.key) !== doc.digest)
+      .sort((left, right) => left.round - right.round)
+      .slice(0, passageBudget);
+    const texts = [query, ...pending.map((passage) => passage.text)];
+    const vectors = model
+      ? await encodeLoopbackBatch(this.embedding, texts)
+      : texts.map(computeLocalEmbedding);
+    const vector = vectors?.[0];
+    if (!vectors || !vector || !vector.some(Boolean)) return scores;
+    if (pending.length) {
+      // Insert a batch atomically. Never store or reconstruct source content from the index.
+      await this.pool.query(
+        `INSERT INTO agentdesk_reviewed_memory(room_id,revision_key,entry_id,provider,digest,terms,embedding)
+          SELECT $1,part.key,part.id,$2,part.digest,to_tsvector('simple',part.body),part.vec::vector
+          FROM unnest($3::text[], $4::text[], $5::text[], $6::text[], $7::text[]) AS part(key,id,digest,body,vec)
+          ON CONFLICT(room_id,revision_key,provider) DO UPDATE SET digest=excluded.digest,terms=excluded.terms,
+            embedding=excluded.embedding,indexed_at=now()`,
+        [
+          roomId,
+          provider,
+          pending.map((item) => item.key),
+          pending.map((item) => item.id),
+          pending.map((item) => item.digest),
+          pending.map((item) => item.text),
+          vectors.slice(1).map((value) => JSON.stringify([...value])),
+        ],
+      );
+    }
+    const result = await this.pool.query(
+      `SELECT * FROM (SELECT DISTINCT ON (m.entry_id) m.entry_id,m.revision_key,
+        (1-(m.embedding <=> $5::vector)) + ts_rank(m.terms,plainto_tsquery('simple',$6)) AS score
+      FROM agentdesk_reviewed_memory m JOIN unnest($3::text[],$4::text[]) AS allowed(revision_key,digest)
+        USING(revision_key,digest)
+      WHERE m.room_id=$1 AND m.provider=$2 AND vector_dims(m.embedding)=$7
+      ORDER BY m.entry_id, score DESC, m.revision_key) AS best ORDER BY score DESC,entry_id LIMIT 8`,
+      [
+        roomId,
+        provider,
+        keys,
+        documents.map((document) => document.digest),
+        JSON.stringify([...vector]),
+        query,
+        vector.length,
+      ],
+    );
+    const locations = new Map(documents.map((item) => [item.key, item]));
+    for (const row of result.rows) {
+      const hit = hitSchema.safeParse(row);
+      if (!hit.success || hit.data.score < (model ? 0.6 : 0.42)) continue;
+      const passage = locations.get(hit.data.revision_key);
+      if (passage && passage.id === hit.data.entry_id)
+        scores.set(passage.id, { score: hit.data.score, offset: passage.start });
+    }
+    return scores;
+  }
+
+  close() {
+    return this.pool.end();
+  }
+}

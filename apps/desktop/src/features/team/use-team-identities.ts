@@ -1,3 +1,4 @@
+import { useLocation } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { TeamSession } from "@agentdesk/shared";
@@ -8,8 +9,18 @@ export function useTeamIdentities() {
   const client = useQueryClient();
   const [identities, setIdentities] = useState(readTeamIdentities);
   const home = isTeamHost() ? "command" : "chat";
-  const [view, setView] = useState<TeamProjectView>(home);
   const current = identities[0];
+  const entry = useLocation({ select: (location) => location.state });
+  // A navigation hint selects a view only. It must never select a different identity.
+  const [view, setView] = useState<TeamProjectView>(() =>
+    current &&
+    "commandRoomId" in entry &&
+    entry.commandRoomId === current.room.id &&
+    "commandMemberId" in entry &&
+    entry.commandMemberId === current.member.id
+      ? "command"
+      : home,
+  );
   const change = (next?: TeamSession, tab: TeamProjectView = home) => {
     const target = next ?? current;
     if (!target) return;

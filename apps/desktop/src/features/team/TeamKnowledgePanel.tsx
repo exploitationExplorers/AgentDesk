@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
+  teamExperienceSourcePrefix,
   ProjectKnowledgeEntry,
   ProjectKnowledgeInput,
   summarizeOpenApiDocument,
@@ -9,9 +10,13 @@ import {
 } from "@agentdesk/shared";
 import { BookOpen, CheckCircle2 } from "lucide-react";
 import { teamRequest, teamErrorMessage } from "./team-api";
+import { TeamExperienceReview } from "./TeamExperienceReview";
+import { TeamMemoryGraph } from "./TeamMemoryGraph";
+import { TeamMemoryLookup } from "./TeamMemoryLookup";
 import { TeamKnowledgeOpenApiFetch } from "./TeamKnowledgeOpenApiFetch";
 
 interface KnowledgeProps {
+  initialDraft?: ProjectKnowledgeInput;
   canApprove: boolean;
   roomId: string;
   memberId: string;
@@ -19,12 +24,18 @@ interface KnowledgeProps {
 }
 const blank = { title: "", source: "", content: "" };
 
-export function TeamKnowledgePanel({ canApprove, roomId, memberId, token }: KnowledgeProps) {
+export function TeamKnowledgePanel({
+  canApprove,
+  roomId,
+  memberId,
+  token,
+  initialDraft,
+}: KnowledgeProps) {
   const { t } = useTranslation("team");
   const client = useQueryClient();
   const queryKey = ["team", roomId, memberId, "knowledge"];
-  const [draft, setDraft] = useState<ProjectKnowledgeInput>(blank);
-  const [editing, setEditing] = useState<{ id: string; version: number }>();
+  const [draft, setDraft] = useState<ProjectKnowledgeInput>(initialDraft ?? blank);
+  const [editing, setEditing] = useState<{ id: string; version: number; fixedSource: boolean }>();
   const [reading, setReading] = useState(false);
   const [fileError, setFileError] = useState(false);
   const [openApiSummary, setOpenApiSummary] = useState<OpenApiSummaryResult>();
@@ -94,6 +105,21 @@ export function TeamKnowledgePanel({ canApprove, roomId, memberId, token }: Know
       className="grid min-h-0 flex-1 content-start gap-5 overflow-auto p-4 text-fg lg:grid-cols-2"
       aria-label={t("knowledge.title")}
     >
+      <TeamMemoryLookup key={`${roomId}:${memberId}`} roomId={roomId} token={token} />
+      <TeamMemoryGraph
+        key={`memory-graph:${roomId}:${memberId}`}
+        roomId={roomId}
+        memberId={memberId}
+        token={token}
+      />
+      {canApprove && (
+        <TeamExperienceReview
+          key={`experience:${roomId}:${memberId}`}
+          roomId={roomId}
+          memberId={memberId}
+          token={token}
+        />
+      )}
       <form
         className="cc-modal-form"
         onSubmit={(event) => {
@@ -115,6 +141,11 @@ export function TeamKnowledgePanel({ canApprove, roomId, memberId, token }: Know
           {t("knowledge.title")}
         </h2>
         <p className="text-xs leading-5 text-muted">{t("knowledge.note")}</p>
+        {initialDraft && draft.source === initialDraft.source && !editing && (
+          <p role="status" className="text-xs text-brand">
+            {t("conversation.reviewDraft")}
+          </p>
+        )}
         <label className="cc-field">
           {t("knowledge.import")}
           <input
@@ -178,6 +209,7 @@ export function TeamKnowledgePanel({ canApprove, roomId, memberId, token }: Know
           <input
             disabled={busy}
             required
+            readOnly={editing?.fixedSource}
             maxLength={1000}
             value={draft.source}
             onChange={(event) => setDraft({ ...draft, source: event.target.value })}
@@ -200,7 +232,7 @@ export function TeamKnowledgePanel({ canApprove, roomId, memberId, token }: Know
         >
           {editing ? t("knowledge.revise") : t("knowledge.save")}
         </button>
-        {editing && (
+        {(editing || (initialDraft && draft.source === initialDraft.source)) && (
           <button disabled={busy} type="button" onClick={reset}>
             {t("knowledge.discard")}
           </button>
@@ -252,7 +284,11 @@ export function TeamKnowledgePanel({ canApprove, roomId, memberId, token }: Know
                   className="cc-outline-button"
                   disabled={busy || !!draft.content || !!draft.title || !!draft.source}
                   onClick={() => {
-                    setEditing({ id: entry.id, version: latest.version });
+                    setEditing({
+                      id: entry.id,
+                      version: latest.version,
+                      fixedSource: latest.source.startsWith(teamExperienceSourcePrefix),
+                    });
                     setDraft({
                       title: latest.title,
                       source: latest.source,

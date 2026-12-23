@@ -1,5 +1,6 @@
 import type { completeStructured, ResolvedModel } from "@agentdesk/agent-core";
-import { MemoryKind, type MemoryPolicy } from "@agentdesk/shared";
+import type { StoreMemoryInput } from "./memory-records";
+import { AppError, ErrorCode, type Memory, MemoryKind, type MemoryPolicy } from "@agentdesk/shared";
 import { z } from "zod";
 import { normalizeMemoryText } from "./memory-originals";
 import { canRecallMemory } from "./memory-safety";
@@ -47,4 +48,28 @@ kind 为 preference（用户偏好）、feedback（纠正或认可的工作方�
 没有适合保留的信息时 memories 为空数组；最多 3 条，一条不超过 80 字。`,
     prompt: JSON.stringify({ user: userText.slice(0, 2000) }),
   });
+}
+
+export function persistCapturedMemories(
+  store: (input: StoreMemoryInput) => { memory: Memory },
+  candidates: readonly Pick<Memory, "kind" | "text">[],
+  turn: MemoryCaptureTurn,
+): Memory[] {
+  const stored: Memory[] = [];
+  for (const candidate of candidates) {
+    if (!canStoreExtractedMemory(candidate.text)) continue;
+    try {
+      stored.push(
+        store({
+          ...candidate,
+          source: "auto",
+          conversationId: turn.conversationId,
+          evidence: turn.userText.slice(0, 280),
+        }).memory,
+      );
+    } catch (error) {
+      if (!(error instanceof AppError) || error.code !== ErrorCode.Conflict) throw error;
+    }
+  }
+  return stored;
 }

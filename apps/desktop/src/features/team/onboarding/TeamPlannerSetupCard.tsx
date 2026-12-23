@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, KeyRound, Loader2, Sparkles } from "lucide-react";
+import { CheckCircle2, KeyRound, List, Loader2, Sparkles } from "lucide-react";
 import {
+  TeamPlannerApi,
   TeamPlannerConfigInput,
   TeamPlannerConfigStatus,
+  TeamPlannerModelsInput,
+  TeamPlannerModelsResult,
   TeamPlannerTestResult,
-  type ProviderApi,
 } from "@agentdesk/shared";
-import { teamErrorMessage, teamRequest } from "../team-api";
+import { TeamHttpError, teamErrorMessage, teamRequest } from "../team-api";
 
 interface Props {
   token?: string;
@@ -16,8 +18,8 @@ interface Props {
   compact?: boolean;
 }
 
-const PRESETS: Record<"codex" | "claude" | "deepseek", { api: ProviderApi; model: string }> = {
-  codex: { api: "openai-completions", model: "gpt-5.4" },
+const PRESETS: Record<"codex" | "claude" | "deepseek", { api: TeamPlannerApi; model: string }> = {
+  codex: { api: "openai-responses", model: "" },
   claude: { api: "anthropic-messages", model: "claude-sonnet-4-6" },
   deepseek: { api: "openai-completions", model: "deepseek-chat" },
 };
@@ -38,12 +40,34 @@ export function TeamPlannerSetupCard({ token, setupCode, compact = false }: Prop
   });
 
   const [expanded, setExpanded] = useState(!compact);
-  const [api, setApi] = useState<ProviderApi>("openai-completions");
-  const [baseUrl, setBaseUrl] = useState("");
-  const [model, setModel] = useState("gpt-5.4");
+  const [selectedApi, setSelectedApi] = useState<TeamPlannerApi>();
+  const [baseUrlDraft, setBaseUrlDraft] = useState("");
+  const [modelDraft, setModelDraft] = useState<string>();
   const [apiKey, setApiKey] = useState("");
 
+  const status = statusQuery.data;
+  const api = selectedApi ?? status?.api ?? "openai-completions";
+  const baseUrl = status?.approvedBaseUrl ?? baseUrlDraft;
+  const model = modelDraft ?? status?.model ?? "";
   const parsed = TeamPlannerConfigInput.safeParse({ api, baseUrl, model, apiKey });
+  const catalogInput = TeamPlannerModelsInput.safeParse({ api, baseUrl, apiKey });
+
+  const modelsMutation = useMutation({
+    mutationFn: async () =>
+      TeamPlannerModelsResult.parse(
+        await teamRequest<unknown>(
+          "/onboarding/planner/models",
+          token,
+          TeamPlannerModelsInput.parse({ api, baseUrl, apiKey }),
+          undefined,
+          headers,
+        ),
+      ),
+    onSuccess: ({ models }) => {
+      const [onlyModel] = models;
+      if (!model && onlyModel && models.length === 1) changeModel(onlyModel);
+    },
+  });
 
   const testMutation = useMutation({
     mutationFn: async () =>
@@ -72,12 +96,27 @@ export function TeamPlannerSetupCard({ token, setupCode, compact = false }: Prop
     onSuccess: (next) => {
       queryClient.setQueryData(queryKey, next);
       setApiKey("");
+      modelsMutation.reset();
       if (compact) setExpanded(false);
     },
   });
 
-  const status = statusQuery.data;
-  const busy = testMutation.isPending || saveMutation.isPending;
+  function changeModel(value: string) {
+    setModelDraft(value);
+    testMutation.reset();
+    saveMutation.reset();
+  }
+
+  function resetRelayResults() {
+    modelsMutation.reset();
+    testMutation.reset();
+    saveMutation.reset();
+  }
+
+  const canConfigure = status !== undefined && status.canConfigure !== false;
+  const busy = modelsMutation.isPending || testMutation.isPending || saveMutation.isPending;
+  const models = modelsMutation.data?.models ?? [];
+  const catalogError = modelsMutation.error;
 
   return (
     <div
@@ -102,28 +141,35 @@ export function TeamPlannerSetupCard({ token, setupCode, compact = false }: Prop
             </span>
           )}
         </div>
-        <button
-          type="button"
-          className="rounded-lg border border-white/15 px-2.5 py-1 text-xs hover:bg-white/10"
-          onClick={() => setExpanded((prev) => !prev)}
-        >
-          {t(expanded ? "onboarding.planner.collapse" : "onboarding.planner.configure")}
-        </button>
+        {canConfigure && (
+          <button
+            type="button"
+            className="rounded-lg border border-white/15 px-2.5 py-1 text-xs hover:bg-white/10"
+            onClick={() => setExpanded((prev) => !prev)}
+          >
+            {t(expanded ? "onboarding.planner.collapse" : "onboarding.planner.configure")}
+          </button>
+        )}
       </div>
 
       <p className="text-slate-400">{t("onboarding.planner.subtitle")}</p>
+      {status?.canConfigure === false && (
+        <p className="text-slate-400">{t("onboarding.planner.adminManaged")}</p>
+      )}
 
-      {expanded && (
+      {expanded && canConfigure && (
         <div className="space-y-3 border-t border-white/10 pt-3">
           <div className="flex flex-wrap gap-1.5">
             {(["codex", "claude", "deepseek"] as const).map((preset) => (
               <button
                 key={preset}
                 type="button"
+                disabled={busy}
                 className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] hover:border-cyan-300/50"
                 onClick={() => {
-                  setApi(PRESETS[preset].api);
-                  setModel(PRESETS[preset].model);
+                  setSelectedApi(PRESETS[preset].api);
+                  setModelDraft(PRESETS[preset].model);
+                  resetRelayResults();
                 }}
               >
                 {t(`onboarding.planner.presets.${preset}`)}
@@ -139,11 +185,19 @@ export function TeamPlannerSetupCard({ token, setupCode, compact = false }: Prop
               <select
                 value={api}
                 disabled={busy}
-                onChange={(event) => setApi(event.target.value as ProviderApi)}
+                onChange={(event) => {
+                  const selection = TeamPlannerApi.safeParse(event.target.value);
+                  if (!selection.success) return;
+                  setSelectedApi(selection.data);
+                  resetRelayResults();
+                }}
                 className="w-full rounded-lg border border-white/15 bg-[#0d101c] px-2.5 py-2 text-xs"
               >
                 <option value="openai-completions">
                   {t("onboarding.planner.protocols.openai")}
+                </option>
+                <option value="openai-responses">
+                  {t("onboarding.planner.protocols.responses")}
                 </option>
                 <option value="anthropic-messages">
                   {t("onboarding.planner.protocols.anthropic")}
@@ -157,7 +211,7 @@ export function TeamPlannerSetupCard({ token, setupCode, compact = false }: Prop
               <input
                 value={model}
                 disabled={busy}
-                onChange={(event) => setModel(event.target.value)}
+                onChange={(event) => changeModel(event.target.value)}
                 className="w-full rounded-lg border border-white/15 bg-[#0d101c] px-2.5 py-2 font-mono text-xs"
               />
             </label>
@@ -169,8 +223,12 @@ export function TeamPlannerSetupCard({ token, setupCode, compact = false }: Prop
                 type="url"
                 value={baseUrl}
                 disabled={busy}
+                readOnly={Boolean(status?.approvedBaseUrl)}
                 placeholder={t("onboarding.planner.baseUrlPlaceholder")}
-                onChange={(event) => setBaseUrl(event.target.value)}
+                onChange={(event) => {
+                  setBaseUrlDraft(event.target.value);
+                  resetRelayResults();
+                }}
                 className="w-full rounded-lg border border-white/15 bg-[#0d101c] px-2.5 py-2 font-mono text-xs"
               />
             </label>
@@ -183,11 +241,65 @@ export function TeamPlannerSetupCard({ token, setupCode, compact = false }: Prop
                 value={apiKey}
                 disabled={busy}
                 placeholder={t("onboarding.planner.apiKeyPlaceholder")}
-                onChange={(event) => setApiKey(event.target.value)}
+                onChange={(event) => {
+                  setApiKey(event.target.value);
+                  resetRelayResults();
+                }}
                 className="w-full rounded-lg border border-white/15 bg-[#0d101c] px-2.5 py-2 font-mono text-xs"
               />
             </label>
           </div>
+
+          {api !== "anthropic-messages" && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={busy || !catalogInput.success}
+                onClick={() => modelsMutation.mutate()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 font-medium hover:bg-white/10 disabled:opacity-50"
+              >
+                {modelsMutation.isPending ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <List size={13} />
+                )}
+                {t("onboarding.planner.fetchModels")}
+              </button>
+              {models.length > 0 && (
+                <select
+                  aria-label={t("onboarding.planner.selectModel")}
+                  className="min-w-0 max-w-full rounded-lg border border-white/15 bg-[#0d101c] px-2.5 py-1.5 font-mono text-xs"
+                  disabled={busy}
+                  value={models.includes(model) ? model : ""}
+                  onChange={(event) => changeModel(event.target.value)}
+                >
+                  <option value="" disabled>
+                    {t("onboarding.planner.selectModel")}
+                  </option>
+                  {models.map((id) => (
+                    <option key={id} value={id}>
+                      {id}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {modelsMutation.isSuccess && models.length === 0 && (
+                <p role="status" className="text-slate-400">
+                  {t("onboarding.planner.noModels")}
+                </p>
+              )}
+              {catalogError && (
+                <p role="alert" className="text-rose-300">
+                  {t(
+                    catalogError instanceof TeamHttpError &&
+                      catalogError.serverMessage === "TEAM_PLANNER_MODELS_AUTH_FAILED"
+                      ? "onboarding.planner.modelsAuthError"
+                      : "onboarding.planner.modelsError",
+                  )}
+                </p>
+              )}
+            </div>
+          )}
 
           {testMutation.data && (
             <p

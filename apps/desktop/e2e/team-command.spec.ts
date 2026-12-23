@@ -35,10 +35,17 @@ test("a request in project control reaches chat, a matched worker and approved k
   });
   await button("Save draft").click();
   await page.getByText(/Checkout.md · Version 1 · Pending review/).click();
+  await page.getByRole("searchbox", { name: "Search by topic or task" }).fill("delivery address");
+  await button("Search").click();
+  await expect(page.getByText("No current references or handoffs found.")).toBeVisible();
   await button("Approve for task use").click();
   await expect(page.getByText(/Checkout.md · Version 1 · Approved/)).toBeVisible();
+  await button("Search").click();
+  await expect(page.getByText("Checkout.md · v1", { exact: true })).toBeVisible();
   await button("Project control").click();
-  await page.getByLabel("Describe the result you need…").fill("Checkout shipping address");
+  await page
+    .getByLabel("Describe the result you need…")
+    .fill("你是谁？ Please fix the Checkout shipping address.");
   await button("Post request").click();
   await button("Match development runners").click();
   await expect(button("Draft assignments")).toBeDisabled();
@@ -81,31 +88,49 @@ test("a request in project control reaches chat, a matched worker and approved k
 });
 
 test("a model draft reaches the correct review screen without executing a write", async ({
+  browser,
   page,
   request,
 }, testInfo) => {
   test.setTimeout(90000);
   const api = "http://127.0.0.1:17950/api";
+  const modelRequests: string[] = [];
   const server = createServer(async (incoming, response) => {
     let body = "";
     for await (const part of incoming) body += String(part);
-    const proposal = body.includes("Review checkout before release")
-      ? {
-          kind: "operation",
-          operation: { tool: "project.goal.update", value: "Review checkout before release" },
-        }
-      : {
-          kind: "development",
-          steps: [
-            {
-              repositoryId: "primary",
-              title: "Preserve the shipping address",
-              instructions: "Update address validation and preserve Unicode characters.",
-              acceptance: ["Existing addresses round-trip unchanged"],
-              prerequisitePositions: [],
-            },
-          ],
-        };
+    const isConversation = body.includes("You are AgentDesk");
+    modelRequests.push(body);
+    const proposal =
+      isConversation && body.includes("who is coordinating")
+        ? body.includes("Change the project goal")
+          ? {
+              kind: "request",
+              answer: "Ready for review.",
+              draft: "Change the project goal to Review checkout before release",
+            }
+          : {
+              kind: "answer",
+              answer: body.includes("Zone Z19")
+                ? "Reviewed: Zone Z19"
+                : "Model response for Nova Studio",
+            }
+        : body.includes("Review checkout before release")
+          ? {
+              kind: "operation",
+              operation: { tool: "project.goal.update", value: "Review checkout before release" },
+            }
+          : {
+              kind: "development",
+              steps: [
+                {
+                  repositoryId: "primary",
+                  title: "Preserve the shipping address",
+                  instructions: "Update address validation and preserve Unicode characters.",
+                  acceptance: ["Existing addresses round-trip unchanged"],
+                  prerequisitePositions: [],
+                },
+              ],
+            };
     const envelope = {
       id: "proposal-test",
       object: "chat.completion.chunk",
@@ -189,8 +214,84 @@ test("a model draft reaches the correct review screen without executing a write"
     await button("Review assignments").click();
     await expect(page.getByRole("dialog")).toContainText("Existing addresses round-trip unchanged");
     await button("Close").click();
-    await submit("Change the project goal to Review checkout before release");
+    const field = page.getByLabel("Describe the result you need…");
+    await field.fill("So, who is coordinating this project?");
+    await field.press("Enter");
+    await expect(page.getByRole("log")).toContainText("Model response for Nova Studio");
+    await button("Edit as a knowledge draft").click();
+    await expect(page.getByLabel("Document content")).toHaveValue("Model response for Nova Studio");
+    await page.getByLabel("Document title").fill("Checkout coordinator");
+    await page.getByLabel("Document content").fill("Checkout coordinator: Zone Z19");
+    await button("Save draft").click();
+    await page.getByText(/Checkout coordinator · Version 1 · Pending review/).click();
+    await button("Approve for task use").click();
+    await expect(page.getByText(/Checkout coordinator · Version 1 · Approved/)).toBeVisible();
+    await button("Edit document").click();
+    await page.getByLabel("Document content").fill("Checkout coordinator: Zone PENDING-309");
+    await button("Save revision").click();
+    await expect(page.getByText(/Checkout coordinator · Version 2 · Pending review/)).toBeVisible();
+    const invitation = await request.post(`${teamApi}/invites`, { headers, data: {} });
+    const joined = await request.post(`${teamApi}/join`, {
+      data: { code: (await invitation.json()).code, name: "Operations" },
+    });
+    const teammate = TeamSession.parse(await joined.json());
+    const role = await request.post(`${teamApi}/access`, {
+      headers,
+      data: { kind: "role", role: "operations", revision: 0, memberId: teammate.member.id },
+    });
+    expect(role.ok()).toBe(true);
+    const operations = await browser.newPage({ viewport: { width: 1360, height: 860 } });
+    try {
+      await operations.addInitScript((value) => {
+        localStorage.setItem("agentdesk-ui-locale", "en");
+        localStorage.setItem("agentdesk.team.sessions", JSON.stringify([value]));
+      }, teammate);
+      await operations.goto(page.url());
+      await operations.getByRole("button", { name: "Project control", exact: true }).click();
+      await operations.getByRole("checkbox", { name: /Send relevant approved excerpts/ }).check();
+      const question = operations.getByLabel("Describe the result you need…");
+      await question.fill("So, who is coordinating Checkout?");
+      await question.press("Enter");
+      await expect(operations.getByRole("log")).toContainText("Reviewed: Zone Z19");
+      await expect(operations.getByRole("log")).toContainText("Checkout coordinator · Version 1");
+      await expect(
+        operations.getByRole("button", { name: "Edit as a knowledge draft" }),
+      ).toHaveCount(0);
+      expect(modelRequests.at(-1)).not.toContain("PENDING-309");
+      await operations.screenshot({ path: testInfo.outputPath("operations-memory.png") });
+    } finally {
+      await operations.context().close();
+    }
+    await page.reload();
+    await button("Project control").click();
+    const knowledge = page.getByRole("checkbox", { name: /Send relevant approved excerpts/ });
+    await expect(knowledge).not.toBeChecked();
+    await knowledge.check();
+    await field.fill("So, who is coordinating Checkout?");
+    await field.press("Enter");
+    await expect(page.getByRole("log")).toContainText("Reviewed: Zone Z19");
+    await expect(page.getByRole("log")).toContainText("Checkout coordinator · Version 1");
+    await page.screenshot({ path: testInfo.outputPath("reviewed-memory.png") });
+    await knowledge.uncheck();
+    await expect(page.getByRole("log")).toHaveCount(0);
+    await field.fill("So, who is coordinating Checkout?");
+    await field.press("Enter");
+    await expect(page.getByRole("log")).toContainText("Model response for Nova Studio");
+    expect(modelRequests.at(-1)).not.toContain("Zone Z19");
+    await knowledge.check();
+    await field.fill("So, who is coordinating Checkout?");
+    await field.press("Enter");
+    await expect(page.getByRole("log")).toContainText("Reviewed: Zone Z19");
+    await field.fill("Change the project goal to Review checkout before release");
+    await button("Ask AgentDesk").click();
+    await expect(button("Post and draft a plan")).toBeVisible();
+    const before = TeamDetail.parse(
+      await (await request.get(`${teamApi}/room`, { headers })).json(),
+    );
+    expect(before.messages.filter((message) => message.authorKind === "human")).toHaveLength(1);
+    await button("Post and draft a plan").click();
     await button("Review operation draft").click();
+    expect(modelRequests.at(-1)).toContain("Zone Z19");
     await expect(page.getByLabel("New project goal")).toHaveValue("Review checkout before release");
     await expect(page.getByText("No operations are associated with this message.")).toBeVisible();
     await button("Submit change preview").click();

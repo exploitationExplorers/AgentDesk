@@ -222,6 +222,22 @@ describe("multi-member cross-repo runner capabilities, reassignment and handoff"
     const leaseA = TeamClaim.parse(
       await (await api(runnerA.token, "/claim", "POST", { repository: repoA })).json(),
     );
+    const snapshot = await api(runnerA.token, `/tasks/${frontendTask!.id}/memory`, "POST", {
+      lease: leaseA.lease,
+    });
+    expect(await snapshot.json()).toMatchObject({
+      roomId: owner.room.id,
+      taskId: frontendTask!.id,
+      attempt: 1,
+      handoffs: [
+        {
+          taskId: backendTask!.id,
+          revision: shaB,
+          summary: "Added versioned checkout field",
+          environment: "development",
+        },
+      ],
+    });
     const shaA = "b".repeat(40);
     await api(runnerA.token, `/tasks/${frontendTask!.id}/submit`, "POST", {
       lease: leaseA.lease,
@@ -244,6 +260,13 @@ describe("multi-member cross-repo runner capabilities, reassignment and handoff"
     const leaseInt = TeamClaim.parse(
       await (await api(runnerA.token, "/claim", "POST", { repository: repoA })).json(),
     );
+    expect(
+      (
+        await api(runnerA.token, `/tasks/${integrateTask!.id}/memory`, "POST", {
+          lease: leaseInt.lease,
+        })
+      ).status,
+    ).toBe(403);
     const shaInt = "c".repeat(40);
     await api(runnerA.token, `/tasks/${integrateTask!.id}/submit`, "POST", {
       lease: leaseInt.lease,

@@ -1,4 +1,9 @@
-import type { TeamOperationsHandoff, TeamReviewInput, TeamTask } from "@agentdesk/shared";
+import {
+  teamDeliveryChecksPassed,
+  type TeamOperationsHandoff,
+  type TeamReviewInput,
+  type TeamTask,
+} from "@agentdesk/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -122,7 +127,7 @@ function TeamTaskReviewActions({
   if (task.status !== "submitted") return null;
   const approvalBlocked =
     disabled ||
-    task.delivery?.checks.some((check) => check.exitCode !== 0) ||
+    !teamDeliveryChecksPassed(task) ||
     (operationsHandoff &&
       (!operationsHandoff.interfaceVersion.trim() || !operationsHandoff.instructions.trim()));
   return (

@@ -90,6 +90,8 @@ export function formatProjectKnowledgeContext(
   entries: readonly ProjectKnowledgeEntry[],
   query: string,
   conflicts: readonly ProjectKnowledgeConflict[],
+  memoryScores?: ReadonlyMap<string, number>,
+  passageOffsets?: ReadonlyMap<string, number>,
 ): ProjectKnowledgeContext | undefined {
   const queryTerms = [
     ...new Set(
@@ -113,7 +115,7 @@ export function formatProjectKnowledgeContext(
             entryId: entry.id,
             projectId: entry.projectId,
             revision,
-            score: relevance(revision, queryTerms),
+            score: relevance(revision, queryTerms) + (memoryScores?.get(entry.id) ?? 0),
           },
         ]
       : [];
@@ -127,10 +129,13 @@ export function formatProjectKnowledgeContext(
   for (const { entryId, projectId, revision, score } of candidates) {
     if (score === 0 || sections.length >= MAX_DOCUMENTS) break;
     const normalizedContent = revision.content.toLowerCase();
-    const matchIndex = Math.min(
-      ...queryTerms.map((term) => normalizedContent.indexOf(term)).filter((index) => index >= 0),
-    );
-    const start = Number.isFinite(matchIndex) ? Math.max(0, matchIndex - 500) : 0;
+    const matchIndex =
+      passageOffsets?.get(entryId) ??
+      Math.min(
+        ...queryTerms.map((term) => normalizedContent.indexOf(term)).filter((index) => index >= 0),
+      );
+    const anchor = Number.isFinite(matchIndex) ? Math.max(0, matchIndex - 500) : 0;
+    const start = Math.min(anchor, Math.max(0, revision.content.length - MAX_DOCUMENT_CHARACTERS));
     const excerpt = revision.content.slice(start, start + MAX_DOCUMENT_CHARACTERS);
     const reference = {
       entryId,

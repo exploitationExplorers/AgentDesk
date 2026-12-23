@@ -1,6 +1,25 @@
 {
   "overview": "概览",
+  "memory": "记忆",
   "review": "审批",
+  "memoryPanel": {
+    "title": "项目记忆（只读）",
+    "readOnlyHint": "仅查询当前已授权团队项目的已审核资料与交接摘要，不访问个人私密记忆，不修改项目数据。",
+    "queryLabel": "查询项目记忆",
+    "placeholder": "输入业务关键词或任务主题",
+    "search": "查询项目记忆",
+    "searching": "正在查询…",
+    "empty": "未找到匹配的已审核项目资料或交接摘要。",
+    "error": "暂时无法读取团队项目记忆，请确认网络或项目权限后重试。",
+    "referencesTitle": "已审核项目资料",
+    "handoffsTitle": "已验收交接摘要",
+    "versionPrefix": "v",
+    "environments": {
+      "development": "研发",
+      "test": "测试",
+      "production": "正式"
+    }
+  },
   "live": "同步中",
   "activity": "团队动态",
   "allTasks": "全部任务",

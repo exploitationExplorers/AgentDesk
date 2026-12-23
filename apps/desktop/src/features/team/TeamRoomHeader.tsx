@@ -18,12 +18,12 @@ export function TeamNavigationHeader({
     <header className="cc-nav">
       <Link to={isTeamHost() ? "/team" : "/welcome"} className="cc-logo">
         <img className="cc-logo-mark" src="/agentdesk.svg" alt="" />
-        <span>{t("access.brand")}</span>
+        <span className="max-sm:sr-only">{t("access.brand")}</span>
       </Link>
-      <div className="cc-nav-right">
+      <div className="cc-nav-right min-w-0 max-sm:[&_select]:min-w-0">
         <span className="team-nav-label">{t("page.teamDevelopment")}</span>
         {!isTeamHost() ? (
-          <Link to="/collaboration" className="cc-workbench-link">
+          <Link to="/collaboration" className="cc-workbench-link whitespace-nowrap">
             {t("page.localChat")}
             <ChevronRight size={13} />
           </Link>

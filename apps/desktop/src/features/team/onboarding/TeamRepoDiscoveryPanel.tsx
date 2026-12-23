@@ -5,10 +5,12 @@ import { GitBranch, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
 import {
   TeamRepoDiscoveryInput,
   TeamRepoDiscoveryResult,
+  TeamRoomRepositoryLimit,
+  teamRepositoryKey,
   type TeamDiscoveredRepository,
   type TeamRepositoryInput,
 } from "@agentdesk/shared";
-import { teamErrorMessage, teamRequest } from "../team-api";
+import { TeamHttpError, teamErrorMessage, teamRequest } from "../team-api";
 import type { TeamProjectDraft } from "../TeamProjectForm";
 
 interface Props {
@@ -22,80 +24,65 @@ export function TeamRepoDiscoveryPanel({ draft, setupCode, disabled, onChange }:
   const { t } = useTranslation("team");
   const [profileUrl, setProfileUrl] = useState("");
   const [usePrivateToken, setUsePrivateToken] = useState(false);
+  const [scanAccessible, setScanAccessible] = useState(false);
   const [accessToken, setAccessToken] = useState("");
   const [discovered, setDiscovered] = useState<TeamDiscoveredRepository[]>([]);
-  const [selectedUrls, setSelectedUrls] = useState<Set<string>>(new Set());
   const [manualName, setManualName] = useState("");
   const [manualUrl, setManualUrl] = useState("");
   const [manualSha, setManualSha] = useState("");
 
+  const boundUrls = new Set(
+    (draft.additionalRepositories ?? []).map((repo) => teamRepositoryKey(repo.repository)),
+  );
+  if (draft.repository) boundUrls.add(teamRepositoryKey(draft.repository));
+  const bindingLimitReached = boundUrls.size >= TeamRoomRepositoryLimit;
+  const selectedCount = discovered.filter((item) =>
+    boundUrls.has(teamRepositoryKey(item.repository)),
+  ).length;
   const headers = setupCode ? { "X-Team-Setup-Code": setupCode } : undefined;
-  const validProfile = TeamRepoDiscoveryInput.safeParse({
+  const discoveryInput = TeamRepoDiscoveryInput.safeParse({
     profileUrl,
     projectName: draft.name || undefined,
     projectGoal: draft.goal || undefined,
     accessToken: usePrivateToken && accessToken.trim() ? accessToken.trim() : undefined,
+    scope: usePrivateToken && scanAccessible ? "accessible" : undefined,
   });
 
-  function syncDraftRepos(items: TeamDiscoveredRepository[], checked: Set<string>) {
-    const picked = items.filter((item) => checked.has(item.repository));
-    if (picked.length === 0) {
-      onChange({
-        ...draft,
-        repository: "",
-        baseRevision: undefined,
-        additionalRepositories: [],
-      });
-      return;
-    }
-    const [primary, ...rest] = picked;
-    if (!primary) return;
-    const additionalRepositories: TeamRepositoryInput[] = rest.map((item) => ({
-      name: `${item.suggestedRole} · ${item.name}`.slice(0, 100),
-      repository: item.repository,
-      baseRevision: item.baseRevision,
-    }));
-    onChange({
-      ...draft,
-      repository: primary.repository,
-      baseRevision: primary.baseRevision,
-      additionalRepositories,
-    });
-  }
-
   const scan = useMutation({
-    mutationFn: async () =>
-      TeamRepoDiscoveryResult.parse(
+    mutationFn: async () => {
+      if (!discoveryInput.success) throw discoveryInput.error;
+      const { data: input } = discoveryInput;
+      const path = new URL(input.profileUrl).pathname.split("/").filter(Boolean);
+      const manualSelection = input.scope === "accessible" && path.length === 1;
+      const { items } = TeamRepoDiscoveryResult.parse(
         await teamRequest<unknown>(
           "/onboarding/discover-repos",
           undefined,
-          {
-            profileUrl,
-            projectName: draft.name || undefined,
-            projectGoal: draft.goal || undefined,
-            ...(usePrivateToken && accessToken.trim() ? { accessToken: accessToken.trim() } : {}),
-          },
+          input,
           undefined,
           headers,
         ),
-      ),
-    onSuccess: (result) => {
-      setDiscovered(result.items);
-      const nextChecked = new Set(
-        result.items.filter((item) => item.recommended).map((item) => item.repository),
       );
-      if (nextChecked.size === 0 && result.items[0]) {
-        nextChecked.add(result.items[0].repository);
-      }
-      setSelectedUrls(nextChecked);
-      syncDraftRepos(result.items, nextChecked);
+      return { items, manualSelection };
+    },
+    onSuccess: ({ items, manualSelection }) => {
+      setDiscovered(items);
+      setAccessToken("");
+      if (manualSelection || !items[0]) return;
+      const recommended = items.filter((item) => item.recommended);
+      const additions = recommended.length > 0 ? recommended : [items[0]];
+      onChange(mergeDiscoveredBindings(draft, additions));
     },
   });
 
   function addManualExtra() {
     if (!manualName.trim() || !manualUrl.trim() || !/^[a-f0-9]{40}$/.test(manualSha.trim())) return;
     const existing = draft.additionalRepositories ?? [];
-    if (existing.length >= 19) return;
+    if (
+      existing.length >= TeamRoomRepositoryLimit - 1 ||
+      boundUrls.has(teamRepositoryKey(manualUrl.trim()))
+    )
+      return;
     onChange({
       ...draft,
       additionalRepositories: [
@@ -111,6 +98,11 @@ export function TeamRepoDiscoveryPanel({ draft, setupCode, disabled, onChange }:
     setManualUrl("");
     setManualSha("");
   }
+
+  const discoveryError = scan.error;
+  const lookupUnavailable =
+    discoveryError instanceof TeamHttpError &&
+    discoveryError.serverMessage === "TEAM_REPO_LOOKUP_UNAVAILABLE";
 
   return (
     <div
@@ -137,7 +129,12 @@ export function TeamRepoDiscoveryPanel({ draft, setupCode, disabled, onChange }:
         />
         <button
           type="button"
-          disabled={disabled || scan.isPending || !validProfile.success}
+          disabled={
+            disabled ||
+            scan.isPending ||
+            !discoveryInput.success ||
+            (usePrivateToken && !accessToken.trim())
+          }
           onClick={() => scan.mutate()}
           className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-brand px-3 py-1.5 font-semibold text-white disabled:opacity-50"
         >
@@ -151,7 +148,14 @@ export function TeamRepoDiscoveryPanel({ draft, setupCode, disabled, onChange }:
           <input
             type="checkbox"
             checked={usePrivateToken}
-            onChange={(event) => setUsePrivateToken(event.target.checked)}
+            disabled={disabled || scan.isPending}
+            onChange={(event) => {
+              setUsePrivateToken(event.target.checked);
+              if (!event.target.checked) {
+                setAccessToken("");
+                setScanAccessible(false);
+              }
+            }}
           />
           {t("onboarding.repos.privateTokenToggle")}
         </label>
@@ -159,6 +163,7 @@ export function TeamRepoDiscoveryPanel({ draft, setupCode, disabled, onChange }:
           <input
             type="password"
             value={accessToken}
+            autoComplete="off"
             disabled={disabled || scan.isPending}
             placeholder={t("onboarding.repos.privateTokenPlaceholder")}
             onChange={(event) => setAccessToken(event.target.value)}
@@ -167,9 +172,29 @@ export function TeamRepoDiscoveryPanel({ draft, setupCode, disabled, onChange }:
         )}
       </div>
 
-      {scan.error && (
+      {usePrivateToken && (
+        <label className="flex items-center gap-1.5 text-[11px] text-muted">
+          <input
+            type="checkbox"
+            checked={scanAccessible}
+            disabled={disabled || scan.isPending}
+            onChange={(event) => setScanAccessible(event.target.checked)}
+          />
+          {t("onboarding.repos.scanAccessible")}
+        </label>
+      )}
+
+      {discoveryError && (
         <p role="alert" className="text-xs text-danger">
-          {teamErrorMessage(scan.error, t("onboarding.repos.scanError"))}
+          {lookupUnavailable
+            ? t("onboarding.repos.lookupUnavailable")
+            : teamErrorMessage(discoveryError, t("onboarding.repos.scanError"))}
+        </p>
+      )}
+
+      {scan.isSuccess && discovered.length === 0 && (
+        <p role="status" className="text-muted">
+          {t("onboarding.repos.noRepositories")}
         </p>
       )}
 
@@ -177,13 +202,17 @@ export function TeamRepoDiscoveryPanel({ draft, setupCode, disabled, onChange }:
         <div className="space-y-1.5">
           <p className="text-[11px] text-muted">
             {t("onboarding.repos.selectedSummary", {
-              selected: selectedUrls.size,
+              selected: selectedCount,
               total: discovered.length,
             })}
           </p>
+          {bindingLimitReached && (
+            <p className="text-muted">{t("onboarding.repos.bindingLimit")}</p>
+          )}
           <ul className="max-h-56 space-y-1.5 overflow-auto pr-1">
             {discovered.map((item) => {
-              const checked = selectedUrls.has(item.repository);
+              const repositoryKey = teamRepositoryKey(item.repository);
+              const checked = boundUrls.has(repositoryKey);
               return (
                 <li
                   key={item.repository}
@@ -194,14 +223,15 @@ export function TeamRepoDiscoveryPanel({ draft, setupCode, disabled, onChange }:
                   <input
                     type="checkbox"
                     checked={checked}
+                    disabled={disabled || scan.isPending || (!checked && bindingLimitReached)}
                     aria-label={item.name}
-                    onChange={(event) => {
-                      const next = new Set(selectedUrls);
-                      if (event.target.checked) next.add(item.repository);
-                      else next.delete(item.repository);
-                      setSelectedUrls(next);
-                      syncDraftRepos(discovered, next);
-                    }}
+                    onChange={(event) =>
+                      onChange(
+                        event.target.checked
+                          ? mergeDiscoveredBindings(draft, [item])
+                          : removeDiscoveredBinding(draft, repositoryKey),
+                      )
+                    }
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -296,4 +326,54 @@ export function TeamRepoDiscoveryPanel({ draft, setupCode, disabled, onChange }:
       </details>
     </div>
   );
+}
+
+function discoveredBinding(item: TeamDiscoveredRepository): TeamRepositoryInput {
+  return {
+    name: `${item.suggestedRole} · ${item.name}`.slice(0, 100),
+    repository: item.repository,
+    baseRevision: item.baseRevision,
+  };
+}
+
+function mergeDiscoveredBindings(
+  draft: TeamProjectDraft,
+  additions: TeamDiscoveredRepository[],
+): TeamProjectDraft {
+  const additionalRepositories = [...(draft.additionalRepositories ?? [])];
+  const knownKeys = new Set(
+    additionalRepositories.map((repo) => teamRepositoryKey(repo.repository)),
+  );
+  let { repository, baseRevision } = draft;
+  for (const item of additions) {
+    const key = teamRepositoryKey(item.repository);
+    if (repository && key === teamRepositoryKey(repository)) {
+      baseRevision ??= item.baseRevision;
+    } else if (!knownKeys.has(key)) {
+      if (!repository) {
+        repository = item.repository;
+        baseRevision = item.baseRevision;
+      } else if (additionalRepositories.length < TeamRoomRepositoryLimit - 1) {
+        additionalRepositories.push(discoveredBinding(item));
+        knownKeys.add(key);
+      }
+    }
+  }
+  return { ...draft, repository, baseRevision, additionalRepositories };
+}
+
+function removeDiscoveredBinding(draft: TeamProjectDraft, repositoryKey: string): TeamProjectDraft {
+  const remaining = (draft.additionalRepositories ?? []).filter(
+    (repo) => teamRepositoryKey(repo.repository) !== repositoryKey,
+  );
+  if (!draft.repository || teamRepositoryKey(draft.repository) !== repositoryKey) {
+    return { ...draft, additionalRepositories: remaining };
+  }
+  const [primary, ...additionalRepositories] = remaining;
+  return {
+    ...draft,
+    repository: primary?.repository ?? "",
+    baseRevision: primary?.baseRevision,
+    additionalRepositories,
+  };
 }

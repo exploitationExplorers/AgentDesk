@@ -9,17 +9,19 @@ export function approvalSummary(input: {
   review?: string;
   executor: string;
   checkCount: number;
+  memory?: boolean;
   shareExecution: boolean;
 }) {
   const { catalog, translate } = cliTranslation("team-command");
+  const { memory, ...summary } = input;
   return translate("approvalSummary", {
-    ...input,
+    ...summary,
     shareExecution: input.shareExecution ? "true" : "false",
     acceptance: input.acceptance.join("\n"),
     review: input.review ?? "",
-    sharing: input.shareExecution
-      ? catalog.executionSharingWarning
-      : catalog.executionPrivateNotice,
+    sharing:
+      (input.shareExecution ? catalog.executionSharingWarning : catalog.executionPrivateNotice) +
+      (memory ? catalog.memoryConsent : ""),
   });
 }
 
@@ -32,8 +34,9 @@ export function agentPrompt(input: {
   dependencies: unknown;
   discussion: unknown;
   knowledge?: string;
+  memory?: boolean;
 }) {
-  const { translate } = cliTranslation("team-command");
+  const { catalog, translate } = cliTranslation("team-command");
   const prompt = translate("agentPrompt", {
     project: input.project,
     title: input.title,
@@ -43,9 +46,13 @@ export function agentPrompt(input: {
     dependencies: JSON.stringify(input.dependencies),
     discussion: JSON.stringify(input.discussion),
   });
-  return input.knowledge
-    ? `${prompt}\n${translate("agentKnowledgeContext", { knowledge: input.knowledge })}`
-    : prompt;
+  return [
+    prompt,
+    input.knowledge && translate("agentKnowledgeContext", { knowledge: input.knowledge }),
+    input.memory && catalog.memoryPrompt,
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 export function deliveryConfirmation(input: {

@@ -42,6 +42,7 @@
   "devDependencies": {
     "@agentdesk/shared": "workspace:*",
     "@agentdesk/sidecar": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@types/marked-terminal": "^6.1.1",
     "@types/node": "^22.18.10",
     "@types/react": "19.3.0",

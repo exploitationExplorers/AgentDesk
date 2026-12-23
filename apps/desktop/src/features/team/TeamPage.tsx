@@ -26,6 +26,7 @@ import { TeamDiscussion } from "./TeamDiscussion";
 import { TeamMembers } from "./TeamMembers";
 import { TeamProjectNavigation, TeamProjectStart } from "./TeamProjectNavigation";
 import { useTeamShare, type TeamShare } from "./TeamShareDialog";
+import { useTeamProjectView } from "./use-team-project-view";
 import { useTeamIdentities } from "./use-team-identities";
 import { useTeamDiscussion } from "./use-team-discussion";
 
@@ -60,7 +61,8 @@ function TeamWorkspace({
     setup ? "create" : search.invite && (!teamHost || session) ? "join" : null,
   );
   const [shared, setShared] = useState<TeamShare>();
-  const [tab, setTab] = useState<TeamProjectView>(initialView);
+  const { tab, setTab, consoleTab, knowledgeDraft, prepareKnowledge, locateMessage } =
+    useTeamProjectView(initialView, teamHost);
   const [operationSource, setOperationSource] = useState<{
     id: string;
     draft?: TeamOperationDraft;
@@ -70,16 +72,6 @@ function TeamWorkspace({
   const [agents, setAgents] = useState<{ roomId: string; memberId: string }>();
   const openAgents = (memberId = "") => setAgents({ roomId: selected, memberId });
   const [taskSourceId, setTaskSourceId] = useState<string>();
-  const [messageToLocate, setMessageToLocate] = useState<string>();
-  useEffect(() => {
-    if (tab !== "chat" || !messageToLocate) return;
-    document.getElementById(`team-message-${messageToLocate}`)?.focus();
-    setMessageToLocate(undefined);
-  }, [tab, messageToLocate]);
-  const locateMessage = (messageId: string) => {
-    setMessageToLocate(messageId);
-    setTab("chat");
-  };
   const request = <T,>(path: string, body?: unknown) => teamRequest<T>(path, session?.token, body);
   const detail = useQuery({
     queryKey: ["team", selected, session?.member.id],
@@ -123,17 +115,9 @@ function TeamWorkspace({
   const taskSource = data?.messages.find((message) => message.id === taskSourceId);
   const owner = data?.me.role === "owner";
   const canManageKnowledge = !!data && teamCan(data.room, data.me, "knowledge");
-  const consoleTab =
-    tab === "imports" ||
-    tab === "access" ||
-    tab === "atlas" ||
-    tab === "automations" ||
-    (tab === "chat" && isTeamHost())
-      ? tab
-      : undefined;
   useEffect(() => {
     if (data && tab === "knowledge" && !canManageKnowledge) setTab("access");
-  }, [data, tab, canManageKnowledge]);
+  }, [data, tab, canManageKnowledge, setTab]);
   const focused = !!session && (tab === "command" || !!consoleTab);
   const error = detail.error ?? action.error ?? discussion.error ?? share.error;
   const switcher = session && (
@@ -248,6 +232,7 @@ function TeamWorkspace({
                   switcher={switcher}
                   navigate={setTab}
                   initialSource={commandSource}
+                  prepareKnowledge={canManageKnowledge ? prepareKnowledge : undefined}
                   openAgents={openAgents}
                   locateMessage={locateMessage}
                   openOperations={(id, draft) => {
@@ -262,6 +247,7 @@ function TeamWorkspace({
               )}
               {data && canManageKnowledge && tab === "knowledge" && (
                 <TeamKnowledgePanel
+                  initialDraft={knowledgeDraft}
                   canApprove={owner}
                   key={data.room.id}
                   roomId={data.room.id}
@@ -314,10 +300,12 @@ function TeamWorkspace({
               ) : null}
               {data && tab === "tasks" ? (
                 <TeamTaskPanel
+                  key={data.room.id}
                   data={data}
                   token={session.token}
                   busy={action.isPending}
                   mutate={action.mutate}
+                  refreshed={detail.refetch}
                   locateMessage={locateMessage}
                   onAssign={() => {
                     setTaskSourceId(undefined);

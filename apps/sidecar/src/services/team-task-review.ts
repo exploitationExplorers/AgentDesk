@@ -1,4 +1,10 @@
-import { AppError, ErrorCode, type TeamReviewInput, type TeamTask } from "@agentdesk/shared";
+import {
+  AppError,
+  ErrorCode,
+  teamDeliveryChecksPassed,
+  type TeamReviewInput,
+  type TeamTask,
+} from "@agentdesk/shared";
 import { nowIso } from "../util";
 
 type ReviewableTask = TeamTask & { leaseHash?: string };
@@ -50,11 +56,7 @@ function assertExpectedDelivery(
 }
 
 function approveDelivery(task: TeamTask, tasks: readonly TeamTask[]) {
-  if (
-    task.status !== "submitted" ||
-    !task.delivery ||
-    task.delivery.checks.some((check) => check.exitCode !== 0)
-  )
+  if (task.status !== "submitted" || !teamDeliveryChecksPassed(task))
     throw new AppError(ErrorCode.Conflict, "只有测试通过的交付才能验收");
   if (
     task.dependsOn.some(

@@ -138,11 +138,13 @@ it("pins an approved Skill, rejects foreign pins, and stops a lease when the run
   const claim = await service.claim(agent);
   const lease = claim!.lease;
   expect((await service.taskKnowledge(agent, task.id, { lease }))?.text).toContain(draft.content);
+  expect((await service.taskMemory(agent, task.id, { lease })).knowledge).toBeNull();
   await service.changeAccess(owner, {
     ...mount,
     revision: 1,
     mount: { ...mount.mount, active: false },
   });
+  await expect(service.taskMemory(agent, task.id, { lease })).rejects.toThrow();
   await expect(service.progress(agent, task.id, { lease, progress: "Running" })).rejects.toThrow();
   await expect(service.control(member, task.id, { action: "retry" })).rejects.toThrow(
     "TEAM_RUNNER_DISABLED",

@@ -7,6 +7,7 @@ import { Button, Card, EmptyState, LiquidSwitch, Spinner } from "@agentdesk/ui";
 import { api } from "../../../lib/api";
 import { MemoryComposer } from "./MemoryComposer";
 import { MemoryIndexPreview } from "./MemoryIndexPreview";
+import { MemoryNebulaStudio } from "./MemoryNebulaStudio";
 import { MemoryRow } from "./MemoryRow";
 import { isMemoryExpired } from "./memory-status";
 
@@ -69,7 +70,8 @@ export function MemoryTab() {
   );
 
   return (
-    <div className="grid min-w-0 max-w-4xl gap-5">
+    <div className="grid min-w-0 max-w-5xl gap-5">
+      {policy.data?.enabled && <MemoryNebulaStudio />}
       <Card className="p-5">
         <h3 className="mb-3 text-sm font-semibold">{t("memory.policyTitle")}</h3>
         {policy.isPending ? <Spinner /> : null}

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { TeamDetail, TeamMessage, TeamSession, TeamTaskInput } from "@agentdesk/shared";
-import { TeamJoinForm } from "./TeamJoinForm";
+import { TeamJoinDialog } from "./TeamJoinDialog";
 import { TeamModal } from "./TeamModal";
 import { TeamProjectCreationDialog } from "./TeamProjectCreationDialog";
 import { TeamShareDialog, type TeamShare } from "./TeamShareDialog";
@@ -59,11 +59,9 @@ export function TeamWorkspaceModals({
           returnFocus={returnFocus}
         />
       ) : null}
-      {modal === "join" ? (
-        <TeamModal title={t("dialogs.joinProject")} close={close}>
-          <TeamJoinForm invite={invite} onJoined={onSaveSession} />
-        </TeamModal>
-      ) : null}
+      {modal === "join" && (
+        <TeamJoinDialog invite={invite} onJoined={onSaveSession} onClose={close} />
+      )}
       {modal === "plan" && data && session && taskSource && (
         <TeamModal title={t("dialogs.taskPlan")} close={close}>
           <TeamTaskPlanEditor

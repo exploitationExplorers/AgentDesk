@@ -1,3 +1,4 @@
+import { PostgresTeamMemoryIndex } from "./services/team-memory-index";
 import { loadTeamImports } from "./services/team-import-connector";
 import { readFileSync, mkdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
@@ -37,17 +38,38 @@ if (publicOrigin) {
     throw new Error("TEAM_PUBLIC_ORIGIN must be an HTTPS origin");
 } else if (process.env.NODE_ENV === "production")
   throw new Error("TEAM_PUBLIC_ORIGIN is required in production");
+const memoryUrl = process.env.TEAM_MEMORY_DATABASE_URL;
+const embeddingModel = process.env.TEAM_MEMORY_OLLAMA_MODEL;
+const memoryIndex = memoryUrl
+  ? new PostgresTeamMemoryIndex(
+      memoryUrl,
+      embeddingModel
+        ? {
+            ollamaBaseUrl: "http://127.0.0.1:11434",
+            ollamaModel: embeddingModel,
+          }
+        : {},
+    )
+  : undefined;
+if (memoryIndex)
+  await memoryIndex.initialize().catch(() => {
+    throw new Error("Team memory index initialization failed");
+  });
 const teamService = new TeamService(
   database.db,
   undefined,
   loadTeamImageConnector(process.env.TEAM_IMAGE_CONNECTOR_FILE),
   loadTeamOrderConnector(process.env.TEAM_ORDER_CONNECTOR_FILE),
   loadTeamImports(process.env.TEAM_IMPORT_CONNECTOR_FILE),
+  memoryIndex,
 );
 const fileCommandModel = loadTeamCommandModel(process.env.TEAM_PLANNER_FILE);
+const approvedPlannerBaseUrl = process.env.TEAM_MANAGED_PLANNER_BASE_URL;
 const plannerConfig = new TeamPlannerConfigService(
   sqliteDocuments<TeamPlannerConfigRecord>(database.db, "team_planner_configs"),
   fileCommandModel,
+  undefined,
+  approvedPlannerBaseUrl ? new URL(approvedPlannerBaseUrl) : null,
 );
 const planner = new TeamCommandPlanner(teamService, plannerConfig.createCommandModel());
 const automations = new TeamAutomations(
@@ -84,6 +106,7 @@ const shutdown = () => {
   stopping = true;
   clearInterval(cronTimer);
   server.close(() => {
+    void memoryIndex?.close();
     database.close();
   });
 };

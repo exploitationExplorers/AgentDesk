@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { TeamAccountAuthResult, type TeamSession } from "@agentdesk/shared";
 import { teamErrorMessage, teamRequest } from "../team-api";
+import { readTeamInviteLink } from "../team-invite-link";
 
 export function TeamAccountAuthForm({
   invite,
@@ -16,8 +17,10 @@ export function TeamAccountAuthForm({
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
-  const [inviteCode, setInviteCode] = useState(invite ?? "");
+  const [inviteLink, setInviteLink] = useState("");
   const [emptyNotice, setEmptyNotice] = useState(false);
+  const inviteCode = invite ?? readTeamInviteLink(inviteLink, window.location.origin);
+  const canSubmit = mode === "login" || Boolean(inviteCode);
 
   const submit = useMutation({
     mutationFn: async () => {
@@ -43,7 +46,7 @@ export function TeamAccountAuthForm({
       className="mt-4 space-y-2.5 border-t border-white/10 pt-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!submit.isPending) submit.mutate();
+        if (canSubmit && !submit.isPending) submit.mutate();
       }}
     >
       <div className="flex items-center justify-between gap-2 text-xs">
@@ -100,15 +103,25 @@ export function TeamAccountAuthForm({
         autoComplete={mode === "login" ? "current-password" : "new-password"}
         className="w-full rounded-xl border border-white/12 bg-white/5 px-3 py-2 text-xs text-white"
       />
-      {mode === "register" && (
+      {mode === "register" && invite && (
+        <p className="text-xs text-emerald-200">{t("joinForm.linkDetected")}</p>
+      )}
+      {mode === "register" && !invite && (
         <input
-          aria-label={t("portal.auth.inviteCode")}
-          placeholder={t("portal.auth.inviteCode")}
-          value={inviteCode}
-          onChange={(event) => setInviteCode(event.target.value)}
+          type="url"
+          aria-label={t("joinForm.link")}
+          placeholder={t("joinForm.link")}
+          value={inviteLink}
+          onChange={(event) => setInviteLink(event.target.value)}
           required
+          autoComplete="off"
+          spellCheck={false}
+          aria-invalid={Boolean(inviteLink && !inviteCode)}
           className="w-full rounded-xl border border-white/12 bg-white/5 px-3 py-2 font-mono text-xs text-white"
         />
+      )}
+      {mode === "register" && !invite && inviteLink && !inviteCode && (
+        <p className="text-xs text-rose-300">{t("joinForm.invalidLink")}</p>
       )}
 
       {submit.error && (
@@ -122,7 +135,11 @@ export function TeamAccountAuthForm({
         </p>
       )}
 
-      <button type="submit" disabled={submit.isPending} className="team-portal-primary">
+      <button
+        type="submit"
+        disabled={!canSubmit || submit.isPending}
+        className="team-portal-primary"
+      >
         {t(mode === "login" ? "portal.auth.loginSubmit" : "portal.auth.registerSubmit")}
       </button>
     </form>

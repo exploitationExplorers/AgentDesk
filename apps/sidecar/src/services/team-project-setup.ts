@@ -25,6 +25,7 @@ const GitHubHead = z.tuple([z.object({ sha: TeamRevision })]);
 export interface ProjectSetupGrant {
   id: string;
   expiresAt: number;
+  configurePlanner?: boolean;
 }
 
 export class TeamProjectSetup {
@@ -35,7 +36,7 @@ export class TeamProjectSetup {
     private readonly grants: AsyncDocumentRepository<ProjectSetupGrant>,
   ) {}
 
-  issue() {
+  issue(options: { configurePlanner?: boolean } = {}) {
     return this.business
       .transaction(async () => {
         for (const grant of await this.grants.list()) {
@@ -43,7 +44,7 @@ export class TeamProjectSetup {
         }
         const code = randomBytes(32).toString("base64url");
         const expiresAt = Date.now() + SETUP_TTL_MS;
-        await this.grants.put({ id: setupCodeDigest(code), expiresAt });
+        await this.grants.put({ id: setupCodeDigest(code), expiresAt, ...options });
         return { code, expiresAt: new Date(expiresAt).toISOString() };
       })
       .immediate();
@@ -74,15 +75,15 @@ export class TeamProjectSetup {
       .immediate();
   }
 
-  async isGrantActive(code: string): Promise<boolean> {
-    if (!code.trim()) return false;
+  async findActiveGrant(code: string): Promise<ProjectSetupGrant | undefined> {
+    if (!code.trim()) return undefined;
     const grant = await this.grants.get(setupCodeDigest(code));
-    return Boolean(grant && grant.expiresAt > Date.now());
+    return grant && grant.expiresAt > Date.now() ? grant : undefined;
   }
 
   private async requireActive(code: string) {
-    const grant = await this.grants.get(setupCodeDigest(code));
-    if (!grant || grant.expiresAt <= Date.now()) {
+    const grant = await this.findActiveGrant(code);
+    if (!grant) {
       throw new AppError(ErrorCode.Unauthorized, "TEAM_PROJECT_SETUP_EXPIRED");
     }
     return grant;

@@ -8,6 +8,7 @@ import { colors, teamLayout as layout } from "./team-layout";
 import { useTeamProject } from "./use-team-project";
 import { useTeamApprovals } from "./use-team-approvals";
 import { TeamApprovals } from "./TeamApprovals";
+import { TeamMemoryPanel } from "./TeamMemoryPanel";
 import { ProjectBanner } from "./ProjectBanner";
 import { TaskActivity, TaskHistory } from "./TaskActivity";
 import { TaskFollowUp } from "./TaskFollowUp";
@@ -16,6 +17,7 @@ import brand from "./assets/brand.png";
 const tabs = [
   ["overview", "layers"],
   ["tasks", "activity"],
+  ["memory", "book-open"],
   ["review", "shield"],
 ] as const;
 type Tab = (typeof tabs)[number][0];
@@ -168,7 +170,7 @@ export function TeamProject({
           </>
         )}
         {detail &&
-          tab !== "tasks" &&
+          (tab === "overview" || tab === "review") &&
           (canReview ? (
             <TeamApprovals
               approvals={approvals}
@@ -178,7 +180,10 @@ export function TeamProject({
           ) : (
             !overview && <Text style={layout.muted}>{labels.ownerOnly}</Text>
           ))}
-        {detail && tab !== "review" && !taskId && (
+        {detail && tab === "memory" && (
+          <TeamMemoryPanel connection={connection} disabled={locked} onExpired={onExpired} />
+        )}
+        {detail && (tab === "overview" || tab === "tasks") && !taskId && (
           <View>
             <View style={layout.spread}>
               <Text accessibilityRole="header" style={overview ? layout.heading : layout.title}>

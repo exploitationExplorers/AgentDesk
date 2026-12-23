@@ -1,7 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { Check, CornerUpLeft, ExternalLink, Loader2 } from "lucide-react";
 import { memo, useState } from "react";
-import type { Approval, CollaborationMessage } from "@agentdesk/shared";
+import {
+  inboxTargets,
+  inboxMemberId,
+  type Approval,
+  type CollaborationMessage,
+} from "@agentdesk/shared";
 import { Markdown } from "../../components/Markdown";
 import { RunningLightBorder } from "../../components/execution-light/ExecutionLight";
 import { api } from "../../lib/api";
@@ -9,6 +15,7 @@ import { http } from "../../lib/http";
 import { SavedSteps } from "../chat/Steps";
 import { CollaborationAvatar } from "./CollaborationAvatar";
 import { collaborationError, collaborationRoleLabels } from "./CollaborationDialogs";
+import { localInboxSeatFromAuthor } from "./local-inbox";
 
 function evidenceUrl(value: string): URL | null {
   try {
@@ -32,15 +39,24 @@ export const CollaborationMessageRow = memo(function CollaborationMessageRow({
   message,
   reply,
   memberNames,
+  localInbox = false,
   onReply,
 }: {
   message: CollaborationMessage;
   reply?: CollaborationMessage;
   memberNames: ReadonlyMap<string, string>;
+  localInbox?: boolean;
   onReply: (message: CollaborationMessage) => void;
 }) {
+  const { t, i18n } = useTranslation("team");
   const owner = message.author.kind === "owner";
   const time = new Date(message.createdAt);
+  const seat = localInbox ? localInboxSeatFromAuthor(message.author) : null;
+  const roleLabel = seat
+    ? t(`discussion.localInbox.roles.${seat}`)
+    : message.role
+      ? collaborationRoleLabels[message.role]
+      : null;
   if (message.author.kind === "system")
     return <div className="cc-system-message">{message.content}</div>;
   return (
@@ -55,13 +71,14 @@ export const CollaborationMessageRow = memo(function CollaborationMessageRow({
       />
       <div className="cc-message-content">
         <div className="cc-who">
-          <b>{owner ? "你" : message.author.name}</b>
+          <b>{owner ? t("discussion.localInbox.you") : message.author.name}</b>
+          {localInbox ? <span className="font-mono">#{message.seq}</span> : null}
           <span>
             {Number.isNaN(time.getTime())
               ? ""
-              : time.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}
+              : time.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" })}
           </span>
-          {message.role ? <span>{collaborationRoleLabels[message.role]}</span> : null}
+          {roleLabel ? <span>{roleLabel}</span> : null}
         </div>
         <div className="cc-bubble">
           {message.status === "streaming" ? <RunningLightBorder active color="#9270be" /> : null}
@@ -121,6 +138,15 @@ export const CollaborationMessageRow = memo(function CollaborationMessageRow({
           </div>
         ) : null}
         <div className="cc-message-foot">
+          {localInbox && owner ? (
+            <span>
+              {t("discussion.localInbox.queuedLabel", {
+                names: inboxTargets(message, reply)
+                  .map((target) => memberNames.get(inboxMemberId(target)) ?? target)
+                  .join(" / "),
+              })}
+            </span>
+          ) : null}
           {message.status === "failed" ? (
             <span className="cc-error">这条回复未完成</span>
           ) : message.status === "cancelled" ? (

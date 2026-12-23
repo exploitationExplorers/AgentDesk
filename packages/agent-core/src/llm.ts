@@ -12,7 +12,7 @@ export const DEFAULT_CONTEXT_WINDOW = 32_768;
 export interface ProviderEndpoint {
   id: string;
   name: string;
-  api: ProviderApi;
+  api: ProviderApi | "openai-responses";
   baseUrl: string;
   modelLimits?: Record<string, ModelLimits>;
 }

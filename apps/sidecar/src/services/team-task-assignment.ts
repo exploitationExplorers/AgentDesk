@@ -110,7 +110,9 @@ export function assignTeamTaskPlan(record: TaskAssignmentRecord, plan: TeamTaskP
         !member ||
         !teamCan(record.room, member, "runner") ||
         member.executor !== matchedExecutor ||
-        !repositoryWorkerAvailable(member, repositoryId, Date.now())
+        !repositoryWorkerAvailable(member, repositoryId, Date.now(), {
+          requiredTool: assignment.requiredCheck,
+        })
       ) {
         throw new AppError(ErrorCode.Conflict, "TEAM_WORKER_CHANGED");
       }

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vite-plus/test";
-import { matchTeamWorkers, teamRepositories } from "@agentdesk/shared";
+import { matchTeamSteps, matchTeamWorkers, teamRepositories } from "@agentdesk/shared";
 import { openDatabase } from "../src/db/client";
 import { TeamService } from "../src/services/team";
 
@@ -69,6 +69,110 @@ it("routes by repository, rejects a stale batch atomically and replays a committ
     expect((await service.detail(owner)).tasks).toHaveLength(2);
   } finally {
     vi.useRealTimers();
+    database.close();
+  }
+});
+
+it("binds checks to the right checkout and gates downstream work on a reviewed delivery", async () => {
+  const database = openDatabase(":memory:");
+  try {
+    const service = new TeamService(database.db);
+    const web = "https://example.test/web.git";
+    const api = "https://example.test/api.git";
+    const baseRevision = "e".repeat(40);
+    const session = await service.create({
+      ownerName: "Owner",
+      name: "Shop",
+      goal: "Checkout",
+      repository: web,
+      baseRevision,
+      additionalRepositories: [{ name: "API", repository: api, baseRevision }],
+    });
+    const owner = await service.authenticate(session.token);
+    const member = await service.authenticate(
+      (await service.join({ code: (await service.invite(owner)).code, name: "Developer" })).token,
+    );
+    async function pair(actor: typeof owner, name: string) {
+      return service.authenticate(
+        (await service.pair({ code: (await service.pairCode(actor)).code, name })).token,
+      );
+    }
+    const worker = await pair(member, "Backend");
+    const client = await pair(owner, "Frontend");
+    const heartbeat = (repository: string, tool: string) => ({
+      repository,
+      capabilities: { runnerVersion: "1", executorKind: "custom", tools: [tool] },
+    });
+    await service.claim(worker, heartbeat(api, "pytest"));
+    await service.claim(worker, heartbeat(web, "eslint"));
+    await service.claim(client, heartbeat(web, "vitest"));
+    const message = await service.message(owner, {
+      content: "Update contract and client",
+      requestId: randomUUID(),
+    });
+    const detail = await service.detail(owner);
+    const repositories = teamRepositories(detail.room).reverse();
+    const checks = ["pytest", "vitest"];
+    const matches = matchTeamSteps(repositories, detail.members, [], Date.now(), (position) => ({
+      requiredTool: checks[position],
+    }));
+    expect(matches.get(0)?.id).toBe(member.memberId);
+    expect(matches.get(1)?.id).toBe(owner.memberId);
+    expect(
+      matchTeamSteps(repositories, detail.members, [], Date.now(), { requiredTool: "pytest" }).has(
+        1,
+      ),
+    ).toBe(false);
+    const plan = {
+      requestId: randomUUID(),
+      sourceMessageId: message.id,
+      assignments: repositories.map((repo, position) => ({
+        title: repo.name,
+        instructions: message.content,
+        acceptance: ["Tests pass"],
+        repositoryId: repo.id,
+        assigneeId: matches.get(position)?.id,
+        matchedExecutor: matches.get(position)?.executor,
+        requiredCheck: checks[position],
+        prerequisitePositions: position ? [0] : [],
+      })),
+    };
+    await service.claim(client, heartbeat(web, "lint"));
+    await expect(service.confirmTaskPlan(owner, plan)).rejects.toThrow("TEAM_WORKER_CHANGED");
+    expect((await service.detail(owner)).tasks).toHaveLength(0);
+    await service.claim(client, heartbeat(web, "vitest"));
+    const [upstream, downstream] = await service.confirmTaskPlan(owner, plan);
+    await service.control(owner, downstream!.id, { action: "accept" });
+    await service.control(member, upstream!.id, { action: "accept" });
+    expect(await service.claim(worker, { repository: api })).toBeNull();
+    const submit = async (name: string) => {
+      const lease = await service.claim(worker, heartbeat(api, "pytest"));
+      await service.submit(worker, upstream!.id, {
+        lease: lease!.lease,
+        delivery: {
+          revision: "a".repeat(40),
+          summary: "Changed contract",
+          checks: [{ name, exitCode: 0 }],
+        },
+      });
+    };
+    const approve = () =>
+      service.review(owner, upstream!.id, { action: "approve", note: "Checked delivery" });
+    await submit("lint");
+    await expect(approve()).rejects.toThrow();
+    await service.review(owner, upstream!.id, { action: "revise", note: "Run pytest" });
+    await service.control(member, upstream!.id, { action: "accept" });
+    await submit("pytest");
+    expect(await service.claim(client, heartbeat(web, "vitest"))).toBeNull();
+    await approve();
+    const next = await service.claim(client, heartbeat(web, "vitest"));
+    expect(next?.task.id).toBe(downstream!.id);
+    expect(next?.task).not.toHaveProperty("requiredCheck");
+    expect(next?.dependencies[0]).not.toHaveProperty("requiredCheck");
+    expect((await service.detail(client)).tasks[0]).not.toHaveProperty("requiredCheck");
+    expect((await service.detail(owner)).tasks[0]?.requiredCheck).toBe("pytest");
+    expect(next?.dependencies[0]?.delivery?.checks[0]?.name).toBe("pytest");
+  } finally {
     database.close();
   }
 });

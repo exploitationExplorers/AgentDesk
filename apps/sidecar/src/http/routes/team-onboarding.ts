@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
+import type { Context } from "hono";
 import { AppError, ErrorCode } from "@agentdesk/shared";
 import type { TeamService } from "../../services/team";
 import type { TeamPlannerConfigService } from "../../services/team-planner-config";
@@ -18,19 +19,21 @@ export function teamOnboardingRoutes(
 ) {
   const app = new Hono();
 
-  const authorize = async (headers: {
-    adminHeader?: string;
-    setupCode?: string;
-    authorization?: string;
-  }): Promise<{ roomId?: string }> => {
-    if (options.adminKey && safeEqual(headers.adminHeader ?? "", options.adminKey)) {
-      return {};
+  const authorize = async (
+    context: Context,
+  ): Promise<{ roomId?: string; managePlanner: boolean }> => {
+    const adminHeader = context.req.header("x-team-admin-key");
+    const setupCode = context.req.header("x-team-setup-code");
+    const authorization = context.req.header("authorization");
+    if (options.adminKey && safeEqual(adminHeader ?? "", options.adminKey)) {
+      return { managePlanner: true };
     }
-    if (headers.setupCode && (await service.projectSetup.isGrantActive(headers.setupCode))) {
-      return {};
+    if (setupCode) {
+      const grant = await service.projectSetup.findActiveGrant(setupCode);
+      if (grant) return { managePlanner: grant.configurePlanner === true };
     }
-    if (headers.authorization?.startsWith("Bearer ")) {
-      const actor = await service.authenticate(headers.authorization.slice(7));
+    if (authorization?.startsWith("Bearer ")) {
+      const actor = await service.authenticate(authorization.slice(7));
       if (actor.kind !== "human" || actor.deviceId) {
         throw new AppError(ErrorCode.Forbidden, "TEAM_OWNER_REQUIRED");
       }
@@ -38,45 +41,51 @@ export function teamOnboardingRoutes(
       if (detail.me.role !== "owner") {
         throw new AppError(ErrorCode.Forbidden, "TEAM_OWNER_REQUIRED");
       }
-      return { roomId: detail.room.id };
+      return { roomId: detail.room.id, managePlanner: !options.adminKey };
     }
-    if (options.allowLocalNoAdmin) return {};
+    if (options.allowLocalNoAdmin) return { managePlanner: true };
     throw new AppError(ErrorCode.Unauthorized, "需要团队管理员或项目负责人授权");
   };
 
+  const canConfigure = (principal: { managePlanner: boolean }) =>
+    principal.managePlanner && plannerConfig.managementEnabled;
+  const requirePlannerAdmin = async (context: Context) => {
+    if (!canConfigure(await authorize(context))) {
+      throw new AppError(ErrorCode.Forbidden, "TEAM_PLANNER_ADMIN_REQUIRED");
+    }
+  };
+
   app.get("/planner", async (c) => {
-    const ctx = await authorize({
-      adminHeader: c.req.header("x-team-admin-key"),
-      setupCode: c.req.header("x-team-setup-code"),
-      authorization: c.req.header("authorization"),
+    const principal = await authorize(c);
+    const editable = canConfigure(principal);
+    return c.json({
+      ...(await plannerConfig.status(principal.roomId)),
+      canConfigure: editable,
+      approvedBaseUrl: editable ? plannerConfig.approvedEndpoint : undefined,
     });
-    return c.json(await plannerConfig.status(ctx.roomId));
   });
 
   app.post("/planner", async (c) => {
-    await authorize({
-      adminHeader: c.req.header("x-team-admin-key"),
-      setupCode: c.req.header("x-team-setup-code"),
-      authorization: c.req.header("authorization"),
+    await requirePlannerAdmin(c);
+    return c.json({
+      ...(await plannerConfig.save(await c.req.json())),
+      canConfigure: true,
+      approvedBaseUrl: plannerConfig.approvedEndpoint,
     });
-    return c.json(await plannerConfig.save(await c.req.json()));
   });
 
   app.post("/planner/test", async (c) => {
-    await authorize({
-      adminHeader: c.req.header("x-team-admin-key"),
-      setupCode: c.req.header("x-team-setup-code"),
-      authorization: c.req.header("authorization"),
-    });
+    await requirePlannerAdmin(c);
     return c.json(await plannerConfig.testConnection(await c.req.json(), c.req.raw.signal));
   });
 
+  app.post("/planner/models", async (c) => {
+    await requirePlannerAdmin(c);
+    return c.json(await plannerConfig.listModels(await c.req.json(), c.req.raw.signal));
+  });
+
   app.post("/discover-repos", async (c) => {
-    await authorize({
-      adminHeader: c.req.header("x-team-admin-key"),
-      setupCode: c.req.header("x-team-setup-code"),
-      authorization: c.req.header("authorization"),
-    });
+    await authorize(c);
     return c.json(
       await discoverTeamRepositories(
         await c.req.json(),

@@ -10,6 +10,7 @@
     "pnpm": ">=10"
   },
   "scripts": {
+    "duo": "node --import tsx apps/sidecar/scripts/duo.ts",
     "dev": "turbo run dev --parallel --filter=@agentdesk/sidecar --filter=@agentdesk/desktop",
     "dev:sidecar": "pnpm --filter @agentdesk/sidecar dev",
     "dev:web": "pnpm --filter @agentdesk/desktop dev",

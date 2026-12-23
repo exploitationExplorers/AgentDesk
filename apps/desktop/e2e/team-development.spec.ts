@@ -34,6 +34,8 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
   await page.getByRole("button", { name: "邀请成员", exact: true }).click();
   const invite = page.getByRole("dialog", { name: "邀请团队成员" });
   const link = await invite.getByLabel("项目邀请链接").inputValue();
+  expect(new URL(link).hash).toMatch(/invite=[A-Za-z0-9_-]{43}$/);
+  await expect(invite.getByRole("button", { name: "复制邀请链接" })).toBeEnabled();
   await invite.getByRole("button", { name: "关闭", exact: true }).click();
   const context = await browser.newContext({ viewport: { width: 1360, height: 860 } });
   const friend = await context.newPage();
@@ -41,6 +43,9 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
   try {
     await friend.goto(link);
     const join = friend.getByRole("dialog", { name: "加入团队项目" });
+    await expect(join.getByText("已识别邀请链接")).toBeVisible();
+    await expect(join.getByRole("textbox")).toHaveCount(1);
+    await expect(join.getByLabel("你的名字")).toBeFocused();
     await join.getByLabel("你的名字").fill("朋友的 Codex");
     await join.getByRole("button", { name: "确认加入", exact: true }).click();
     await expect(join).not.toBeVisible();

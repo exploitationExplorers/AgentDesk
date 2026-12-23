@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { migrateMemoryOsDatabase } from "./memory-os-migrations";
 
 const ORPHAN_CLEANUP = "migration:orphaned-summaries-v1";
 
@@ -84,6 +85,7 @@ export function migrateMemoryDatabase(raw: Database.Database): void {
         ON memory_summaries(namespace, kind, status, updated_at);
     `);
     removeOrphanedSummaries(raw);
+    migrateMemoryOsDatabase(raw);
   });
   migrate.immediate();
 }

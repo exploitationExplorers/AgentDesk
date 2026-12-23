@@ -10,6 +10,7 @@ import { cliTranslation } from "../i18n/i18n.js";
 import { question } from "../terminal.js";
 import { teamRequest, type TeamConnection } from "./client.js";
 import { registerTeamDelivery } from "./delivery.js";
+import { taskMemoryReader } from "./task-memory.js";
 import { executionReporter } from "./execution.js";
 import { executeTeamTask, localTeamConfig, type LocalTeamRunner } from "./runner.js";
 import { gitCommand, readTeamCheckout } from "./checkout.js";
@@ -86,6 +87,7 @@ async function runTeamClaim(
   const timer = setInterval(() => void heartbeat(), 10_000);
   const secrets = [
     connection.token,
+    claim.lease,
     ...Object.entries(process.env)
       .filter(([key]) => /key|token|password|secret/i.test(key))
       .map(([, value]) => value ?? ""),
@@ -108,11 +110,26 @@ async function runTeamClaim(
   let delivery: TeamDelivery | undefined;
   try {
     const context = await request<TeamDetail>("/room");
+    const readMemory = claim.taskMemory ? taskMemoryReader(connection, claim) : undefined;
     delivery = await executeTeamTask({
       claim,
       repo,
       config,
       signal,
+      readMemory: readMemory
+        ? async (requestSignal) => {
+            const snapshot = await readMemory(requestSignal);
+            if (config.shareExecution)
+              reporter.emit({
+                kind: "notice",
+                text: translate("memoryRead", {
+                  sources: snapshot.knowledge?.references.length ?? 0,
+                  handoffs: snapshot.handoffs.length,
+                }),
+              });
+            return snapshot;
+          }
+        : undefined,
       readKnowledge: claim.taskKnowledge
         ? async () => {
             const response = await teamRequest<unknown>(

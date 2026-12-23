@@ -47,14 +47,18 @@ export interface RepoDiscoveryDeps {
   complete?: typeof completeTextResult;
 }
 
-function parseProfileUrl(rawUrl: string): { provider: TeamRepoProvider; owner: string } {
+function parseRepositoryTarget(rawUrl: string) {
   const url = new URL(rawUrl);
   const provider: TeamRepoProvider = url.host === "gitee.com" ? "gitee" : "github";
-  const owner = url.pathname.split("/").filter(Boolean)[0];
+  const [owner, path] = url.pathname.split("/").filter(Boolean);
   if (!owner || !/^[a-z0-9._-]+$/i.test(owner)) {
     throw new AppError(ErrorCode.BadRequest, "TEAM_REPO_PROFILE_INVALID");
   }
-  return { provider, owner };
+  const repository = path?.replace(/\.git$/i, "");
+  if (path && (!repository || repository === "." || repository === "..")) {
+    throw new AppError(ErrorCode.BadRequest, "TEAM_REPO_PROFILE_INVALID");
+  }
+  return { provider, owner, repository };
 }
 
 async function fetchJson(
@@ -74,135 +78,92 @@ async function fetchJson(
   return { status: res.status, data: (await res.json()) as unknown };
 }
 
-function normalizeGitUrl(raw: string): string {
-  const clean = raw.replace(/\/+$/, "");
-  return clean.endsWith(".git") ? clean : `${clean}.git`;
-}
-
-async function listProviderRepos(
+function providerRequest(
   provider: TeamRepoProvider,
-  owner: string,
   accessToken: string | undefined,
   send: typeof fetch,
   signal?: AbortSignal,
-): Promise<RawRepoCandidate[]> {
-  if (provider === "github") {
-    const headers: Record<string, string> = {
-      Accept: "application/vnd.github+json",
-      "User-Agent": "AgentDesk-Team",
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-    };
-    const orgRes = await fetchJson(
-      `https://api.github.com/orgs/${encodeURIComponent(owner)}/repos?per_page=25&sort=updated`,
-      headers,
+) {
+  const github = provider === "github";
+  const origin = github ? "https://api.github.com" : "https://gitee.com/api/v5";
+  return (path: string) => {
+    const endpoint = new URL(origin + path);
+    if (!github && accessToken) endpoint.searchParams.set("access_token", accessToken);
+    return fetchJson(
+      endpoint.href,
+      {
+        Accept: github ? "application/vnd.github+json" : "application/json",
+        "User-Agent": "AgentDesk-Team",
+        ...(github && accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
       send,
       signal,
     );
-    const res =
-      orgRes.status === 200
-        ? orgRes
-        : await fetchJson(
-            `https://api.github.com/users/${encodeURIComponent(owner)}/repos?per_page=25&sort=updated`,
-            headers,
-            send,
-            signal,
-          );
-    if (res.status !== 200 || !Array.isArray(res.data)) {
-      throw new AppError(ErrorCode.IntegrationFailed, "TEAM_REPO_DISCOVERY_FAILED");
-    }
-    return res.data
-      .flatMap((item) => {
-        const parsed = GitHubRepoSchema.safeParse(item);
-        return parsed.success && !parsed.data.archived ? [parsed.data] : [];
-      })
-      .slice(0, MAX_DISCOVERED)
-      .map((data) => ({
-        name: data.name,
-        fullName: data.full_name,
-        repository: normalizeGitUrl(data.clone_url ?? data.html_url),
-        defaultBranch: data.default_branch,
-        description: (data.description ?? "").slice(0, 500),
-        language: (data.language ?? "Unknown").slice(0, 80),
-        archived: Boolean(data.archived),
-      }));
-  }
+  };
+}
 
-  const queryToken = accessToken ? `&access_token=${encodeURIComponent(accessToken)}` : "";
-  const headers = { Accept: "application/json", "User-Agent": "AgentDesk-Team" };
-  const orgRes = await fetchJson(
-    `https://gitee.com/api/v5/orgs/${encodeURIComponent(owner)}/repos?per_page=25&sort=updated${queryToken}`,
-    headers,
-    send,
-    signal,
-  );
-  const res =
-    orgRes.status === 200
-      ? orgRes
-      : await fetchJson(
-          `https://gitee.com/api/v5/users/${encodeURIComponent(owner)}/repos?per_page=25&sort=updated${queryToken}`,
-          headers,
-          send,
-          signal,
-        );
-  if (res.status !== 200 || !Array.isArray(res.data)) {
-    throw new AppError(ErrorCode.IntegrationFailed, "TEAM_REPO_DISCOVERY_FAILED");
-  }
-  return res.data
-    .flatMap((item) => {
-      const parsed = GiteeRepoSchema.safeParse(item);
-      return parsed.success ? [parsed.data] : [];
-    })
-    .slice(0, MAX_DISCOVERED)
-    .map((data) => ({
-      name: data.name,
+async function listOwnedRepos(
+  request: ReturnType<typeof providerRequest>,
+  owner: string,
+): Promise<{ status: number; data: unknown }> {
+  const suffix = `/${encodeURIComponent(owner)}/repos?per_page=25&sort=updated`;
+  const organization = await request(`/orgs${suffix}`);
+  return organization.status === 200 ? organization : request(`/users${suffix}`);
+}
+
+function listAccessibleRepos(
+  request: ReturnType<typeof providerRequest>,
+  provider: TeamRepoProvider,
+) {
+  const affiliations = ["owner", "collaborator", "organization_member"];
+  if (provider === "gitee") affiliations.push("enterprise_member");
+  return request(`/user/repos?per_page=100&sort=updated&affiliation=${affiliations.join(",")}`);
+}
+
+function parseCandidate(item: unknown, provider: TeamRepoProvider): RawRepoCandidate[] {
+  const schema = provider === "github" ? GitHubRepoSchema : GiteeRepoSchema;
+  const parsed = schema.safeParse(item);
+  if (!parsed.success || ("archived" in parsed.data && parsed.data.archived)) return [];
+  const data = parsed.data;
+  const [owner, repo, ...rest] = data.full_name.split("/");
+  if (
+    !owner ||
+    !repo ||
+    rest.length ||
+    [owner, repo].some((part) => !/^[\w.-]+$/.test(part) || part === "." || part === "..")
+  )
+    return [];
+  return [
+    {
+      name: data.name.slice(0, 120),
       fullName: data.full_name,
-      repository: normalizeGitUrl(data.html_url),
-      defaultBranch: data.default_branch,
+      repository: `https://${provider}.com/${owner}/${repo}.git`,
+      defaultBranch: data.default_branch.slice(0, 120),
       description: (data.description ?? "").slice(0, 500),
       language: (data.language ?? "Unknown").slice(0, 80),
       archived: false,
-    }));
+    },
+  ];
 }
 
 async function resolveHeadSha(
-  provider: TeamRepoProvider,
-  fullName: string,
-  accessToken: string | undefined,
-  send: typeof fetch,
-  signal?: AbortSignal,
+  request: ReturnType<typeof providerRequest>,
+  candidate: RawRepoCandidate,
+  signal: AbortSignal | undefined,
 ): Promise<string | undefined> {
-  const [owner, repo] = fullName.split("/");
-  if (!owner || !repo) return undefined;
   try {
-    if (provider === "github") {
-      const res = await fetchJson(
-        `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits?per_page=1`,
-        {
-          Accept: "application/vnd.github+json",
-          "User-Agent": "AgentDesk-Team",
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-        },
-        send,
-        signal,
-      );
-      return res.status === 200 ? CommitHeadList.parse(res.data)[0]?.sha : undefined;
-    }
-    const tokenPart = accessToken ? `&access_token=${encodeURIComponent(accessToken)}` : "";
-    const res = await fetchJson(
-      `https://gitee.com/api/v5/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits?per_page=1${tokenPart}`,
-      { Accept: "application/json", "User-Agent": "AgentDesk-Team" },
-      send,
-      signal,
-    );
+    const branch = encodeURIComponent(candidate.defaultBranch);
+    const res = await request(`/repos/${candidate.fullName}/commits?per_page=1&sha=${branch}`);
     return res.status === 200 ? CommitHeadList.parse(res.data)[0]?.sha : undefined;
   } catch {
+    signal?.throwIfAborted();
     return undefined;
   }
 }
 
 /**
- * Discovers repositories from a GitHub or Gitee user/organization profile,
- * resolves each default branch HEAD SHA, and ranks relevance against project goals.
+ * Finds a specific repository or lists candidates from the requested account scope.
+ * Each result includes the HEAD of its default branch.
  */
 export async function discoverTeamRepositories(
   rawInput: unknown,
@@ -210,19 +171,43 @@ export async function discoverTeamRepositories(
   signal?: AbortSignal,
 ): Promise<TeamRepoDiscoveryResult> {
   const input = TeamRepoDiscoveryInput.parse(rawInput);
-  const send = deps.send ?? fetch;
-  const { provider, owner } = parseProfileUrl(input.profileUrl);
-  const rawRepos = await listProviderRepos(provider, owner, input.accessToken, send, signal);
+  const { provider, owner, repository } = parseRepositoryTarget(input.profileUrl);
+  const request = providerRequest(provider, input.accessToken, deps.send ?? fetch, signal);
+  if (input.scope === "accessible" && !repository && !input.accessToken) {
+    throw new AppError(ErrorCode.BadRequest, "TEAM_REPO_ACCESS_TOKEN_REQUIRED");
+  }
+  const lookupError = repository ? "TEAM_REPO_LOOKUP_UNAVAILABLE" : "TEAM_REPO_DISCOVERY_FAILED";
+  const response = await (
+    repository
+      ? request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}`)
+      : input.scope === "accessible"
+        ? listAccessibleRepos(request, provider)
+        : listOwnedRepos(request, owner)
+  ).catch(() => {
+    signal?.throwIfAborted();
+    throw new AppError(ErrorCode.IntegrationFailed, lookupError);
+  });
+  if (response.status !== 200 || (!repository && !Array.isArray(response.data))) {
+    throw new AppError(ErrorCode.IntegrationFailed, lookupError);
+  }
+  const rows: unknown[] = repository
+    ? [response.data]
+    : Array.isArray(response.data)
+      ? response.data
+      : [];
+  const rankedCandidates = rows
+    .flatMap((row) => parseCandidate(row, provider))
+    .map((candidate) => ({
+      candidate,
+      heuristic: inferRepoRoleAndScore(candidate, input.projectName ?? "", input.projectGoal ?? ""),
+    }));
+  if (input.scope === "accessible")
+    rankedCandidates.sort((a, b) => b.heuristic.score - a.heuristic.score);
 
   const resolvedEntries = await Promise.all(
-    rawRepos.map(async (repo) => {
-      const sha = await resolveHeadSha(provider, repo.fullName, input.accessToken, send, signal);
+    rankedCandidates.slice(0, MAX_DISCOVERED).map(async ({ candidate: repo, heuristic }) => {
+      const sha = await resolveHeadSha(request, repo, signal);
       if (!sha) return undefined;
-      const heuristic = inferRepoRoleAndScore(
-        repo,
-        input.projectName ?? "",
-        input.projectGoal ?? "",
-      );
       return TeamDiscoveredRepository.parse({
         name: repo.name,
         fullName: repo.fullName,
@@ -240,11 +225,17 @@ export async function discoverTeamRepositories(
   );
 
   const valid = resolvedEntries.filter((item): item is TeamDiscoveredRepository => Boolean(item));
-  const ranked = await rankRepositoriesWithModel(
-    valid,
-    { projectName: input.projectName ?? "", projectGoal: input.projectGoal ?? "" },
-    deps,
-  );
+  if (repository && valid.length === 0)
+    throw new AppError(ErrorCode.IntegrationFailed, lookupError);
+  // Authenticated discovery can include private repository metadata.
+  const ranked =
+    input.accessToken || repository
+      ? { items: valid, aiRanked: false }
+      : await rankRepositoriesWithModel(
+          valid,
+          { projectName: input.projectName ?? "", projectGoal: input.projectGoal ?? "" },
+          deps,
+        );
   const items = [...ranked.items].sort((a, b) => b.score - a.score);
   return TeamRepoDiscoveryResult.parse({ provider, owner, aiRanked: ranked.aiRanked, items });
 }

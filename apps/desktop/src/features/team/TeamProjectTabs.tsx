@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 const views = [
   "chat",
@@ -28,12 +28,30 @@ export function TeamProjectTabs({
   onSelect: (view: TeamProjectView) => void;
 }) {
   const { t } = useTranslation("team");
+  const currentTab = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const tab = currentTab.current;
+    const navigation = tab?.parentElement;
+    if (focused || !tab || !navigation) return;
+    // Resize only the tab strip, without moving a partially edited review below it.
+    const reveal = () => {
+      if (navigation.scrollWidth <= navigation.clientWidth) return;
+      const bounds = navigation.getBoundingClientRect();
+      const item = tab.getBoundingClientRect();
+      if (item.left < bounds.left || item.right > bounds.right)
+        navigation.scrollLeft += item.left - bounds.left + (item.width - bounds.width) / 2;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(navigation);
+    return () => observer.disconnect();
+  }, [focused, selected]);
   return (
     <nav
       className={
         focused
           ? "flex shrink-0 flex-wrap items-center justify-center gap-1 border-b border-white/10 bg-[#101119] p-2 text-xs text-slate-400"
-          : "team-tabs flex-wrap"
+          : "team-tabs flex-wrap max-sm:flex-nowrap! max-sm:justify-start! max-sm:overflow-x-auto max-sm:whitespace-nowrap max-sm:[&_button]:shrink-0"
       }
       aria-label={t("page.projectViews")}
     >
@@ -47,6 +65,7 @@ export function TeamProjectTabs({
                 ? "rounded-lg px-3 py-2 hover:bg-white/5 aria-pressed:bg-violet-200/15 aria-pressed:text-violet-100"
                 : ""
             }
+            ref={selected === view ? currentTab : undefined}
             key={view}
             aria-pressed={selected === view}
             onClick={() => onSelect(view)}

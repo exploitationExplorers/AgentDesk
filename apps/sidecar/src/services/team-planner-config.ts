@@ -4,11 +4,14 @@ import {
   ErrorCode,
   TeamPlannerConfigInput,
   TeamPlannerConfigStatus,
+  TeamPlannerModelsInput,
+  TeamPlannerModelsResult,
   TeamPlannerTestResult,
-  type ProviderApi,
+  type TeamPlannerApi,
 } from "@agentdesk/shared";
 import type { AsyncDocumentRepository } from "./storage/async-ports";
 import type { CommandModel } from "./team-command-planner";
+import { fetchTeamPlannerModels } from "./team-planner-model-catalog";
 import { isBlockedIpAddress } from "./team-openapi-fetch";
 import { isIP } from "node:net";
 
@@ -16,7 +19,7 @@ const DEFAULT_CONFIG_ID = "default";
 
 export interface TeamPlannerConfigRecord {
   id: string;
-  api: ProviderApi;
+  api: TeamPlannerApi;
   baseUrl: string;
   model: string;
   apiKey: string;
@@ -35,6 +38,8 @@ function assertPublicHttpsEndpoint(rawUrl: string): URL {
     url.protocol !== "https:" ||
     url.username ||
     url.password ||
+    url.search ||
+    url.hash ||
     host === "localhost" ||
     host.endsWith(".localhost") ||
     host.endsWith(".local")
@@ -46,6 +51,13 @@ function assertPublicHttpsEndpoint(rawUrl: string): URL {
     throw new AppError(ErrorCode.BadRequest, "TEAM_PLANNER_URL_BLOCKED");
   }
   return url;
+}
+
+function canonicalPlannerUrl(url: URL, api: TeamPlannerApi): URL {
+  const canonical = new URL(url);
+  if (api !== "anthropic-messages" && canonical.pathname === "/") canonical.pathname = "/v1";
+  canonical.pathname = canonical.pathname.replace(/\/+$/, "");
+  return canonical;
 }
 
 function toResolvedModel(record: TeamPlannerConfigRecord, roomId: string): ResolvedModel {
@@ -74,10 +86,41 @@ export class TeamPlannerConfigService {
     private readonly store?: AsyncDocumentRepository<TeamPlannerConfigRecord>,
     private readonly fileFallback?: CommandModel,
     private readonly complete: typeof completeTextResult = completeTextResult,
+    private readonly approvedBaseUrl?: URL | null,
+    private readonly fetchModels = fetchTeamPlannerModels,
   ) {}
 
   private async readManaged(): Promise<TeamPlannerConfigRecord | undefined> {
-    return this.store ? this.store.get(DEFAULT_CONFIG_ID) : this.memRecord;
+    if (!this.managementEnabled) return undefined;
+    const record = this.store ? await this.store.get(DEFAULT_CONFIG_ID) : this.memRecord;
+    if (record && !this.matchesApprovedBaseUrl(new URL(record.baseUrl), record.api)) {
+      return undefined;
+    }
+    return record;
+  }
+
+  get managementEnabled(): boolean {
+    return this.approvedBaseUrl !== null;
+  }
+
+  get approvedEndpoint(): string | undefined {
+    return this.approvedBaseUrl?.href;
+  }
+
+  private matchesApprovedBaseUrl(url: URL, api: TeamPlannerApi): boolean {
+    return (
+      this.approvedBaseUrl !== null &&
+      (!this.approvedBaseUrl ||
+        canonicalPlannerUrl(this.approvedBaseUrl, api).href === canonicalPlannerUrl(url, api).href)
+    );
+  }
+
+  private resolveApprovedBaseUrl(rawUrl: string, api: TeamPlannerApi): URL {
+    const url = canonicalPlannerUrl(assertPublicHttpsEndpoint(rawUrl), api);
+    if (!this.matchesApprovedBaseUrl(url, api)) {
+      throw new AppError(ErrorCode.Forbidden, "TEAM_PLANNER_URL_NOT_APPROVED");
+    }
+    return url;
   }
 
   async status(roomId?: string): Promise<TeamPlannerConfigStatus> {
@@ -107,11 +150,11 @@ export class TeamPlannerConfigService {
 
   async save(raw: unknown): Promise<TeamPlannerConfigStatus> {
     const input = TeamPlannerConfigInput.parse(raw);
-    assertPublicHttpsEndpoint(input.baseUrl);
+    const baseUrl = this.resolveApprovedBaseUrl(input.baseUrl, input.api);
     const record: TeamPlannerConfigRecord = {
       id: DEFAULT_CONFIG_ID,
       api: input.api,
-      baseUrl: input.baseUrl,
+      baseUrl: baseUrl.href,
       model: input.model,
       apiKey: input.apiKey,
       updatedAt: new Date().toISOString(),
@@ -124,12 +167,19 @@ export class TeamPlannerConfigService {
     return this.status();
   }
 
+  async listModels(raw: unknown, signal?: AbortSignal) {
+    const { baseUrl, api, apiKey } = TeamPlannerModelsInput.parse(raw);
+    const endpoint = this.resolveApprovedBaseUrl(baseUrl, api);
+    const models = await this.fetchModels(endpoint, apiKey, signal);
+    return TeamPlannerModelsResult.parse({ models });
+  }
+
   async testConnection(raw: unknown, signal?: AbortSignal): Promise<TeamPlannerTestResult> {
     const input = TeamPlannerConfigInput.parse(raw);
-    assertPublicHttpsEndpoint(input.baseUrl);
+    const baseUrl = this.resolveApprovedBaseUrl(input.baseUrl, input.api);
     const started = Date.now();
     const resolved = toResolvedModel(
-      { ...input, id: DEFAULT_CONFIG_ID, updatedAt: "" },
+      { ...input, baseUrl: baseUrl.href, id: DEFAULT_CONFIG_ID, updatedAt: "" },
       DEFAULT_CONFIG_ID,
     );
     const timeout = AbortSignal.timeout(12_000);
@@ -140,7 +190,7 @@ export class TeamPlannerConfigService {
         systemPrompt: "Reply with OK.",
         prompt: "ping",
         signal: mergedSignal,
-        maxTokens: 16,
+        maxTokens: input.api === "openai-responses" ? 256 : 16,
         maxRetries: 0,
       });
       return TeamPlannerTestResult.parse({

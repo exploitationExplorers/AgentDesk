@@ -1,0 +1,64 @@
+import { TeamMemoryRecallInput } from "@agentdesk/shared";
+import { Hono } from "hono";
+import { z } from "zod";
+import type { TeamActor, TeamService } from "../../services/team";
+import { teamMemoryBrief } from "../../services/team-memory";
+
+export function teamMemoryRoutes(service: TeamService) {
+  const app = new Hono<{ Variables: { actor: TeamActor } }>();
+  app.get("/memory/graph", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await service.knowledge.graph(c.get("actor"), c.req.query()));
+  });
+  app.get("/memory/deadlines", async (c) =>
+    c.json(await service.knowledge.taskDeadlines(c.get("actor"))),
+  );
+  app.post("/memory/deadlines", async (c) =>
+    c.json(await service.knowledge.changeTaskDeadline(c.get("actor"), await c.req.json())),
+  );
+  app.get("/memory/reminders", async (c) =>
+    c.json(await service.knowledge.reminderQueue(c.get("actor"))),
+  );
+  app.post("/memory/reminders/decisions", async (c) =>
+    c.json(await service.knowledge.decideReminder(c.get("actor"), await c.req.json())),
+  );
+  app.get("/memory/experience", async (c) =>
+    c.json(await service.knowledge.experienceQueue(c.get("actor"))),
+  );
+  app.post("/memory/experience/preview", async (c) =>
+    c.json(await service.knowledge.previewExperience(c.get("actor"), await c.req.json())),
+  );
+  app.post("/memory/experience/review", async (c) =>
+    c.json(await service.knowledge.reviewExperience(c.get("actor"), await c.req.json())),
+  );
+  app.post("/memory/recall", async (c) => {
+    const actor = c.get("actor");
+    const input = TeamMemoryRecallInput.parse(await c.req.json());
+    const context = await service.knowledge.contextForCommand(
+      actor,
+      input.query,
+      undefined,
+      input.environment,
+    );
+    return c.json(teamMemoryBrief(await service.detail(actor), input, context));
+  });
+  app.post("/tasks/:id/memory", async (c) =>
+    c.json(
+      await service.taskMemory(
+        c.get("actor"),
+        z.uuid().parse(c.req.param("id")),
+        await c.req.json(),
+      ),
+    ),
+  );
+  app.post("/tasks/:id/knowledge", async (c) =>
+    c.json(
+      await service.taskKnowledge(
+        c.get("actor"),
+        z.uuid().parse(c.req.param("id")),
+        await c.req.json(),
+      ),
+    ),
+  );
+  return app;
+}

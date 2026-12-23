@@ -1,0 +1,110 @@
+{
+  "cases": [
+    [
+      "退款审批",
+      "客户退货后由财务主管审核并原路返款。",
+      "谁批准给买家退钱？",
+      "顾客退货后的款项怎么处理？",
+      "Who signs off on returning money to customers?",
+      "How do we issue refunds after a return?"
+    ],
+    [
+      "仓库补货",
+      "商品库存少于十件时，采购员要向供应商下单。",
+      "货架快空了怎么办？",
+      "剩多少件就得进货？",
+      "When should we replenish our stock?",
+      "Who orders more goods from suppliers when inventory runs low?"
+    ],
+    [
+      "图片上传",
+      "商品封面只接受正方形的 JPEG 文件。",
+      "产品主图需要什么格式？",
+      "封面照片有长宽比要求吗？",
+      "What file format is accepted for product cover photos?",
+      "Can the catalog thumbnail be rectangular?"
+    ],
+    [
+      "出差报销",
+      "员工在外地的住宿费用需要附酒店发票。",
+      "差旅住宿要交哪些凭证？",
+      "住宾馆后怎么向公司要回费用？",
+      "What receipt do I need for my hotel stay?",
+      "How can staff claim accommodation expenses on business trips?"
+    ],
+    [
+      "配送时间",
+      "快递每天傍晚六点停止揽件，次日上午恢复。",
+      "晚上几点之后不能寄包裹？",
+      "物流什么时候收件？",
+      "When is the last parcel pickup?",
+      "Does the courier collect packages in the evening?"
+    ],
+    [
+      "数据备份",
+      "数据库每天凌晨两点创建快照并保存七天。",
+      "历史数据副本能留多久？",
+      "几点执行数据库备份？",
+      "How long do we keep database snapshots?",
+      "At what hour is the nightly backup created?"
+    ],
+    [
+      "Password recovery",
+      "A locked account can be restored using the reset link sent by email.",
+      "How do I regain access if I forgot my login?",
+      "Where does the password reset arrive?",
+      "忘记密码后怎么找回账号？",
+      "登录被锁定后要去邮箱查看什么？"
+    ],
+    [
+      "Release rollback",
+      "If deployment fails, restore the previous stable application build.",
+      "How do we undo a broken rollout?",
+      "Which version do we revert to after a failed release?",
+      "上线失败时要回退到哪个版本？",
+      "发版出错了如何恢复服务？"
+    ],
+    [
+      "Office entry",
+      "Visitors must collect a temporary badge at reception before entering the building.",
+      "How do guests get inside our workplace?",
+      "Where can a visitor pick up an access card?",
+      "外来访客怎样才能进入办公楼？",
+      "临时通行证去哪里领取？"
+    ],
+    [
+      "Meeting notes",
+      "The organizer sends a written summary to attendees after each meeting.",
+      "Who distributes the minutes?",
+      "What do participants receive after a conference?",
+      "会后谁负责发送纪要？",
+      "参会人员散会后会收到什么？"
+    ],
+    [
+      "Annual leave",
+      "Employees submit vacation requests to their manager two weeks in advance.",
+      "How early should I ask for time off?",
+      "Who approves holiday requests?",
+      "请年假需要提前多久？",
+      "员工想休假要找谁申请？"
+    ],
+    [
+      "Invoice delivery",
+      "Electronic invoices are available for download in the billing portal after payment.",
+      "Where is the digital tax receipt?",
+      "How do I get an invoice once I pay?",
+      "付款后在哪里下载电子发票？",
+      "账单中心能拿到开票凭证吗？"
+    ]
+  ],
+  "unrelated": [
+    "太阳系里最大的行星是什么？",
+    "如何给兰花浇水？",
+    "钢琴有哪些调音方法？",
+    "哪种恐龙会飞？",
+    "What is the speed of light?",
+    "How do dolphins communicate underwater?",
+    "How do I bake banana bread?",
+    "What are the rules of chess?"
+  ]
+}

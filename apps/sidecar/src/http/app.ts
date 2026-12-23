@@ -134,7 +134,14 @@ export function createApp(container: Container, options: { webRoot?: string } = 
       auth: teamAuth,
     }),
   );
-  // Both the local sidecar session and the project owner session are required.
+  // Local model access requires both the sidecar session and a project identity.
+  app.post("/api/team/conversation", async (c) => {
+    const { teamToken, input } = z
+      .strictObject({ teamToken: z.string().min(1), input: z.unknown() })
+      .parse(await c.req.json());
+    const actor = await container.team.authenticate(teamToken);
+    return c.json(await planner.converse(actor, input, c.req.raw.signal));
+  });
   app.post("/api/team/proposals", async (c) => {
     const { teamToken, input } = z
       .strictObject({ teamToken: z.string().min(1), input: z.unknown() })

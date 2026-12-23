@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Link } from "@tanstack/react-router";
 import type {
   CollaborationRoom,
@@ -8,6 +9,7 @@ import type {
 import { Badge, Button, Spinner, cn } from "@agentdesk/ui";
 import { Globe, MessageSquarePlus, Plug, Plus, Users } from "lucide-react";
 import { memo } from "react";
+import { isLocalInboxRoom } from "./local-inbox";
 import { MeshDiscoveryPanel } from "./MeshDiscoveryPanel";
 import { MeshTopologyCanvas } from "./MeshTopologyCanvas";
 
@@ -28,6 +30,7 @@ export const CollaborationLeftRail = memo(function CollaborationLeftRail({
   rooms,
   roomsPending,
   activeRoomId,
+  localInbox = false,
   teamSessionCount,
   pulseKey,
   onSelectRoom,
@@ -44,6 +47,7 @@ export const CollaborationLeftRail = memo(function CollaborationLeftRail({
   rooms?: CollaborationRoom[];
   roomsPending: boolean;
   activeRoomId?: string;
+  localInbox?: boolean;
   teamSessionCount: number;
   pulseKey?: number;
   onSelectRoom: (id: string) => void;
@@ -55,6 +59,7 @@ export const CollaborationLeftRail = memo(function CollaborationLeftRail({
   onDisconnectPeer: (peerId: string) => void;
   onOpenManualJoin: () => void;
 }) {
+  const { t } = useTranslation("team");
   return (
     <aside className="cc-rail-left">
       <div className="flex items-center justify-between border-b border-border/70 px-3.5 py-3">
@@ -64,13 +69,15 @@ export const CollaborationLeftRail = memo(function CollaborationLeftRail({
         </Button>
       </div>
 
-      <MeshDiscoveryPanel
-        mesh={mesh}
-        invitingId={invitingId}
-        onInvitePeer={onInvitePeer}
-        onDisconnectPeer={onDisconnectPeer}
-        onOpenManualJoin={onOpenManualJoin}
-      />
+      {localInbox ? null : (
+        <MeshDiscoveryPanel
+          mesh={mesh}
+          invitingId={invitingId}
+          onInvitePeer={onInvitePeer}
+          onDisconnectPeer={onDisconnectPeer}
+          onOpenManualJoin={onOpenManualJoin}
+        />
+      )}
 
       <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2.5">
         {roomsPending ? (
@@ -78,35 +85,50 @@ export const CollaborationLeftRail = memo(function CollaborationLeftRail({
             <Spinner />
           </div>
         ) : rooms?.length ? (
-          rooms.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onSelectRoom(item.id)}
-              className={cn("cc-room-item", activeRoomId === item.id && "is-active")}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-[13px] font-semibold text-fg"># {item.name}</span>
-                <Badge
-                  tone={
-                    item.status === "running"
-                      ? "brand"
-                      : item.status === "awaiting_decision"
-                        ? "warning"
-                        : item.status === "accepted"
-                          ? "success"
-                          : "neutral"
-                  }
-                  className="shrink-0 px-1.5 py-0 text-[10px]"
-                >
-                  {STATUS_LABELS[item.status]}
-                </Badge>
-              </div>
-              <div className="mt-1 truncate text-[11px] text-muted">
-                {item.topic || `${item.participants.length} 个智能体成员`}
-              </div>
-            </button>
-          ))
+          rooms.map((item) => {
+            const roomIsLocalInbox = isLocalInboxRoom(item);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectRoom(item.id)}
+                className={cn("cc-room-item", activeRoomId === item.id && "is-active")}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-[13px] font-semibold text-fg"># {item.name}</span>
+                  {roomIsLocalInbox ? (
+                    <Badge tone="warning" className="shrink-0 px-1.5 py-0 text-[10px]">
+                      <span className="inline-flex items-center gap-1">
+                        <span
+                          className="h-1.5 w-1.5 rounded-full bg-amber-500"
+                          aria-hidden="true"
+                        />
+                        {t("discussion.localInbox.modeBadge")}
+                      </span>
+                    </Badge>
+                  ) : (
+                    <Badge
+                      tone={
+                        item.status === "running"
+                          ? "brand"
+                          : item.status === "awaiting_decision"
+                            ? "warning"
+                            : item.status === "accepted"
+                              ? "success"
+                              : "neutral"
+                      }
+                      className="shrink-0 px-1.5 py-0 text-[10px]"
+                    >
+                      {STATUS_LABELS[item.status]}
+                    </Badge>
+                  )}
+                </div>
+                <div className="mt-1 truncate text-[11px] text-muted">
+                  {item.topic || `${item.participants.length} 个智能体成员`}
+                </div>
+              </button>
+            );
+          })
         ) : (
           <div className="rounded-xl border border-dashed border-border p-4 text-center text-[12px] text-muted">
             还没有群聊，点击右上角创建一个多 Agent 讨论群。
@@ -134,7 +156,7 @@ export const CollaborationLeftRail = memo(function CollaborationLeftRail({
         </div>
       </div>
 
-      <MeshTopologyCanvas mesh={mesh} pulseKey={pulseKey} />
+      {localInbox ? null : <MeshTopologyCanvas mesh={mesh} pulseKey={pulseKey} />}
 
       <div className="flex items-center gap-1.5 border-t border-border/70 p-2.5">
         <Button

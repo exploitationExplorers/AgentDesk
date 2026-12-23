@@ -7,6 +7,23 @@ export interface WorkerMatchFilter {
   requiredTool?: string;
 }
 
+export function repositoryCapabilities(member: TeamMember, repositoryId: string) {
+  // Legacy hosts only report one set of checks. It is ambiguous across checkouts.
+  if (member.workerRepositoryCapabilities) return member.workerRepositoryCapabilities[repositoryId];
+  return Object.keys(member.workerRepositorySeenAt ?? {}).length === 1
+    ? member.workerCapabilities
+    : undefined;
+}
+
+export function teamDeliveryChecksPassed(task: TeamTask) {
+  const checks = task.delivery?.checks;
+  return (
+    !!checks?.length &&
+    checks.every((check) => check.exitCode === 0) &&
+    (!task.requiredCheck || checks.some((check) => check.name === task.requiredCheck))
+  );
+}
+
 export function repositoryWorkerAvailable(
   member: TeamMember,
   repositoryId: string,
@@ -18,12 +35,13 @@ export function repositoryWorkerAvailable(
     return false;
   if (member.revoked || !member.connectedAt || !member.executor || !heartbeat) return false;
   const age = now - Date.parse(heartbeat);
-  if (age < 0 || age >= heartbeatWindowMs) return false;
-  if (filter?.minProtocolVersion && member.workerCapabilities) {
-    if (member.workerCapabilities.protocolVersion < filter.minProtocolVersion) return false;
+  if (!Number.isFinite(age) || age < 0 || age >= heartbeatWindowMs) return false;
+  const capabilities = repositoryCapabilities(member, repositoryId);
+  if (filter?.minProtocolVersion && capabilities) {
+    if (capabilities.protocolVersion < filter.minProtocolVersion) return false;
   }
   if (filter?.requiredTool) {
-    if (!member.workerCapabilities?.tools.includes(filter.requiredTool)) return false;
+    if (!capabilities?.tools.includes(filter.requiredTool)) return false;
   }
   return true;
 }
@@ -34,7 +52,7 @@ export function matchTeamSteps(
   members: readonly TeamMember[],
   tasks: readonly TeamTask[],
   now: number,
-  filter?: WorkerMatchFilter,
+  filter?: WorkerMatchFilter | ((position: number) => WorkerMatchFilter),
 ) {
   const load = new Map<string, number>();
   const reserve = (id: string) => load.set(id, (load.get(id) ?? 0) + 1);
@@ -45,7 +63,12 @@ export function matchTeamSteps(
     position,
     repositoryId: repository.id,
     workers: members.filter((member) =>
-      repositoryWorkerAvailable(member, repository.id, now, filter),
+      repositoryWorkerAvailable(
+        member,
+        repository.id,
+        now,
+        typeof filter === "function" ? filter(position) : filter,
+      ),
     ),
   }));
   const matches = new Map<number, TeamMember>();

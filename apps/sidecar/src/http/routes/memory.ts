@@ -8,9 +8,11 @@ import {
   MemoryPolicyPatch,
 } from "@agentdesk/shared";
 import type { Container } from "../../container";
+import { memoryOsRoutes } from "./memory-os";
 
 export function memoryRoutes({ memory, projectInstructions }: Container) {
   const app = new Hono();
+  app.route("/memory-os", memoryOsRoutes(memory.os));
   app.get("/memories", (c) => c.json(memory.withManagement(() => memory.listAll())));
   app.get("/memories/index", async (c) => {
     const workspace = c.req.query("workspace");

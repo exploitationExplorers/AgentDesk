@@ -57,7 +57,11 @@ export class MeshService {
     this.port = port;
     this.relay = new MeshRelayServer(this);
     // Skip UDP LAN broadcast timers & LAN HTTP relay under Vitest so tests stay deterministic.
-    if (!process.env.VITEST && process.env.NODE_ENV !== "test") {
+    if (
+      !process.env.VITEST &&
+      process.env.NODE_ENV !== "test" &&
+      process.env.AGENTDESK_DISABLE_MESH !== "1"
+    ) {
       this.startLanBeacon();
       this.relay.start();
     }
