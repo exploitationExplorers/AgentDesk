@@ -229,28 +229,49 @@ export function CommandActivityRail({
                 {t("page.tabs.tasks")}
               </button>
             </div>
-            {tasks.map((task) => (
-              <div
-                key={task.id}
-                className="space-y-1 rounded-xl border border-white/10 bg-[#191a23] p-3 text-xs [overflow-wrap:anywhere]"
-              >
-                <strong className="text-sm text-[#f5f5fa]">{task.title}</strong>
-                <p className="text-[#9c9eaf]">
-                  {team.members.find((member) => member.id === task.assigneeId)?.name} ·{" "}
-                  {t(`taskCard.status.${assignmentStatus(task)}`)}
-                </p>
-                <p className="text-[#b5b7c5]">{task.delivery?.summary ?? task.progress}</p>
-                {owner && ownerReminders && (
-                  <TeamTaskDeadlineControl
-                    task={task}
-                    deadline={deadlineByTask.get(task.id)}
-                    busy={ownerReminders.deadlineMutation.isPending}
-                    dark
-                    onSave={(change) => ownerReminders.deadlineMutation.mutate(change)}
-                  />
-                )}
-              </div>
-            ))}
+            {tasks.map((task) => {
+              const dependencies = task.dependsOn
+                .map((id) => team.tasks.find((candidate) => candidate.id === id)?.title)
+                .filter((title): title is string => Boolean(title));
+              return (
+                <div
+                  key={task.id}
+                  className="space-y-1 rounded-xl border border-white/10 bg-[#191a23] p-3 text-xs [overflow-wrap:anywhere]"
+                >
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <strong className="text-sm text-[#f5f5fa]">{task.title}</strong>
+                    <span
+                      className={`rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${
+                        task.kind === "integrate"
+                          ? "border-violet-400/40 bg-violet-500/15 text-violet-200"
+                          : "border-cyan-400/35 bg-cyan-500/10 text-cyan-200"
+                      }`}
+                    >
+                      {t(`taskCard.kind.${task.kind}`)}
+                    </span>
+                  </div>
+                  <p className="text-[#9c9eaf]">
+                    {team.members.find((member) => member.id === task.assigneeId)?.name} ·{" "}
+                    {t(`taskCard.status.${assignmentStatus(task)}`)}
+                  </p>
+                  {dependencies.length > 0 && (
+                    <p className="text-[#9c9eaf]">
+                      {t("taskCard.dependency")}: {dependencies.join(" · ")}
+                    </p>
+                  )}
+                  <p className="text-[#b5b7c5]">{task.delivery?.summary ?? task.progress}</p>
+                  {owner && ownerReminders && (
+                    <TeamTaskDeadlineControl
+                      task={task}
+                      deadline={deadlineByTask.get(task.id)}
+                      busy={ownerReminders.deadlineMutation.isPending}
+                      dark
+                      onSave={(change) => ownerReminders.deadlineMutation.mutate(change)}
+                    />
+                  )}
+                </div>
+              );
+            })}
             <TeamCommandReceipts
               operations={operations}
               openOperations={() => openOperations(source.id)}

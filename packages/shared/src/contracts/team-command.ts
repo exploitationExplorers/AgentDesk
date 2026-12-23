@@ -124,6 +124,8 @@ export type TeamConversationResult = z.infer<typeof TeamConversationResult>;
 export const TeamCommandInput = z.strictObject({
   sourceMessageId: z.uuid(),
   includeKnowledge: z.boolean(),
+  // Older clients use strict step schemas and cannot preserve integration intent.
+  allowIntegration: z.boolean().optional(),
 });
 
 const step = TeamTaskInput.pick({
@@ -132,6 +134,7 @@ const step = TeamTaskInput.pick({
   acceptance: true,
   requiredCheck: true,
 }).extend({
+  kind: TeamTaskInput.shape.kind.unwrap().optional(),
   repositoryId: z.string().min(1).max(128),
   prerequisitePositions: z.array(z.number().int().nonnegative()).max(19),
 });
@@ -164,11 +167,15 @@ export const TeamCommandProposal = z
   .refine(
     (proposal) =>
       proposal.kind !== "development" ||
-      proposal.steps.every(
-        (item, index) =>
-          item.prerequisitePositions.every((position) => position < index) &&
-          new Set(item.prerequisitePositions).size === item.prerequisitePositions.length,
-      ),
+      proposal.steps.every(({ kind, repositoryId, prerequisitePositions }, index) => {
+        if (new Set(prerequisitePositions).size !== prerequisitePositions.length) return false;
+        if (kind === "integrate" && prerequisitePositions.length === 0) return false;
+        return prerequisitePositions.every(
+          (position) =>
+            position < index &&
+            (kind !== "integrate" || proposal.steps[position]?.repositoryId === repositoryId),
+        );
+      }),
   );
 export type TeamCommandProposal = z.infer<typeof TeamCommandProposal>;
 export const TeamCommandResult = z.strictObject({

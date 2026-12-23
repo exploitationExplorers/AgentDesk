@@ -45,7 +45,11 @@ export function TeamCommandProposal({
     mutationFn: async (useKnowledge: boolean) => {
       controller.current = new AbortController();
       const signal = controller.current.signal;
-      const input = { sourceMessageId: sourceId, includeKnowledge: useKnowledge };
+      const input = {
+        sourceMessageId: sourceId,
+        includeKnowledge: useKnowledge,
+        allowIntegration: true,
+      };
       const response = isTeamHost()
         ? await teamRequest<unknown>("/proposals", token, input, signal)
         : await http.post<unknown>("/team/proposals", { teamToken: token, input }, { signal });
@@ -98,7 +102,7 @@ export function TeamCommandProposal({
         const member = workers.get(index)!;
         return {
           ...step,
-          kind: "develop" as const,
+          kind: step.kind ?? ("develop" as const),
           assigneeId: member.id,
           matchedExecutor: member.executor,
           dependsOn: [],
@@ -192,9 +196,22 @@ export function TeamCommandProposal({
             {steps.map((step, index) => {
               const worker = workers?.get(index);
               const repository = repositories.find(({ id }) => id === step.repositoryId);
+              const stepKind = step.kind ?? "develop";
               return (
                 <li key={index}>
-                  <strong>{step.title}</strong>
+                  <div className="inline-flex flex-wrap items-center gap-1.5 align-baseline">
+                    <strong>{step.title}</strong>
+                    <span
+                      data-testid="proposal-step-kind"
+                      className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                        stepKind === "integrate"
+                          ? "border-violet-400/40 bg-violet-500/15 text-violet-200"
+                          : "border-cyan-400/35 bg-cyan-500/10 text-cyan-200"
+                      }`}
+                    >
+                      {t(`taskCard.kind.${stepKind}`)}
+                    </span>
+                  </div>
                   <p className="text-xs text-muted">
                     {step.repositoryId === PrimaryTeamRepositoryId
                       ? t("projectForm.template.primaryRepository")

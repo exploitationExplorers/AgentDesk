@@ -809,6 +809,17 @@
     "discuss": "💬 Open agent chat",
     "environment": "🛡 Target environment",
     "standby": "Ready to dispatch",
+    "requestStatus": {
+      "queued": "Dispatched · queued",
+      "waiting": "Awaiting execution",
+      "running": "In progress",
+      "pendingReview": "Awaiting review",
+      "verifying": "Verifying readback",
+      "blocked": "Blocked · needs review",
+      "cancelled": "Cancelled",
+      "operationsError": "Operations unavailable",
+      "completed": "All completed"
+    },
     "timeline": "⚡ Activity and receipts",
     "available": "Workspace ready",
     "help": "Select a scenario or describe a request. The team works within approved roles and skills.",

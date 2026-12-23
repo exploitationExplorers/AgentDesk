@@ -3,6 +3,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { buildModel, type CompleteOptions } from "@agentdesk/agent-core";
 import { openDatabase } from "../src/db/client";
 import { TeamService } from "../src/services/team";
+import { conversationPrompt } from "../src/services/team-conversation";
 import { TeamCommandPlanner } from "../src/services/team-command-planner";
 
 it("limits planning to the owner, current room and explicitly selected reviewed knowledge", async () => {
@@ -43,8 +44,10 @@ it("limits planning to the owner, current room and explicitly selected reviewed 
     }));
     let output: unknown = { kind: "clarify", question: "Which address?" };
     const prompts: string[] = [];
+    const systemPrompts: string[] = [];
     const planner = new TeamCommandPlanner(team, resolve, async (options: CompleteOptions) => {
       prompts.push(String(options.prompt));
+      systemPrompts.push(String(options.systemPrompt));
       return { text: JSON.stringify(output), stopReason: "stop" };
     });
     const signal = new AbortController().signal;
@@ -84,6 +87,27 @@ it("limits planning to the owner, current room and explicitly selected reviewed 
       steps: [step, { ...step, title: "Verify", prerequisitePositions: [0] }],
     };
     expect((await propose()).proposal).toEqual(output);
+    expect(systemPrompts.at(-1)).not.toContain('"integrate"');
+    output = { kind: "development", steps: [{ ...step, kind: "develop" }] };
+    expect((await propose()).proposal).toEqual({ kind: "development", steps: [step] });
+    const integration = { ...step, kind: "integrate", title: "Verify", prerequisitePositions: [0] };
+    output = { kind: "development", steps: [step, integration] };
+    await expect(propose()).rejects.toThrow("TEAM_PLAN_INVALID");
+    const planIntegration = () =>
+      planner.propose(owner, { ...input, allowIntegration: true }, signal);
+    expect((await planIntegration()).proposal).toEqual(output);
+    expect(systemPrompts.at(-1)).toContain('"integrate"');
+    for (const invalid of [
+      { ...integration, prerequisitePositions: [] },
+      { ...integration, prerequisitePositions: [0, 0] },
+      { ...integration, prerequisitePositions: [1] },
+      { ...integration, requiredCheck: "unreported-check" },
+      { ...integration, kind: "deploy" },
+      { ...integration, command: "publish" },
+    ]) {
+      output = { kind: "development", steps: [step, invalid] };
+      await expect(planIntegration()).rejects.toThrow("TEAM_PLAN_INVALID");
+    }
     for (const invalid of [
       { ...step, assigneeId: "invented" },
       { ...step, repositoryId: "unknown" },
@@ -109,6 +133,18 @@ it("limits planning to the owner, current room and explicitly selected reviewed 
     expect((await team.detail(owner)).tasks).toHaveLength(0);
     expect((await team.operations.list(owner)).items).toHaveLength(0);
     expect((await team.detail(owner)).room.goal).toBe("Checkout");
+    const changingPolicy = new TeamCommandPlanner(team, resolve, async () => {
+      await team.changeAccess(owner, {
+        kind: "role",
+        revision: 0,
+        memberId: member.memberId,
+        role: "product",
+      });
+      return { text: JSON.stringify(output), stopReason: "stop" };
+    });
+    await expect(changingPolicy.propose(owner, input, signal)).rejects.toThrow(
+      "TEAM_ACCESS_DENIED",
+    );
   } finally {
     database.close();
   }
@@ -226,6 +262,34 @@ it("shares only current reviewed business evidence across sessions, never drafts
       memberId: guest.member.id,
       role: "operations",
     });
+    const connector = {
+      name: "Private connector",
+      direction: "asc" as const,
+      orderField: "internal_key",
+      writable: true,
+      enabled: true,
+      restoreOrder: false,
+    };
+    const prompt = conversationPrompt(
+      await team.detail(await team.authenticate(guest.token)),
+      {
+        items: [],
+        orderConnectors: [
+          { ...connector, environment: "test" },
+          { ...connector, environment: "production", supportsConditionalWrite: true },
+        ],
+      },
+      { question: "What do I need to reorder the catalog?", history: [] },
+      "model",
+    );
+    expect(JSON.parse(prompt)).toMatchObject({
+      user: { role: "operations", permissions: { testOrder: "review", productionOrder: "deny" } },
+      orderConnectors: [
+        { environment: "test", mode: "preview_only" },
+        { environment: "production", mode: "conditional_write" },
+      ],
+    });
+    expect(prompt).not.toMatch(/Private connector|internal_key/);
     const provider = {
       id: "test",
       name: "test",

@@ -1,7 +1,6 @@
-import { createServer } from "node:http";
-import { once } from "node:events";
+import { startTeamPlannerFixture } from "./team-planner-fixture";
 import { expect, test } from "@playwright/test";
-import { Provider, TeamDetail, TeamClaim, TeamSession, TeamTaskKnowledge } from "@agentdesk/shared";
+import { TeamDetail, TeamClaim, TeamSession, TeamTaskKnowledge } from "@agentdesk/shared";
 
 test("a request in project control reaches chat, a matched worker and approved knowledge", async ({
   page,
@@ -95,75 +94,40 @@ test("a model draft reaches the correct review screen without executing a write"
   test.setTimeout(90000);
   const api = "http://127.0.0.1:17950/api";
   const modelRequests: string[] = [];
-  const server = createServer(async (incoming, response) => {
-    let body = "";
-    for await (const part of incoming) body += String(part);
+  const stopPlanner = await startTeamPlannerFixture(request, (body) => {
     const isConversation = body.includes("You are AgentDesk");
     modelRequests.push(body);
-    const proposal =
-      isConversation && body.includes("who is coordinating")
-        ? body.includes("Change the project goal")
-          ? {
-              kind: "request",
-              answer: "Ready for review.",
-              draft: "Change the project goal to Review checkout before release",
-            }
-          : {
-              kind: "answer",
-              answer: body.includes("Zone Z19")
-                ? "Reviewed: Zone Z19"
-                : "Model response for Nova Studio",
-            }
-        : body.includes("Review checkout before release")
-          ? {
-              kind: "operation",
-              operation: { tool: "project.goal.update", value: "Review checkout before release" },
-            }
-          : {
-              kind: "development",
-              steps: [
-                {
-                  repositoryId: "primary",
-                  title: "Preserve the shipping address",
-                  instructions: "Update address validation and preserve Unicode characters.",
-                  acceptance: ["Existing addresses round-trip unchanged"],
-                  prerequisitePositions: [],
-                },
-              ],
-            };
-    const envelope = {
-      id: "proposal-test",
-      object: "chat.completion.chunk",
-      created: 1,
-      model: "planner",
-    };
-    response.writeHead(200, { "Content-Type": "text/event-stream" });
-    for (const chunk of [
-      { delta: { role: "assistant", content: JSON.stringify(proposal) }, finish_reason: null },
-      { delta: {}, finish_reason: "stop" },
-    ])
-      response.write(
-        `data: ${JSON.stringify({ ...envelope, choices: [{ index: 0, ...chunk }] })}\n\n`,
-      );
-    response.end("data: [DONE]\n\n");
+    return isConversation && body.includes("who is coordinating")
+      ? body.includes("Change the project goal")
+        ? {
+            kind: "request",
+            answer: "Ready for review.",
+            draft: "Change the project goal to Review checkout before release",
+          }
+        : {
+            kind: "answer",
+            answer: body.includes("Zone Z19")
+              ? "Reviewed: Zone Z19"
+              : "Model response for Nova Studio",
+          }
+      : body.includes("Review checkout before release")
+        ? {
+            kind: "operation",
+            operation: { tool: "project.goal.update", value: "Review checkout before release" },
+          }
+        : {
+            kind: "development",
+            steps: [
+              {
+                repositoryId: "primary",
+                title: "Preserve the shipping address",
+                instructions: "Update address validation and preserve Unicode characters.",
+                acceptance: ["Existing addresses round-trip unchanged"],
+                prerequisitePositions: [],
+              },
+            ],
+          };
   });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("Missing planner address");
-  const provider = await request.post(`${api}/providers`, {
-    data: {
-      name: "Planner fixture",
-      api: "openai-completions",
-      baseUrl: `http://127.0.0.1:${address.port}/v1`,
-      models: ["planner"],
-      defaultModel: "planner",
-      source: "manual",
-      enabled: true,
-      apiKey: "local-test-only",
-    },
-  });
-  const providerId = Provider.parse(await provider.json()).id;
   try {
     const repository = "https://example.test/storefront.git";
     const room = await request.post(`${api}/team/rooms`, {
@@ -302,8 +266,6 @@ test("a model draft reaches the correct review screen without executing a write"
     expect(detail.room.goal).toBe("Improve checkout");
     expect(detail.tasks).toHaveLength(0);
   } finally {
-    await request.delete(`${api}/providers/${providerId}`);
-    server.closeAllConnections();
-    server.close();
+    await stopPlanner();
   }
 });

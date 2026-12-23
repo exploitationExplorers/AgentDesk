@@ -30,6 +30,8 @@ For an explicit test image replacement, only if testImages is true, return {"kin
 For an explicit test catalog order adjustment, only if testOrder is true, return {"kind":"operation","operation":{"tool":"record.order.update","environment":"test","targetQuery":"target record name or id","anchorQuery":"anchor record name or id","placement":"before"|"after"}}. Never invent record IDs, numeric order values or target production.
 If required details are missing, a requested operation is unsupported, or production data is involved, return {"kind":"clarify","question":"explain the limitation and ask a focused question"}. Never invent values, claim success or convert an unsupported write into a coding task.`;
 
+const integrationInstructions = `For development plans, set each step's "kind" to "develop" (code changes) or "integrate" (merge and run the local checks, no coding agent). For multi-step changes include final integration where appropriate. An integrate step requires one or more earlier steps in the same repository. It cannot change code, deploy or authorize an operation. A develop step can depend on another repository's accepted contract and evidence without merging its code. For example: API develop [], client develop [0], client integrate [1].`;
+
 export type CommandModel = (roomId: string) => Promise<ResolvedModel | undefined>;
 
 export class TeamCommandPlanner {
@@ -183,7 +185,7 @@ export class TeamCommandPlanner {
         testOrder,
         references: knowledge?.text,
       });
-      const proposal = await this.generate(model, prompt, signal);
+      const proposal = await this.generate(model, prompt, signal, input.allowIntegration);
       if (
         proposal.kind === "development" &&
         proposal.steps.some(
@@ -212,6 +214,7 @@ export class TeamCommandPlanner {
       const current = await this.team.detail(actor);
       if (
         !teamCan(current.room, current.me, "plan") ||
+        current.room.access?.revision !== detail.room.access?.revision ||
         (proposal.kind === "operation" &&
           !teamCan(
             current.room,
@@ -230,12 +233,19 @@ export class TeamCommandPlanner {
     }
   }
 
-  private async generate(model: ResolvedModel, prompt: string, signal: AbortSignal) {
+  private async generate(
+    model: ResolvedModel,
+    prompt: string,
+    signal: AbortSignal,
+    allowIntegration = false,
+  ) {
     try {
       // Do not restore masked values into a draft that could later be shared with other members.
       const response = await this.complete({
         models: [model],
-        systemPrompt: instructions,
+        systemPrompt: allowIntegration
+          ? `${instructions}\n${integrationInstructions}`
+          : instructions,
         prompt: maskText(prompt, createMaskStore()),
         signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
         maxTokens: 4096,
@@ -243,7 +253,15 @@ export class TeamCommandPlanner {
       });
       signal.throwIfAborted();
       if (response.stopReason !== "stop") throw new Error();
-      return TeamCommandProposal.parse(extractJson(response.text));
+      const proposal = TeamCommandProposal.parse(extractJson(response.text));
+      if (!allowIntegration && proposal.kind === "development") {
+        // Never silently turn a merge into an instruction for a coding agent.
+        for (const step of proposal.steps) {
+          if (step.kind === "integrate") throw new Error();
+          delete step.kind;
+        }
+      }
+      return proposal;
     } catch {
       // Upstream errors may include the original request or provider configuration.
       throw new AppError(ErrorCode.IntegrationFailed, "TEAM_PLAN_INVALID");

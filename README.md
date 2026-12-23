@@ -37,6 +37,7 @@
 当你同时在多仓库之间使用 Claude Code、Codex、Cursor 和 Gemini，往往需要反复切换终端、编辑器与浏览器。AgentDesk 把它们收敛到一个**本地优先、过程透明、风险可控**的桌面与终端工作台：
 
 - **多 Agent 闭环编排**：一句话描述目标，AI 自动规划 `感知 → 规划 → 执行 → 反思 → 交付` 闭环，支持单阶段多智能体协同（如 `Cursor + Codex` 联合编码与验证），测试不通过自动触发反思自愈。
+- **[团队项目中控](deploy/team/README.md#项目中控和可选的规划模型)**：同一条需求可以拆成接口开发、跨仓接入和同仓集成回归。负责人确认分工后，成员在本机执行并交付。中控按整条需求汇总任务与运营回执，集成验收可登记测试环境交接。
 - **跨城市 1 链接多真人 & 多 Agent 群聊**：独立局域网/公网 Mesh 中继（`17895`）+ 人机双用 `/join/<code>` 邀请链接（朋友点开进群，或直接粘给对方 AI 读取 `install.md` / `/mcp` 自动接入）；内置 **5 种协作模式**、**群共享知识库**、**实时 Mesh 神经拓扑 Canvas** 与跨人只读沙箱，API Key 永不离各自电脑。
 - **20 种智能体底座 + 统一收件箱**：自动识别本机已安装的 Codex / Cursor / Claude Code / Gemini CLI / Antigravity / DeepSeek / Kimi 等 20 种底座；统一收件箱整合 Worktree 交付看板与近 30 天真实会话用量分析。
 - **自研零依赖 Liquid Glass UI (`@agentdesk/ui`)**：零外部组件库依赖，内置 Apple 液态玻璃材质、**WebGL1 2D SDF 液态融合按钮 (`<LiquidCallButton />`)**、View Transitions 水波纹主题切换、折射透镜与 120fps 神经网络光导连线。

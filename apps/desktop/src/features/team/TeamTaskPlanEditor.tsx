@@ -87,7 +87,19 @@ export function TeamTaskPlanEditor({
       <ol className="list-inside list-decimal divide-y divide-border">
         {assignments.map((task, position) => (
           <li key={position} className="py-2">
-            <strong>{task.title}</strong>
+            <div className="inline-flex flex-wrap items-center gap-1.5 align-baseline">
+              <strong>{task.title}</strong>
+              <span
+                data-testid="plan-assignment-kind"
+                className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                  task.kind === "integrate"
+                    ? "border-violet-400/40 bg-violet-500/12 text-violet-700 dark:text-violet-200"
+                    : "border-cyan-400/40 bg-cyan-500/10 text-cyan-700 dark:text-cyan-200"
+                }`}
+              >
+                {t(`taskCard.kind.${task.kind}`)}
+              </span>
+            </div>
             <p className="text-sm text-muted">
               {team.members.find((member) => member.id === task.assigneeId)?.name}
               {task.matchedExecutor ? ` · ${task.matchedExecutor}` : ""} ·{" "}

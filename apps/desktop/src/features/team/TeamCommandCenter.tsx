@@ -9,12 +9,10 @@ import {
 } from "./command/CommandNavigation";
 import { CommandActivityRail } from "./command/CommandActivityRail";
 import {
-  teamCan,
-  type ProjectKnowledgeInput,
-  TeamOperationPage,
-  type TeamOperationDraft,
-  type TeamSurfaceCheck,
-} from "@agentdesk/shared";
+  fetchSourceOperations,
+  summarizeCommandRequestProgress,
+} from "./command/command-request-progress";
+import { teamCan, type ProjectKnowledgeInput, type TeamOperationDraft } from "@agentdesk/shared";
 import { teamRequest } from "./team-api";
 import { isTeamWorkerOnline } from "./team-task-display";
 import { TeamCommandOrbit } from "./TeamCommandOrbit";
@@ -68,7 +66,6 @@ export function TeamCommandCenter({
   const pinSource = () => {
     if (source) setSelected(source.id);
   };
-  const tasks = source ? team.tasks.filter((task) => task.sourceMessageId === source.id) : [];
   const linkedOperations = useQuery({
     queryKey: [
       "team",
@@ -81,50 +78,37 @@ export function TeamCommandCenter({
     enabled: Boolean(source?.id),
     refetchInterval: 3000,
     retry: false,
-    queryFn: async ({ signal }) => {
-      const query = new URLSearchParams({ sourceMessageId: source!.id });
-      return TeamOperationPage.parse(
-        await teamRequest<unknown>(`/operations?${query}`, token, undefined, signal),
-      ).items.filter((operation) => operation.sourceMessageId === source!.id);
-    },
+    queryFn: ({ signal }) =>
+      fetchSourceOperations(
+        source!.id,
+        (query, pageSignal) =>
+          teamRequest<unknown>(`/operations?${query}`, token, undefined, pageSignal),
+        signal,
+      ),
   });
-  const operations = linkedOperations.data ?? [];
-  const checks = operations.flatMap((operation): TeamSurfaceCheck[] => {
-    if (!("execution" in operation) || !("surfaceChecks" in operation.execution)) return [];
-    return operation.execution.surfaceChecks ?? [];
+  const operationsState = !source?.id
+    ? "ready"
+    : linkedOperations.isError
+      ? "error"
+      : linkedOperations.isSuccess
+        ? "ready"
+        : "loading";
+  const summary = summarizeCommandRequestProgress({
+    sourceId: source?.id,
+    tasks: team.tasks,
+    operations: operationsState === "ready" ? (linkedOperations.data ?? []) : [],
+    operationsState,
   });
-  const stageStatus = operations[0]
-    ? t(`operations.status.${operations[0].status}`)
-    : tasks.some((task) => task.status === "running")
-      ? t("taskCard.status.running")
-      : t("console.standby");
-  const latest = operations[0];
-  const completed =
-    latest?.status === "completed" &&
-    checks.every((check) => check.superseded || check.result?.matches);
-  const progress = completed
-    ? 5
-    : latest && "execution" in latest
-      ? 4
-      : latest && "approval" in latest
-        ? 3
-        : latest || tasks.length
-          ? 2
-          : source
-            ? 1
-            : 0;
-  const blocked =
-    (latest && ["conflicted", "rejected", "revoked", "needs_review"].includes(latest.status)) ||
-    checks.some((check) => !check.superseded && check.result && !check.result.matches);
-  const tone = blocked ? "rose" : progress > 0 && !completed ? "amber" : "";
+  const { tasks, operations, checks, progress, tone, pendingApprovals } = summary;
+  const stageStatus =
+    summary.status === "standby"
+      ? t("console.standby")
+      : t(`console.requestStatus.${summary.status}`);
   const toggle = () =>
     matchMedia("(max-width:1040px)").matches
       ? setCompactOpen((value) => !value)
       : setCollapsed((value) => !value);
   const latestImport = team.messages.findLast((message) => message.importReceipt)?.importReceipt;
-  const pendingApprovals = operations.filter(
-    (item) => item.status === "pending" || item.status === "needs_review",
-  ).length;
   const events = team.messages.filter(
     (message) => message.operationReceipt && message.replyToId === source?.id,
   );

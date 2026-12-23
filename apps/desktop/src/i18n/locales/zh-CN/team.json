@@ -809,6 +809,17 @@
     "discuss": "💬 转入多 Agent 群聊讨论",
     "environment": "🛡 目标环境与操作",
     "standby": "待命中 · 随时派发",
+    "requestStatus": {
+      "queued": "已分派 · 待领取",
+      "waiting": "待执行",
+      "running": "执行中",
+      "pendingReview": "待审批 / 待验收",
+      "verifying": "回读与多端核验中",
+      "blocked": "已阻塞 · 需人工核对",
+      "cancelled": "已取消 / 未通过",
+      "operationsError": "运营状态读取失败",
+      "completed": "全部已完成"
+    },
     "timeline": "⚡ 执行记录与回执",
     "available": "工作台就绪",
     "help": "点击场景快捷按钮，或在输入框直接描述需求。中控将按角色权限与 Skill 规范编排多 Agent 协作。",
