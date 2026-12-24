@@ -1,180 +1,250 @@
-import { randomUUID } from "node:crypto";
-import { z } from "zod";
 import {
   AppError,
   ErrorCode,
+  TeamLocalAgentFailure,
   TeamLocalConnectInput,
-  TeamSession,
-  type TeamLocalAgentProvider,
+  TeamLocalDisconnectInput,
+  TeamLocalRestartInput,
+  type TeamLocalAgentErrorCode,
+  type TeamLocalChatPreset,
   type TeamLocalManagedAgent,
 } from "@agentdesk/shared";
 import {
   createDefaultLocalAgentLauncher,
   detectLocalAgentProviders,
   isPresetBinaryAvailable,
-  saveIsolatedTeamConnection,
   validateTeamServerOrigin,
   type LocalAgentLauncher,
-  type ManagedChildHandle,
 } from "./team-local-agent-launcher";
+import { LocalAgentProcess } from "./team-local-agent-process";
+import {
+  localFailure,
+  pairLocalAgent,
+  revokeLocalAgent,
+  verifyDisconnect,
+} from "./team-local-agent-session";
+import { LocalAgentStorage, type LocalAgentHome } from "./team-local-agent-storage";
 
 export type { LocalAgentLauncher, ManagedChildHandle } from "./team-local-agent-launcher";
 
-const PairTicket = z.object({
-  code: z.string().min(16).max(256),
-  expiresAt: z.iso.datetime(),
-});
-
-interface ManagedEntry {
-  info: TeamLocalManagedAgent;
-  handle?: ManagedChildHandle;
-  stopping: boolean;
+interface ManagedEntry extends LocalAgentHome {
+  child?: LocalAgentProcess;
+  busy?: boolean;
+  saved?: boolean;
 }
 
-/**
- * Desktop-only local Agent lifecycle manager.
- * Never mounted on the public standalone team server (`team-app.ts`).
- */
+function markError(entry: ManagedEntry, code: TeamLocalAgentErrorCode) {
+  entry.info.status = "error";
+  entry.info.errorCode = code;
+}
+
+function failureCode(error: unknown): TeamLocalAgentErrorCode {
+  if (error instanceof AppError && error.message === "TEAM_CLI_NOT_FOUND") return "cli_missing";
+  const result = TeamLocalAgentFailure.safeParse(
+    error instanceof AppError ? error.details : undefined,
+  );
+  return result.success ? result.data.errorCode : "isolation_failed";
+}
+
+// This owner is created only by the desktop sidecar. Human credentials live in
+// the request stack, never in managed entries, process callbacks or metadata.
 export class TeamLocalAgentManager {
   private readonly managed = new Map<string, ManagedEntry>();
+  private readonly storage: LocalAgentStorage;
   private readonly launcher: LocalAgentLauncher;
-  private readonly customLauncher: boolean;
 
   constructor(
-    private readonly dataDir: string,
-    shutdownSignal: AbortSignal,
-    launcher?: LocalAgentLauncher,
+    dataDir: string,
+    private readonly shutdown: AbortSignal,
+    private readonly customLauncher?: LocalAgentLauncher,
+    private readonly timeoutMs = 125_000,
   ) {
-    this.customLauncher = Boolean(launcher);
-    this.launcher = launcher ?? createDefaultLocalAgentLauncher();
-    shutdownSignal.addEventListener("abort", () => this.stopAll(), { once: true });
+    this.storage = new LocalAgentStorage(dataDir);
+    for (const entry of this.storage.recover())
+      this.managed.set(entry.info.connectionId, { ...entry, saved: true });
+    this.launcher = customLauncher ?? createDefaultLocalAgentLauncher();
+    shutdown.addEventListener("abort", () => this.stopAll(), { once: true });
   }
 
-  detectProviders(): TeamLocalAgentProvider[] {
+  detectProviders() {
     return detectLocalAgentProviders();
   }
 
   list(roomId?: string): TeamLocalManagedAgent[] {
-    const items = [...this.managed.values()].map((entry) => ({ ...entry.info }));
-    return roomId ? items.filter((item) => item.roomId === roomId) : items;
+    return [...this.managed.values()]
+      .filter(({ info }) => !roomId || info.roomId === roomId)
+      .map(({ info }) => ({ ...info }));
   }
 
-  async connect(raw: unknown, signal?: AbortSignal): Promise<TeamLocalManagedAgent> {
-    const input = TeamLocalConnectInput.parse(raw);
-    const origin = validateTeamServerOrigin(input.serverUrl);
-    if (!this.customLauncher && !isPresetBinaryAvailable(input.preset)) {
-      throw new AppError(ErrorCode.ProviderUnavailable, "TEAM_LOCAL_PROVIDER_UNAVAILABLE");
-    }
-    const timeout = AbortSignal.timeout(15_000);
-    const reqSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
-
-    // Issue a single-use pairing code with the user's in-memory session token; never persist it.
-    const ticketRes = await fetch(`${origin}/team-api/v1/pairing-code`, {
-      method: "POST",
-      redirect: "error",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${input.sessionToken}`,
-      },
-      body: "{}",
-      signal: reqSignal,
-    });
-    if (!ticketRes.ok) {
-      throw new AppError(
-        ticketRes.status === 401 || ticketRes.status === 403
-          ? ErrorCode.Forbidden
-          : ErrorCode.Conflict,
-        `TEAM_PAIR_TICKET_FAILED (${ticketRes.status})`,
-      );
-    }
-    const ticket = PairTicket.parse(await ticketRes.json());
-
-    const pairRes = await fetch(`${origin}/team-api/v1/pair`, {
-      method: "POST",
-      redirect: "error",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code: ticket.code, name: input.name }),
-      signal: reqSignal,
-    });
-    if (!pairRes.ok) {
-      throw new AppError(ErrorCode.Conflict, `TEAM_PAIR_FAILED (${pairRes.status})`);
-    }
-    const session = TeamSession.parse(await pairRes.json());
-    const connectionId = session.connectionId ?? randomUUID();
-
-    const isolatedHome = saveIsolatedTeamConnection(this.dataDir, session.room.id, connectionId, {
-      server: origin,
-      token: session.token,
-      roomId: session.room.id,
-      memberId: session.member.id,
-      connectionId,
-    });
-
-    const info: TeamLocalManagedAgent = {
-      connectionId,
-      roomId: session.room.id,
-      memberId: session.member.id,
-      preset: input.preset,
-      name: input.name,
-      status: "starting",
-      startedAt: new Date().toISOString(),
-    };
-    const entry: ManagedEntry = { info, stopping: false };
-    this.managed.set(connectionId, entry);
-
-    try {
-      const handle = this.launcher({ preset: input.preset, dataDir: isolatedHome });
-      entry.handle = handle;
-      handle.onStdoutLine(() => {
-        if (entry.info.status === "starting") entry.info.status = "listening";
-      });
-      handle.onStderrLine((line) => {
-        const sanitized = line
-          .replaceAll(session.token, "[redacted]")
-          .replaceAll(input.sessionToken, "[redacted]")
-          .slice(0, 200);
-        entry.info.lastError = sanitized;
-      });
-      handle.onExit((code) => {
-        entry.handle = undefined;
-        if (entry.stopping || code === 0) {
-          entry.info.status = "stopped";
-        } else {
-          entry.info.status = "error";
-          entry.info.lastError ??= `Exited (${code ?? "signal"})`;
-        }
-      });
-    } catch (error) {
-      entry.info.status = "error";
-      entry.info.lastError = error instanceof Error ? error.message.slice(0, 200) : "Launch failed";
-      throw error;
-    }
-
-    return { ...entry.info };
-  }
-
-  stop(connectionId: string): { ok: boolean } {
-    const entry = this.managed.get(connectionId);
+  private find(id: string) {
+    const entry = this.managed.get(id);
     if (!entry) throw new AppError(ErrorCode.NotFound, "TEAM_LOCAL_AGENT_NOT_FOUND");
-    entry.stopping = true;
-    entry.info.status = "stopped";
-    const handle = entry.handle;
-    if (handle) {
-      handle.kill("SIGTERM");
-      setTimeout(() => {
-        if (entry.handle === handle) handle.kill("SIGKILL");
-      }, 2_000).unref();
-    }
-    return { ok: true };
+    return entry;
   }
 
-  stopAll(): void {
-    for (const connectionId of this.managed.keys()) {
+  private checkProvider(preset: TeamLocalChatPreset) {
+    if (this.shutdown.aborted) throw localFailure("start_cancelled");
+    if (!this.customLauncher && !isPresetBinaryAvailable(preset)) throw localFailure("cli_missing");
+  }
+
+  async connect(raw: unknown, signal?: AbortSignal) {
+    const input = TeamLocalConnectInput.parse(raw);
+    const server = validateTeamServerOrigin(input.serverUrl);
+    this.checkProvider(input.preset);
+    const active = signal ? AbortSignal.any([this.shutdown, signal]) : this.shutdown;
+    const session = await pairLocalAgent(server, input, active);
+    const { connectionId } = session;
+    if (this.managed.has(connectionId)) throw localFailure("pair_failed");
+    const entry: ManagedEntry = {
+      server,
+      busy: true,
+      info: {
+        connectionId,
+        roomId: session.room.id,
+        memberId: session.member.id,
+        preset: input.preset,
+        name: input.name,
+        status: "starting",
+        startedAt: new Date().toISOString(),
+      },
+    };
+    this.managed.set(connectionId, entry);
+    try {
+      this.storage.create(entry, session.token);
+      entry.saved = true;
+      return await this.launch(entry, input.preset, active);
+    } catch (error) {
+      const code = failureCode(error);
+      const rollback = await this.rollback(entry, input.sessionToken);
+      throw localFailure(code, { connectionId, rollback });
+    } finally {
+      entry.busy = false;
+    }
+  }
+
+  private async rollback(
+    entry: ManagedEntry,
+    token: string,
+  ): Promise<TeamLocalAgentFailure["rollback"]> {
+    const id = entry.info.connectionId;
+    entry.info.disconnectRequired = true;
+    if (entry.saved && entry.info.preset) {
       try {
-        this.stop(connectionId);
+        this.storage.update(entry, entry.info.preset, true);
       } catch {
-        // Best-effort cleanup during shutdown.
+        /* Still revoke if the directory became unsafe. */
       }
     }
+    let revoked = false;
+    try {
+      await revokeLocalAgent(entry.server, id, token);
+      revoked = true;
+      if (entry.child) await entry.child.stop();
+      if (entry.saved) this.storage.remove(entry);
+      this.managed.delete(id);
+      return "revoked";
+    } catch {
+      markError(entry, revoked ? "cleanup_failed" : "revoke_failed");
+      return revoked ? "cleanup_required" : "disconnect_required";
+    }
+  }
+
+  async restart(id: string, raw: unknown = {}, signal?: AbortSignal) {
+    const input = TeamLocalRestartInput.parse(raw);
+    const entry = this.find(id);
+    if (entry.busy || entry.child) throw localFailure("busy", {}, ErrorCode.Conflict);
+    if (entry.info.disconnectRequired) throw localFailure("revoke_failed", {}, ErrorCode.Conflict);
+    const preset = entry.info.preset ?? input.preset;
+    if (!preset || (input.preset && input.preset !== preset))
+      throw localFailure("preset_required", {}, ErrorCode.BadRequest);
+    this.checkProvider(preset);
+    entry.busy = true;
+    try {
+      return await this.launch(
+        entry,
+        preset,
+        signal ? AbortSignal.any([signal, this.shutdown]) : this.shutdown,
+      );
+    } finally {
+      entry.busy = false;
+    }
+  }
+
+  private async launch(entry: ManagedEntry, preset: TeamLocalChatPreset, signal: AbortSignal) {
+    const info = entry.info;
+    try {
+      if (signal.aborted) throw localFailure("start_cancelled");
+      const dataDir = this.storage.check(entry);
+      info.status = "starting";
+      info.startedAt = new Date().toISOString();
+      delete info.errorCode;
+      const handle = this.launcher({ preset, dataDir });
+      const child = new LocalAgentProcess(handle, info.connectionId, (error) => {
+        if (entry.child !== child) return;
+        entry.child = undefined;
+        if (error) markError(entry, error);
+        else info.status = "stopped";
+      });
+      entry.child = child;
+      const failure = await child.wait(signal, this.timeoutMs);
+      if (failure) throw localFailure(failure);
+      this.storage.update(entry, preset);
+      info.preset = preset;
+      if (!handle.send({ type: "start", connectionId: info.connectionId }))
+        throw localFailure("listener_exited");
+      info.status = "listening";
+      return { ...info };
+    } catch (error) {
+      const code = failureCode(error);
+      await entry.child?.stop();
+      markError(entry, code);
+      throw localFailure(code, { connectionId: info.connectionId });
+    }
+  }
+
+  async stop(id: string) {
+    const entry = this.find(id);
+    await entry.child?.stop();
+    entry.info.status = "stopped";
+    return { ok: true } as const;
+  }
+
+  async disconnect(id: string, raw: unknown) {
+    const input = TeamLocalDisconnectInput.parse(raw);
+    const entry = this.find(id);
+    if (entry.busy) throw localFailure("busy", {}, ErrorCode.Conflict);
+    entry.busy = true;
+    try {
+      const active = await verifyDisconnect(entry, input);
+      await this.stop(id);
+      entry.info.disconnectRequired = true;
+      try {
+        if (entry.saved && entry.info.preset) this.storage.update(entry, entry.info.preset, true);
+      } catch {
+        // An unsafe local path must not prevent remote revocation.
+      }
+      if (active) {
+        try {
+          await revokeLocalAgent(entry.server, id, input.sessionToken);
+        } catch {
+          markError(entry, "revoke_failed");
+          throw localFailure("revoke_failed", { connectionId: id });
+        }
+      }
+      try {
+        if (entry.saved) this.storage.remove(entry);
+      } catch {
+        markError(entry, "cleanup_failed");
+        throw localFailure("cleanup_failed", { connectionId: id });
+      }
+      this.managed.delete(id);
+      return { ok: true } as const;
+    } finally {
+      entry.busy = false;
+    }
+  }
+
+  stopAll() {
+    for (const id of this.managed.keys()) void this.stop(id).catch(() => undefined);
   }
 }

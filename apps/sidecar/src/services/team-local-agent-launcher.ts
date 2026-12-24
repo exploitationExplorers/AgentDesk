@@ -1,21 +1,12 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import {
-  accessSync,
-  chmodSync,
-  constants,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  renameSync,
-  writeFileSync,
-} from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { accessSync, constants, existsSync, statSync } from "node:fs";
+import { dirname, join, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   AppError,
   ErrorCode,
   type TeamLocalAgentProvider,
+  type TeamLocalListenerStart,
   type TeamLocalChatPreset,
 } from "@agentdesk/shared";
 
@@ -23,8 +14,8 @@ export interface ManagedChildHandle {
   pid?: number;
   kill(signal?: NodeJS.Signals): boolean;
   onExit(cb: (code: number | null, signal: NodeJS.Signals | null) => void): void;
-  onStdoutLine(cb: (line: string) => void): void;
-  onStderrLine(cb: (line: string) => void): void;
+  send(event: TeamLocalListenerStart): boolean;
+  onMessage(cb: (event: unknown) => void): void;
 }
 
 export type LocalAgentLauncher = (params: {
@@ -35,7 +26,7 @@ export type LocalAgentLauncher = (params: {
 function isExecutable(file: string): boolean {
   try {
     accessSync(file, constants.X_OK);
-    return true;
+    return statSync(file).isFile();
   } catch {
     return false;
   }
@@ -44,7 +35,7 @@ function isExecutable(file: string): boolean {
 function findInPath(names: readonly string[]): string | undefined {
   const dirs = (process.env.PATH ?? "").split(process.platform === "win32" ? ";" : ":");
   for (const dir of dirs) {
-    if (!dir) continue;
+    if (!isAbsolute(dir)) continue;
     for (const name of names) {
       const candidate = join(dir, name);
       if (existsSync(candidate) && isExecutable(candidate)) return candidate;
@@ -106,38 +97,9 @@ export function validateTeamServerOrigin(raw: string): string {
   return url.origin;
 }
 
-export function saveIsolatedTeamConnection(
-  baseDir: string,
-  roomId: string,
-  connectionId: string,
-  payload: {
-    server: string;
-    token: string;
-    roomId: string;
-    memberId: string;
-    connectionId: string;
-  },
-): string {
-  const safeRoom = roomId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64);
-  const home = join(baseDir, "team-local-agents", safeRoom, connectionId);
-  const teamDir = join(home, "team");
-  mkdirSync(teamDir, { recursive: true, mode: 0o700 });
-  if (lstatSync(home).isSymbolicLink() || lstatSync(teamDir).isSymbolicLink()) {
-    throw new AppError(ErrorCode.Forbidden, "TEAM_SYMLINK_FORBIDDEN");
-  }
-  if (process.platform !== "win32") {
-    chmodSync(home, 0o700);
-    chmodSync(teamDir, 0o700);
-  }
-  const tmp = join(teamDir, `${randomUUID()}.tmp`);
-  writeFileSync(tmp, JSON.stringify(payload), { flag: "wx", mode: 0o600 });
-  renameSync(tmp, join(teamDir, "connection.json"));
-  return home;
-}
-
 export function createDefaultLocalAgentLauncher(): LocalAgentLauncher {
   const here = dirname(fileURLToPath(import.meta.url));
-  const cliDir = resolve(here, "../../../../cli");
+  const cliDir = resolve(here, here.endsWith("services") ? "../../../cli" : "../../cli");
   const workspaceStandalone = resolve(cliDir, "src/team/standalone.ts");
   const workspaceDist = resolve(cliDir, "dist/index.mjs");
   return ({ preset, dataDir }) => {
@@ -172,26 +134,25 @@ export function createDefaultLocalAgentLauncher(): LocalAgentLauncher {
     }
     const child: ChildProcess = spawn(command, args, {
       cwd,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["ignore", "ignore", "ignore", "ipc"],
+      env: {
+        ...Object.fromEntries(
+          ["PATH", "HOME", "USERPROFILE", "SystemRoot", "TEMP", "TMP", "TMPDIR", "LANG"].map(
+            (key) => [key, process.env[key]],
+          ),
+        ),
+        AGENTDESK_MANAGED_LISTENER: "1",
+      },
       windowsHide: true,
     });
-    const wireLines = (stream: NodeJS.ReadableStream | null, cb: (line: string) => void) => {
-      if (!stream) return;
-      let buf = "";
-      stream.setEncoding("utf8");
-      stream.on("data", (chunk: string) => {
-        buf += chunk;
-        const lines = buf.split(/\r?\n/);
-        buf = lines.pop() ?? "";
-        for (const line of lines) if (line.trim()) cb(line.trim());
-      });
-    };
+    // 'close' also fires after a failed spawn. Never expose raw process diagnostics.
+    child.on("error", () => undefined);
     return {
       pid: child.pid,
       kill: (sig) => child.kill(sig),
-      onExit: (cb) => child.once("exit", cb),
-      onStdoutLine: (cb) => wireLines(child.stdout, cb),
-      onStderrLine: (cb) => wireLines(child.stderr, cb),
+      onExit: (cb) => child.once("close", cb),
+      send: (event) => child.connected && child.send(event, () => undefined),
+      onMessage: (cb) => child.on("message", cb),
     };
   };
 }
