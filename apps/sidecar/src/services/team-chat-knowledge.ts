@@ -1,0 +1,205 @@
+import {
+  AppError,
+  ErrorCode,
+  TeamChatKnowledgeLimit,
+  TeamChatExcerptLimit,
+  teamCan,
+  teamExecutionText,
+  type TeamMessage,
+  type TeamMessageInput,
+  type TeamInboxKnowledge,
+  type ProjectKnowledgeEntry,
+} from "@agentdesk/shared";
+import type { TeamActor, RoomRecord } from "./team-room-record";
+import type { TeamKnowledge } from "./team-knowledge";
+import { deliveryFor, updateDelivery } from "./team-chat-deliveries";
+
+function allowed(record: RoomRecord, message: TeamMessage, id: string) {
+  const sender = record.members.find((m) => m.id === message.authorId);
+  const target = record.members.find((m) =>
+    m.connections?.some((c) => c.id === id && Date.parse(c.expiresAt) > Date.now()),
+  );
+  const audience = record.chatRecipients?.[message.id];
+  return (
+    message.roomId === record.id &&
+    message.authorKind === "human" &&
+    audience?.length === 1 &&
+    audience[0] === id &&
+    message.mentionConnectionIds?.[0] === id &&
+    sender &&
+    target &&
+    teamCan(record.room, sender, "knowledge") &&
+    teamCan(record.room, target, "knowledge")
+  );
+}
+
+function pending(message: TeamMessage, id: string) {
+  const status = deliveryFor(message, id)?.status;
+  return status === "queued" || status === "running";
+}
+
+function closed(): never {
+  throw new AppError(ErrorCode.Conflict, "TEAM_CHAT_KNOWLEDGE_CLOSED");
+}
+
+// A room policy change must invalidate the delivery even if the grant is immediately restored.
+export function cancelUnauthorizedKnowledge(record: RoomRecord) {
+  for (const message of record.messages) {
+    if (!message.knowledgeMode) continue;
+    for (const delivery of message.deliveries ?? []) {
+      if (
+        pending(message, delivery.connectionId) &&
+        !allowed(record, message, delivery.connectionId)
+      )
+        updateDelivery(delivery, "cancelled");
+    }
+  }
+}
+
+export function validateKnowledgePost(
+  actor: TeamActor,
+  input: TeamMessageInput,
+  parent?: TeamMessage,
+) {
+  if (input.knowledgeMode) {
+    if (actor.kind !== "human" || actor.deviceId)
+      throw new AppError(ErrorCode.Forbidden, "TEAM_CHAT_KNOWLEDGE_DENIED");
+    if (
+      input.mentionConnectionIds?.length !== 1 ||
+      input.mentionIds.length ||
+      input.broadcastAgents ||
+      input.replyToId ||
+      input.reviewConnectionId ||
+      input.supersedesMessageId ||
+      input.workflowTemplate ||
+      input.content !== teamExecutionText(input.content)
+    )
+      throw new AppError(ErrorCode.BadRequest, "TEAM_CHAT_INVALID_KNOWLEDGE");
+  }
+  if (!parent?.knowledgeMode) return;
+  const id = actor.connectionId;
+  if (
+    !id ||
+    id !== parent.mentionConnectionIds?.[0] ||
+    !pending(parent, id) ||
+    input.mentionIds.length ||
+    input.mentionConnectionIds?.length ||
+    input.broadcastAgents ||
+    input.reviewConnectionId ||
+    input.supersedesMessageId ||
+    input.content !== teamExecutionText(input.content)
+  )
+    closed();
+}
+
+const segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
+const diff = /^(?:diff --git |@@ -\d+|--- (?:a\/|\/dev\/null)|\+\+\+ b\/)/m;
+// Team credentials are 32 random bytes encoded as unpadded base64url. Check the
+// whole revision before clipping a passage, including unlabeled credential lines.
+const opaqueCode = /(?:^|[^\w-])[\w-]{43}(?![\w-])/;
+function materials(entries: ProjectKnowledgeEntry[], roomId: string) {
+  return entries.flatMap((entry) => {
+    const rev = entry.revisions.find((r) => r.version === entry.approvedVersion);
+    if (
+      !rev ||
+      entry.projectId !== roomId ||
+      /\.(?:patch|diff)$/i.test(rev.source) ||
+      opaqueCode.test(rev.title) ||
+      opaqueCode.test(rev.content) ||
+      diff.test(rev.content) ||
+      teamExecutionText(rev.title) !== rev.title
+    )
+      return [];
+    return [{ entryId: entry.id, reviewCount: entry.reviews.length, ...rev }];
+  });
+}
+type Material = ReturnType<typeof materials>[number];
+function terms(text: string) {
+  return [
+    ...new Set(
+      Array.from(segmenter.segment(text.toLowerCase()))
+        .filter((s) => s.isWordLike)
+        .map((s) => s.segment),
+    ),
+  ].slice(0, 32);
+}
+function rank(item: Material, query: string[], summary: boolean) {
+  const title = item.title.toLowerCase();
+  const content = summary ? item.content.toLowerCase() : "";
+  return query.reduce((n, t) => n + (title.includes(t) ? 3 : content.includes(t) ? 1 : 0), 0);
+}
+
+function project(message: TeamMessage, items: Material[]): TeamInboxKnowledge | undefined {
+  if (!items.length || items.length > TeamChatKnowledgeLimit) return;
+  if (message.knowledgeMode === "index")
+    return { mode: "index", items: items.map(({ title, version }) => ({ title, version })) };
+  if (message.knowledgeMode !== "summary") return;
+  const query = terms(message.content);
+  const summaries = items.map(({ title, version, content }) => {
+    const lower = content.toLowerCase();
+    const hit = Math.min(...query.map((t) => lower.indexOf(t)).filter((i) => i >= 0));
+    const start = Number.isFinite(hit)
+      ? Math.max(0, Math.min(hit - 100, content.length - TeamChatExcerptLimit))
+      : 0;
+    const excerpt = content.slice(start, start + TeamChatExcerptLimit).trim();
+    return { title, version, excerpt, truncated: excerpt.length < content.length };
+  });
+  if (summaries.some((s) => !s.excerpt || teamExecutionText(s.excerpt) !== s.excerpt)) return;
+  return { mode: "summary", items: summaries };
+}
+
+// One short-lived reader per room transaction. No text or title is stored in the room.
+export class ChatKnowledge {
+  private entries?: Promise<Material[]>;
+  constructor(
+    private readonly record: RoomRecord,
+    private readonly knowledge: TeamKnowledge,
+  ) {}
+  private load() {
+    const id = this.record.id;
+    return (this.entries ??= this.knowledge
+      .reviewedForChat(id)
+      .then((entries) => materials(entries, id)));
+  }
+  async beforeSave(message: TeamMessage) {
+    if (message.knowledgeMode) {
+      const id = message.mentionConnectionIds?.[0];
+      if (!id || !allowed(this.record, message, id))
+        throw new AppError(ErrorCode.Forbidden, "TEAM_CHAT_KNOWLEDGE_DENIED");
+      const query = terms(message.content);
+      const summary = message.knowledgeMode === "summary";
+      const ranked = (await this.load())
+        .map((item) => ({ item, score: rank(item, query, summary) }))
+        .filter((x) => !summary || x.score > 0)
+        .sort((a, b) => b.score - a.score || a.item.entryId.localeCompare(b.item.entryId))
+        .slice(0, TeamChatKnowledgeLimit)
+        .map((x) => x.item);
+      if (!project(message, ranked))
+        throw new AppError(ErrorCode.Conflict, "TEAM_CHAT_KNOWLEDGE_EMPTY");
+      (this.record.chatKnowledge ??= {})[message.id] = ranked.map(
+        ({ entryId, version, reviewCount }) => ({ entryId, version, reviewCount }),
+      );
+    } else if (message.authorConnectionId && message.replyToId) {
+      const parent = this.record.messages.find((m) => m.id === message.replyToId);
+      if (parent?.knowledgeMode && !(await this.context(parent, message.authorConnectionId)))
+        closed();
+    }
+  }
+  async context(message: TeamMessage, id: string) {
+    const pins = this.record.chatKnowledge?.[message.id];
+    if (!pins?.length || !allowed(this.record, message, id)) return;
+    const entries = await this.load();
+    const items: Material[] = [];
+    for (const pin of pins) {
+      const revision = entries.find(
+        (e) =>
+          e.entryId === pin.entryId &&
+          e.version === pin.version &&
+          e.reviewCount === pin.reviewCount,
+      );
+      if (!revision) return;
+      items.push(revision);
+    }
+    return project(message, items);
+  }
+}

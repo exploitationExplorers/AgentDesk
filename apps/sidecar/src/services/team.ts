@@ -106,6 +106,7 @@ export class TeamService {
       this.business,
       (actor) => this.access(actor),
       (record) => this.records.put(record),
+      this.knowledge,
     );
     this.connections = new TeamAgentConnections(
       this.business,

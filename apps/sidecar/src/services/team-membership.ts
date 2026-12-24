@@ -11,6 +11,7 @@ import {
 import type { BusinessDatabase } from "../db/business-database";
 import type { AsyncDocumentRepository } from "./storage/async-ports";
 import { changeTeamAccess } from "./team-access";
+import { cancelUnauthorizedKnowledge } from "./team-chat-knowledge";
 import { clearTeamConnections, type TeamAgentConnections } from "./team-agent-connections";
 import { issueTeamCredential } from "./team-credential";
 import type { TeamExecutionHistory } from "./team-execution-history";
@@ -54,6 +55,7 @@ export class TeamMembership {
         if (change.kind === "mount" && change.mount.active && change.mount.skill)
           await this.deps.knowledge.skill(record.id, change.mount.skill);
         const revision = changeTeamAccess(record, change);
+        cancelUnauthorizedKnowledge(record);
         await this.deps.audit(record, `RBAC · ${change.kind} · v${revision}`);
         return { revision };
       })
@@ -128,6 +130,7 @@ export class TeamMembership {
         if (member.mount) member.mount = { active: false, surface: member.mount.surface };
         clearWorkerHeartbeat(member);
         clearTeamConnections(record, member);
+        cancelUnauthorizedKnowledge(record);
         blockAssignedTasks(record.tasks, memberId, "成员或 Agent 授权已撤销");
         await this.deps.audit(
           record,

@@ -17,6 +17,7 @@ export type RoomRecord = {
   tasks: LeasedTask[];
   receipts: Record<string, { fingerprint: string; messageId: string }>;
   chatRecipients?: Record<string, string[]>;
+  chatKnowledge?: Record<string, { entryId: string; version: number; reviewCount: number }[]>;
   chatDispatches?: Record<string, string[]>;
   planReceipts?: Record<string, { fingerprint: string; taskIds: string[] }>;
 };

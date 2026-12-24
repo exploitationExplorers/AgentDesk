@@ -116,12 +116,18 @@ export function buildAuthorizedChatContext(
   addressedMessages: readonly TeamMessage[],
 ): TeamInboxContextItem[] {
   const allowed = new Map<string, TeamMessage>();
+  // A public answer may quote a protected excerpt. Never replay it to a provider.
+  const protectedRequests = new Set(
+    record.messages.filter((m) => m.knowledgeMode).map((m) => m.id),
+  );
   for (const candidate of [...ownMessages, ...addressedMessages]) {
     if (
       candidate.id === target.id ||
       candidate.roomId !== record.id ||
       candidate.seq >= target.seq ||
       candidate.authorKind === "system" ||
+      candidate.knowledgeMode ||
+      (candidate.replyToId && protectedRequests.has(candidate.replyToId)) ||
       candidate.workflow ||
       candidate.workflowId ||
       candidate.deliveryReview?.reviewDiff

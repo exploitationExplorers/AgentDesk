@@ -2,7 +2,6 @@ import type { BusinessDatabase } from "../db/business-database";
 import {
   AppError,
   ErrorCode,
-  TeamInboxInput,
   TeamDiffReviewRequest,
   TeamChatControl,
   TeamDeliveryOpinionInput,
@@ -15,12 +14,7 @@ import {
 import type { RoomRecord, TeamActor } from "./team-room-record";
 import { diffReviewContext, requireDiffReviewer, verifyDiffReport } from "./team-diff-review";
 import { currentConnection } from "./team-agent-connections";
-import {
-  addressed,
-  envelope,
-  buildAuthorizedChatContext,
-  reviewContext,
-} from "./team-chat-context";
+import { addressed } from "./team-chat-context";
 import {
   cancelDelivery,
   deliveryFor,
@@ -28,90 +22,10 @@ import {
   updateDelivery,
 } from "./team-chat-deliveries";
 import { postDeliveryOpinion, postTeamMessage } from "./team-discussion";
-import { failWorkflow, workflowEnvelope } from "./team-chat-workflow";
-
-function checkScope(
-  actor: TeamActor,
-  input: { roomId: string; memberId: string; connectionId?: string },
-) {
-  if (
-    actor.roomId !== input.roomId ||
-    actor.memberId !== input.memberId ||
-    (input.connectionId && input.connectionId !== actor.connectionId)
-  )
-    throw new AppError(ErrorCode.Forbidden, "TEAM_INBOX_SCOPE");
-}
-
-function readTeamInbox(
-  record: RoomRecord,
-  member: TeamMember,
-  actor: TeamActor,
-  raw: unknown,
-  workflows: boolean,
-) {
-  const input = TeamInboxInput.parse(raw);
-  checkScope(actor, input);
-  const connection = currentConnection(member, actor);
-  const { messages, answered, own } = addressed(record, connection.id);
-  const listen = input.mode === "listen";
-  const dispatched = new Set(record.chatDispatches?.[connection.id]);
-  const matches = messages.filter((message) => {
-    if (message.workflow || message.workflowId) {
-      const status = deliveryFor(message, connection.id)?.status;
-      if (!workflows || (status !== "queued" && status !== "running")) return false;
-    }
-    return (
-      !message.deliveryReview?.reviewDiff &&
-      message.seq > input.after &&
-      (!(input.pendingOnly || listen) || !answered.has(message.id)) &&
-      (!listen || !dispatched.has(message.id))
-    );
-  });
-  const page = matches.slice(0, listen ? 1 : 10).map((message) => {
-    const original = reviewContext(record, message, connection.id);
-    if (message.workflow || message.workflowId) {
-      const workflow = workflowEnvelope(record, message, connection.id, listen);
-      if (workflow?.stage === "review" && !original)
-        throw new AppError(ErrorCode.Conflict, "TEAM_CHAT_WORKFLOW_CLOSED");
-      return { ...envelope(message, false, original), workflow };
-    }
-    return envelope(
-      message,
-      answered.has(message.id),
-      original,
-      buildAuthorizedChatContext(record, message, own, messages),
-    );
-  });
-  // Reserve before starting an external process. A crash leaves this item available for
-  // manual MCP review, never an unbounded automatic replay of an uncertain side effect.
-  if (listen && page[0]) {
-    const delivery = deliveryFor(matches[0]!, connection.id);
-    if (delivery) updateDelivery(delivery, "running");
-    dispatched.add(page[0].id);
-    (record.chatDispatches ??= {})[connection.id] = [...dispatched];
-  }
-  const changed =
-    !!(listen && page.length) ||
-    connection.chatMode !== input.mode ||
-    !connection.chatSeenAt ||
-    Date.now() - Date.parse(connection.chatSeenAt) >= 5_000;
-  if (changed) {
-    connection.chatSeenAt = new Date().toISOString();
-    connection.chatMode = input.mode;
-  }
-  return {
-    changed,
-    page: {
-      roomId: record.id,
-      memberId: member.id,
-      connectionId: connection.id,
-      messages: page,
-      supportsProgress: true as const,
-      after: page.at(-1)?.seq ?? input.after,
-      more: matches.length > page.length,
-    },
-  };
-}
+import { ChatKnowledge } from "./team-chat-knowledge";
+import type { TeamKnowledge } from "./team-knowledge";
+import { checkScope, readTeamInbox } from "./team-chat-read";
+import { failWorkflow } from "./team-chat-workflow";
 
 function replyTeamInbox(record: RoomRecord, member: TeamMember, actor: TeamActor, raw: unknown) {
   const input = TeamInboxReplyInput.parse(raw);
@@ -172,6 +86,7 @@ export class TeamChatInbox {
     private readonly business: BusinessDatabase,
     private readonly access: (actor: TeamActor) => Promise<{ record: RoomRecord; me: TeamMember }>,
     private readonly save: (record: RoomRecord) => Promise<unknown>,
+    private readonly knowledge: TeamKnowledge,
   ) {}
   private publish(
     actor: TeamActor,
@@ -182,6 +97,7 @@ export class TeamChatInbox {
         const { record, me } = await this.access(actor);
         const { message, created } = create(record, me);
         if (!created) return message;
+        await new ChatKnowledge(record, this.knowledge).beforeSave(message);
         await this.save(record);
         this.business.afterCommit(() => this.notify(record.id));
         return message;
@@ -249,6 +165,15 @@ export class TeamChatInbox {
         const delivery = deliveryFor(message, connection.id);
         if (!delivery) return { active: true };
         if (delivery.status !== "running") return { active: false };
+        if (
+          message.knowledgeMode &&
+          !(await new ChatKnowledge(record, this.knowledge).context(message, connection.id))
+        ) {
+          updateDelivery(delivery, "cancelled");
+          await this.save(record);
+          this.business.afterCommit(() => this.notify(record.id));
+          return { active: false };
+        }
         if (message.deliveryReview?.reviewDiff && !input.failed)
           diffReviewContext(record, connection.id, message.id, "running");
         if (input.failed || Date.now() - Date.parse(delivery.updatedAt) >= 5000) {
@@ -263,15 +188,24 @@ export class TeamChatInbox {
     if (input.failed) this.notify(actor.roomId);
     return result;
   }
-  async read(actor: TeamActor, raw: unknown, workflows = false) {
+  async read(actor: TeamActor, raw: unknown, workflows = false, knowledge = false) {
     const result = await this.business
       .transaction(async () => {
         const { record, me } = await this.access(actor);
-        const { changed, page } = readTeamInbox(record, me, actor, raw, workflows);
+        const { changed, page, cancelled } = await readTeamInbox(
+          record,
+          me,
+          actor,
+          raw,
+          workflows,
+          knowledge ? new ChatKnowledge(record, this.knowledge) : undefined,
+        );
         if (changed) await this.save(record);
         return {
           page,
-          claimed: page.messages.length > 0 && currentConnection(me, actor).chatMode === "listen",
+          claimed:
+            cancelled ||
+            (page.messages.length > 0 && currentConnection(me, actor).chatMode === "listen"),
         };
       })
       .immediate();

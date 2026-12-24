@@ -11,6 +11,7 @@ import {
 } from "@agentdesk/shared";
 import type { TeamActor } from "./team";
 import { discussionLimit, planWorkflow } from "./team-chat-workflow";
+import { validateKnowledgePost } from "./team-chat-knowledge";
 import {
   deliveryFor,
   initializeDeliveries,
@@ -104,6 +105,7 @@ export function postTeamMessage(
   const delivery = parent && author ? deliveryFor(parent, author.id) : undefined;
   // Both the manual message endpoint and the automatic listener must respect a stop.
   requireCurrentDelivery(delivery);
+  validateKnowledgePost(actor, input, parent);
   const replaced = replacementTargets(record, actor, input);
   const workflow = planWorkflow(record, actor, input, parent);
   const routed = workflow?.targets
@@ -131,6 +133,7 @@ export function postTeamMessage(
     message.authorConnectionName = author.name;
   }
   if (input.broadcastAgents) message.broadcastAgents = true;
+  if (input.knowledgeMode) message.knowledgeMode = input.knowledgeMode;
   if (input.reviewConnectionId) message.reviewConnectionId = input.reviewConnectionId;
   if (routed.mentionConnectionIds?.length)
     message.mentionConnectionIds = routed.mentionConnectionIds;

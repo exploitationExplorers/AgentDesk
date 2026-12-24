@@ -53,6 +53,11 @@ export class TeamKnowledge {
     return this.manage(actor, (knowledge, roomId) => knowledge.list(roomId));
   }
 
+  // Called inside the chat transaction after checking both members and the pinned connection.
+  async reviewedForChat(roomId: string) {
+    return (await reviewedMemory(this.forRoom(roomId), roomId)).eligible;
+  }
+
   async graph(actor: TeamActor, input: unknown) {
     const query = TeamMemoryGraphQuery.parse(input);
     const snapshot = await this.manage(actor, async (knowledge, roomId, record) => ({
