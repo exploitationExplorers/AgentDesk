@@ -9,6 +9,7 @@ import {
 } from "@agentdesk/shared";
 import type { RoomRecord, TeamActor } from "./team-room-record";
 import type { z } from "zod";
+import { cancelWorkflow, reconcileWorkflows } from "./team-chat-workflow";
 
 export function initializeDeliveries(
   message: TeamMessage,
@@ -66,6 +67,7 @@ export function replacementTargets(
   const targets = input.mentionConnectionIds;
   if (
     previous.authorKind !== "human" ||
+    previous.workflow ||
     previous.taskId ||
     previous.deliveryReview ||
     !targets?.length ||
@@ -95,6 +97,8 @@ export function cancelDelivery(
 ) {
   const message = record.messages.find((item) => item.id === input.messageId);
   if (!message) throw new AppError(ErrorCode.NotFound, "TEAM_CHAT_MESSAGE_UNKNOWN");
+  const stopped = cancelWorkflow(record, actor, member, message, input);
+  if (stopped !== undefined) return stopped;
   const original =
     message.authorKind === "agent" && message.replyToId
       ? record.messages.find((entry) => entry.id === message.replyToId)
@@ -144,6 +148,7 @@ export function cancelDiffReviews(messages: TeamMessage[], connectionIds: Readon
   }
 }
 export function disconnectDeliveries(record: RoomRecord, connectionId: string) {
+  reconcileWorkflows(record, connectionId);
   for (const message of record.messages) {
     const delivery = deliveryFor(message, connectionId);
     if (delivery && delivery.status !== "replied" && delivery.status !== "cancelled")

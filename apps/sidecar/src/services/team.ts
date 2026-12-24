@@ -17,6 +17,7 @@ import { sqliteDocuments } from "./storage/async-documents";
 import type { AsyncDocumentRepository, TaskPersistence } from "./storage/async-ports";
 import { TeamAgentConnections, currentConnection } from "./team-agent-connections";
 import { TeamChatInbox } from "./team-chat-inbox";
+import { reconcileWorkflows } from "./team-chat-workflow";
 import { authenticateTeamCredential } from "./team-credential";
 import { appendTeamMessage } from "./team-discussion";
 import { TeamExecutionHistory } from "./team-execution-history";
@@ -185,6 +186,7 @@ export class TeamService {
     if (owner && (me.role !== "owner" || actor.kind !== "human"))
       fail("只有项目负责人本人可以操作", ErrorCode.Forbidden);
     await this.connections.normalize(record);
+    reconcileWorkflows(record);
     if (actor.kind === "agent" && actor.credentialId) currentConnection(me, actor);
     expireTaskLeases(record.tasks, Date.now());
     return { record, me };

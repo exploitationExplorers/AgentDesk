@@ -10,6 +10,49 @@ import type { RoomRecord } from "./team-room-record";
 const MAX_CONTEXT_ITEMS = 6;
 const MAX_CONTEXT_CHARS = 1000;
 
+export function addressed(record: RoomRecord, connectionId: string) {
+  const own = record.messages.filter(
+    (message) =>
+      message.authorKind === "agent" &&
+      (message.authorConnectionId ?? message.authorId) === connectionId,
+  );
+  const answered = new Set(own.map((message) => message.replyToId));
+  const sent = new Set(own.map((message) => message.id));
+  const messages = record.messages.filter((message) => {
+    if (message.authorKind === "system" || sent.has(message.id)) return false;
+    if (deliveryFor(message, connectionId)?.status === "cancelled") return false;
+    const recipients = record.chatRecipients?.[message.id];
+    if (recipients) return recipients.includes(connectionId);
+    // Legacy messages had one agent per member. Only its original connection can read them.
+    return (
+      message.mentionIds.includes(connectionId) ||
+      (message.authorKind === "human" && message.replyToId && sent.has(message.replyToId))
+    );
+  });
+  return { messages, answered, own };
+}
+
+export function envelope(
+  message: TeamMessage,
+  answered: boolean,
+  originalRequest?: TeamInboxMessage["originalRequest"],
+  context?: TeamInboxMessage["context"],
+): TeamInboxMessage {
+  return {
+    id: message.id,
+    seq: message.seq,
+    createdAt: message.createdAt,
+    replyToId: message.replyToId,
+    ...(message.supersedesMessageId && { supersedesMessageId: message.supersedesMessageId }),
+    authorKind: message.authorKind === "agent" ? "agent" : "human",
+    content: teamExecutionText(message.content),
+    truncated: message.content.length > 4000,
+    ...(originalRequest && { originalRequest }),
+    ...(context?.length ? { context } : {}),
+    answered,
+  };
+}
+
 // A quote alone is never permission to forward the original message to another provider.
 export function reviewContext(
   record: RoomRecord,
@@ -79,6 +122,8 @@ export function buildAuthorizedChatContext(
       candidate.roomId !== record.id ||
       candidate.seq >= target.seq ||
       candidate.authorKind === "system" ||
+      candidate.workflow ||
+      candidate.workflowId ||
       candidate.deliveryReview?.reviewDiff
     ) {
       continue;

@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { TeamChatWorkflowHeader } from "@agentdesk/shared";
 import { z } from "zod";
 import type { TeamService, TeamActor } from "../../services/team";
 import { streamTeamChat } from "../team-chat-sse";
@@ -17,7 +18,13 @@ export function teamChatRoutes(service: TeamService) {
     return c.json(await service.chat.reviewDiff(c.get("actor"), await c.req.json()));
   });
   app.post("/chat/inbox", async (c) =>
-    c.json(await service.chat.read(c.get("actor"), await c.req.json())),
+    c.json(
+      await service.chat.read(
+        c.get("actor"),
+        await c.req.json(),
+        c.req.header(TeamChatWorkflowHeader) === "1",
+      ),
+    ),
   );
   app.post("/chat/reply", async (c) =>
     c.json(await service.chat.reply(c.get("actor"), await c.req.json())),

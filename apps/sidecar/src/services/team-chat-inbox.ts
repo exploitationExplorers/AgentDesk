@@ -9,15 +9,18 @@ import {
   TeamChatProgress,
   TeamInboxReplyInput,
   teamExecutionText,
-  type TeamMessage,
   type TeamMessageInput,
   type TeamMember,
-  type TeamInboxMessage,
 } from "@agentdesk/shared";
 import type { RoomRecord, TeamActor } from "./team-room-record";
 import { diffReviewContext, requireDiffReviewer, verifyDiffReport } from "./team-diff-review";
 import { currentConnection } from "./team-agent-connections";
-import { buildAuthorizedChatContext, reviewContext } from "./team-chat-context";
+import {
+  addressed,
+  envelope,
+  buildAuthorizedChatContext,
+  reviewContext,
+} from "./team-chat-context";
 import {
   cancelDelivery,
   deliveryFor,
@@ -25,6 +28,7 @@ import {
   updateDelivery,
 } from "./team-chat-deliveries";
 import { postDeliveryOpinion, postTeamMessage } from "./team-discussion";
+import { failWorkflow, workflowEnvelope } from "./team-chat-workflow";
 
 function checkScope(
   actor: TeamActor,
@@ -38,70 +42,44 @@ function checkScope(
     throw new AppError(ErrorCode.Forbidden, "TEAM_INBOX_SCOPE");
 }
 
-function addressed(record: RoomRecord, connectionId: string) {
-  const own = record.messages.filter(
-    (message) =>
-      message.authorKind === "agent" &&
-      (message.authorConnectionId ?? message.authorId) === connectionId,
-  );
-  const answered = new Set(own.map((message) => message.replyToId));
-  const sent = new Set(own.map((message) => message.id));
-  const messages = record.messages.filter((message) => {
-    if (message.authorKind === "system" || sent.has(message.id)) return false;
-    if (deliveryFor(message, connectionId)?.status === "cancelled") return false;
-    const recipients = record.chatRecipients?.[message.id];
-    if (recipients) return recipients.includes(connectionId);
-    // Legacy messages had one agent per member. Only its original connection can read them.
-    return (
-      message.mentionIds.includes(connectionId) ||
-      (message.authorKind === "human" && message.replyToId && sent.has(message.replyToId))
-    );
-  });
-  return { messages, answered, own };
-}
-
-function envelope(
-  message: TeamMessage,
-  answered: boolean,
-  originalRequest?: TeamInboxMessage["originalRequest"],
-  context?: TeamInboxMessage["context"],
-): TeamInboxMessage {
-  return {
-    id: message.id,
-    seq: message.seq,
-    createdAt: message.createdAt,
-    replyToId: message.replyToId,
-    ...(message.supersedesMessageId && { supersedesMessageId: message.supersedesMessageId }),
-    authorKind: message.authorKind === "agent" ? "agent" : "human",
-    content: teamExecutionText(message.content),
-    truncated: message.content.length > 4000,
-    ...(originalRequest && { originalRequest }),
-    ...(context?.length ? { context } : {}),
-    answered,
-  };
-}
-
-function readTeamInbox(record: RoomRecord, member: TeamMember, actor: TeamActor, raw: unknown) {
+function readTeamInbox(
+  record: RoomRecord,
+  member: TeamMember,
+  actor: TeamActor,
+  raw: unknown,
+  workflows: boolean,
+) {
   const input = TeamInboxInput.parse(raw);
   checkScope(actor, input);
   const connection = currentConnection(member, actor);
   const { messages, answered, own } = addressed(record, connection.id);
   const listen = input.mode === "listen";
   const dispatched = new Set(record.chatDispatches?.[connection.id]);
-  const matches = messages.filter(
-    (message) =>
+  const matches = messages.filter((message) => {
+    if (message.workflow || message.workflowId) {
+      const status = deliveryFor(message, connection.id)?.status;
+      if (!workflows || (status !== "queued" && status !== "running")) return false;
+    }
+    return (
       !message.deliveryReview?.reviewDiff &&
       message.seq > input.after &&
       (!(input.pendingOnly || listen) || !answered.has(message.id)) &&
-      (!listen || !dispatched.has(message.id)),
-  );
+      (!listen || !dispatched.has(message.id))
+    );
+  });
   const page = matches.slice(0, listen ? 1 : 10).map((message) => {
-    const context = buildAuthorizedChatContext(record, message, own, messages);
+    const original = reviewContext(record, message, connection.id);
+    if (message.workflow || message.workflowId) {
+      const workflow = workflowEnvelope(record, message, connection.id, listen);
+      if (workflow?.stage === "review" && !original)
+        throw new AppError(ErrorCode.Conflict, "TEAM_CHAT_WORKFLOW_CLOSED");
+      return { ...envelope(message, false, original), workflow };
+    }
     return envelope(
       message,
       answered.has(message.id),
-      reviewContext(record, message, connection.id),
-      context,
+      original,
+      buildAuthorizedChatContext(record, message, own, messages),
     );
   });
   // Reserve before starting an external process. A crash leaves this item available for
@@ -274,6 +252,7 @@ export class TeamChatInbox {
         if (message.deliveryReview?.reviewDiff && !input.failed)
           diffReviewContext(record, connection.id, message.id, "running");
         if (input.failed || Date.now() - Date.parse(delivery.updatedAt) >= 5000) {
+          if (input.failed) failWorkflow(record, message);
           updateDelivery(delivery, input.failed ? "failed" : "running");
           connection.chatSeenAt = delivery.updatedAt;
           await this.save(record);
@@ -284,11 +263,11 @@ export class TeamChatInbox {
     if (input.failed) this.notify(actor.roomId);
     return result;
   }
-  async read(actor: TeamActor, raw: unknown) {
+  async read(actor: TeamActor, raw: unknown, workflows = false) {
     const result = await this.business
       .transaction(async () => {
         const { record, me } = await this.access(actor);
-        const { changed, page } = readTeamInbox(record, me, actor, raw);
+        const { changed, page } = readTeamInbox(record, me, actor, raw, workflows);
         if (changed) await this.save(record);
         return {
           page,

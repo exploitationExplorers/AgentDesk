@@ -10,6 +10,7 @@ import {
   type TeamReviewedDiff,
 } from "@agentdesk/shared";
 import type { TeamActor } from "./team";
+import { discussionLimit, planWorkflow } from "./team-chat-workflow";
 import {
   deliveryFor,
   initializeDeliveries,
@@ -104,10 +105,13 @@ export function postTeamMessage(
   // Both the manual message endpoint and the automatic listener must respect a stop.
   requireCurrentDelivery(delivery);
   const replaced = replacementTargets(record, actor, input);
-  const routed = routeReview(record, actor, input, parent);
-  const recipients = resolveRecipients(record, actor, routed);
+  const workflow = planWorkflow(record, actor, input, parent);
+  const routed = workflow?.targets
+    ? { ...input, mentionConnectionIds: workflow.targets }
+    : routeReview(record, actor, input, parent);
+  const recipients = workflow?.targets ?? resolveRecipients(record, actor, routed);
   // Apply the quota only to discussion posts so system audit entries can still be recorded.
-  if (record.messages.length >= 2000) {
+  if (record.messages.length >= discussionLimit) {
     throw new AppError(ErrorCode.Conflict, legacyErrors.messageLimit);
   }
   const message = appendTeamMessage(record, actor.kind, actor.memberId, input.content, {
@@ -131,6 +135,7 @@ export function postTeamMessage(
   if (routed.mentionConnectionIds?.length)
     message.mentionConnectionIds = routed.mentionConnectionIds;
   initializeDeliveries(message, record.members, recipients);
+  workflow?.commit(message);
   if (delivery) updateDelivery(delivery, "replied");
   (record.chatRecipients ??= {})[message.id] = recipients;
   record.receipts[key] = { fingerprint, messageId: message.id };
