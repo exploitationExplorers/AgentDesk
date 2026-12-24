@@ -4,6 +4,8 @@ import { isAbsolute, join } from "node:path";
 import { z } from "zod";
 import { teamExecutionText, type TeamInboxMessage } from "@agentdesk/shared";
 import { cliTranslation } from "../i18n/i18n.js";
+import { isolatedAntigravity } from "./chat-antigravity.js";
+import { ChatProbeError, listenerFailure } from "./chat-diagnostics.js";
 import { localCodexOptions } from "./chat-codex.js";
 import { localAntigravityCommand, localCodexCommand } from "./chat-desktop.js";
 import { runProcess } from "./chat-process.js";
@@ -54,7 +56,11 @@ function readConfig(path: string | undefined) {
   throw new Error(cliTranslation("team-command").catalog.chatConfig);
 }
 
-export function localChatAdapter(path: string | undefined, preset?: string): TeamChatAdapter {
+export function localChatAdapter(
+  path: string | undefined,
+  preset?: string,
+  wrapAntigravity = isolatedAntigravity,
+): TeamChatAdapter {
   const config =
     preset === undefined
       ? readConfig(path)
@@ -68,13 +74,13 @@ export function localChatAdapter(path: string | undefined, preset?: string): Tea
     provider === "antigravity"
       ? catalog.chatAntigravityUnavailable
       : catalog.chatProviderUnavailable;
-  if (!command) throw new Error(unavailable);
+  if (!command) throw new ChatProbeError("cli_missing", unavailable);
   let ready = false;
   const invoke = async (prompt: string, signal: AbortSignal) => {
     signal.throwIfAborted();
     const cwd = mkdtempSync(join(tmpdir(), "agentdesk-discussion-"));
+    const active = AbortSignal.any([signal, AbortSignal.timeout(config.timeoutMs)]);
     try {
-      const active = AbortSignal.any([signal, AbortSignal.timeout(config.timeoutMs)]);
       const localOptions =
         config.adapter === "codex-local"
           ? await localCodexOptions(command, cwd, active)
@@ -88,19 +94,31 @@ export function localChatAdapter(path: string | undefined, preset?: string): Tea
               config.model,
               localOptions,
             );
+      const target =
+        provider === "antigravity"
+          ? wrapAntigravity(command, invocation.args)
+          : { command, args: invocation.args };
       const result = await runProcess(
-        command,
-        invocation.args,
+        target.command,
+        target.args,
         invocation.input + "\n",
         active,
         invocation.limit,
         cwd,
+        {
+          classifyFailure: !!provider,
+          isolatedHome: provider === "antigravity" && process.platform !== "darwin",
+        },
       );
-      if (result.code !== 0) throw new Error("CHAT_PROVIDER_EXECUTION");
+      if (result.code !== 0)
+        throw new ChatProbeError(result.failure ?? "probe_failed", "CHAT_PROVIDER_EXECUTION");
       const reply = invocation.decode(result.output).trim();
       if (!reply || reply.length > 4000 || teamExecutionText(reply) !== reply)
         throw new Error("CHAT_CONTENT");
       return reply;
+    } catch (error) {
+      if (provider && active.aborted) active.throwIfAborted();
+      throw error;
     } finally {
       rmSync(cwd, { recursive: true, force: true });
     }
@@ -110,11 +128,18 @@ export function localChatAdapter(path: string | undefined, preset?: string): Tea
     async prepare(signal) {
       // Transport retries must not consume another model call after a successful probe.
       if (!provider || ready) return;
-      if (
-        config.adapter !== "codex-local" &&
-        (await checkProvider(provider, command, signal)) !== "authenticated"
-      )
-        throw new Error(unavailable);
+      if (config.adapter !== "codex-local") {
+        const status = await checkProvider(provider, command, signal);
+        if (status !== "authenticated")
+          throw new ChatProbeError(
+            status === "signedOut"
+              ? "auth_required"
+              : status === "unsupported"
+                ? "isolation_failed"
+                : "cli_missing",
+            unavailable,
+          );
+      }
       if (config.adapter === "codex-local" || preset) {
         try {
           const answer = await invoke(
@@ -122,9 +147,9 @@ export function localChatAdapter(path: string | undefined, preset?: string): Tea
             signal,
           );
           if (answer !== "AGENTDESK_OK") throw new Error("CHAT_PROBE");
-        } catch {
+        } catch (error) {
           signal.throwIfAborted();
-          throw new Error(catalog.chatProbeFailed);
+          throw new ChatProbeError(listenerFailure(error), catalog.chatProbeFailed);
         }
       }
       ready = true;

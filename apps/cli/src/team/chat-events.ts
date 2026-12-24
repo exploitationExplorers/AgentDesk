@@ -8,6 +8,7 @@ export interface ChatWakeupOptions {
   idleTimeoutMs?: number;
   retryBaseMs?: number;
   retryMaxMs?: number;
+  onRevoked?(error: TeamRequestError): void;
 }
 
 export interface ChatWakeup {
@@ -129,6 +130,7 @@ export function createChatWakeup(
           }
           if ([401, 403].includes(error.status)) {
             disabled = true;
+            options.onRevoked?.(error);
             wake();
             return;
           }

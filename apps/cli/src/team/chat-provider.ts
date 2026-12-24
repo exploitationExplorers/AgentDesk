@@ -46,6 +46,10 @@ const codexArguments = [
   "hooks",
   "--disable",
   "multi_agent_v2",
+  "--disable",
+  "multi_agent",
+  "--disable",
+  "plugins",
   "-c",
   'web_search="disabled"',
   "--color",
@@ -128,7 +132,9 @@ export async function checkProvider(provider: ChatProvider, command: string, sig
   const active = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
   try {
     const args = provider === "codex" ? [...codexArguments, "--help"] : ["--help"];
-    const help = await runProcess(command, args, "", active, 131072, undefined, true);
+    const help = await runProcess(command, args, "", active, 131072, undefined, {
+      captureHelp: true,
+    });
     const flags =
       provider === "codex"
         ? ["--ignore-user-config", "--ephemeral", "--sandbox"]

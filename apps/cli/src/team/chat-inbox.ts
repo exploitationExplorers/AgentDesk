@@ -111,7 +111,7 @@ export async function reportChatProgress(
 // as inactive and abort a successful reply while its receipt is still in flight.
 export function startChatHeartbeat(
   check: () => Promise<void>,
-  onFailure: () => void,
+  onFailure: (error: unknown) => void,
   intervalMs: number,
 ) {
   let pending: Promise<void> | undefined;

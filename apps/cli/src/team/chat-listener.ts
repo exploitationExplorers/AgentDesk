@@ -1,6 +1,9 @@
+import { once as nextEvent } from "node:events";
+import { TeamLocalListenerStart } from "@agentdesk/shared";
 import { setTimeout as delay } from "node:timers/promises";
 import { cliTranslation } from "../i18n/i18n.js";
 import { TeamRequestError, type TeamConnection } from "./client.js";
+import { listenerFailure, reportListener } from "./chat-diagnostics.js";
 import { createChatWakeup } from "./chat-events.js";
 import {
   readMentions,
@@ -21,6 +24,7 @@ async function dispatch(connection: TeamConnection, adapter: TeamChatAdapter, si
   const [message] = page.messages;
   if (!message) return false;
   let stopped = false;
+  let heartbeatError: unknown;
   const controller = new AbortController();
   const active = AbortSignal.any([signal, controller.signal]);
   const stopHeartbeat = startChatHeartbeat(
@@ -33,7 +37,10 @@ async function dispatch(connection: TeamConnection, adapter: TeamChatAdapter, si
         controller.abort();
       }
     },
-    () => controller.abort(),
+    (error) => {
+      heartbeatError = error;
+      controller.abort();
+    },
     page.supportsProgress ? 2000 : 6000,
   );
   try {
@@ -60,13 +67,11 @@ async function dispatch(connection: TeamConnection, adapter: TeamChatAdapter, si
     return true;
   } catch (error) {
     if (stopped) return false;
-    if (page.supportsProgress && !signal.aborted) {
-      await reportChatProgress(
-        connection,
-        message.id,
-        true,
-        AbortSignal.any([signal, AbortSignal.timeout(3000)]),
-      ).catch(() => undefined);
+    if (permanent(heartbeatError)) throw heartbeatError;
+    if (page.supportsProgress) {
+      await reportChatProgress(connection, message.id, true, AbortSignal.timeout(1200)).catch(
+        () => undefined,
+      );
     }
     throw error;
   } finally {
@@ -82,26 +87,56 @@ export async function listenTeamChat(
   preset?: string,
 ) {
   const { catalog } = cliTranslation("team-command");
-  const adapter = localChatAdapter(path, preset);
+  const managed = process.env.AGENTDESK_MANAGED_LISTENER === "1";
   const shutdown = new AbortController();
   const stop = () => shutdown.abort();
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
+  if (managed) process.once("disconnect", stop);
+  let revoked: TeamRequestError | undefined;
   let interval = FALLBACK_POLL_MS;
   let wakeup: ReturnType<typeof createChatWakeup> | undefined;
   try {
+    if (managed && (!process.connected || !connection.connectionId))
+      throw new Error("CHAT_MANAGED_IPC");
+    const adapter = localChatAdapter(path, preset);
     if (adapter.handoffConnectionId && adapter.handoffConnectionId === connection.connectionId)
       throw new Error(catalog.chatConfig);
     await adapter.prepare(shutdown.signal);
-    console.info(catalog.chatListening);
-    if (!once) wakeup = createChatWakeup(connection, shutdown.signal);
+    if (managed && connection.connectionId) {
+      // Authenticate without reserving any queued message before announcing readiness.
+      const page = await readMentions(
+        connection,
+        Number.MAX_SAFE_INTEGER,
+        true,
+        shutdown.signal,
+        "listen",
+      );
+      if (!page.supportsProgress) throw new Error("CHAT_PROGRESS_REQUIRED");
+      shutdown.signal.throwIfAborted();
+      // Wait for the parent to commit local metadata before claiming any work.
+      const start = nextEvent(process, "message", {
+        signal: AbortSignal.any([shutdown.signal, AbortSignal.timeout(10000)]),
+      });
+      reportListener({ type: "ready", connectionId: connection.connectionId });
+      const [raw] = await start;
+      if (TeamLocalListenerStart.parse(raw).connectionId !== connection.connectionId)
+        throw new Error("CHAT_SCOPE");
+    } else console.info(catalog.chatListening);
+    if (!once)
+      wakeup = createChatWakeup(connection, shutdown.signal, {
+        onRevoked(error) {
+          revoked = error;
+          stop();
+        },
+      });
     while (!shutdown.signal.aborted) {
       let replied = false;
       try {
         replied = await dispatch(connection, adapter, shutdown.signal);
         interval = FALLBACK_POLL_MS;
       } catch (error) {
-        if (shutdown.signal.aborted) return;
+        if (shutdown.signal.aborted) break;
         if (permanent(error)) throw error;
         if (once) throw new Error(catalog.chatFailed);
         console.error(catalog.chatFailed);
@@ -118,10 +153,18 @@ export async function listenTeamChat(
       }
     }
   } catch (error) {
-    if (!shutdown.signal.aborted) throw error;
+    if (!shutdown.signal.aborted) {
+      if (managed) reportListener({ type: "error", errorCode: listenerFailure(error) });
+      throw error;
+    }
   } finally {
     wakeup?.stop();
+    if (managed) process.off("disconnect", stop);
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
+  }
+  if (revoked) {
+    if (managed) reportListener({ type: "error", errorCode: "revoked" });
+    throw revoked;
   }
 }

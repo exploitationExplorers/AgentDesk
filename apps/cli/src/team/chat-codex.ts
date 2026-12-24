@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ChatProbeError } from "./chat-diagnostics.js";
 import { runProcess } from "./chat-process.js";
 
 // Keep the user's provider inside Codex. AgentDesk never parses or copies its credentials.
@@ -8,6 +9,7 @@ const restrictions = [
     "apps",
     "hooks",
     "shell_tool",
+    "shell_snapshot",
     "unified_exec",
     "multi_agent_v2",
     "multi_agent",
@@ -36,7 +38,7 @@ async function enabledServers(command: string, args: string[], cwd: string, sign
     131072,
     cwd,
   );
-  if (result.code !== 0) throw new Error("CHAT_CONFIG_CHECK");
+  if (result.code !== 0) throw new ChatProbeError("isolation_failed", "CHAT_CONFIG_CHECK");
   return serverList.parse(JSON.parse(result.output)).filter((server) => server.enabled);
 }
 
@@ -49,7 +51,7 @@ export async function localCodexOptions(command: string, cwd: string, signal: Ab
     args.push("-c", "mcp_servers.node_repl.enabled=false");
     if (!(await enabledServers(command, args, cwd, active)).length) return args;
   }
-  if (servers.length) throw new Error("CHAT_ACTIVE_TOOLS");
+  if (servers.length) throw new ChatProbeError("isolation_failed", "CHAT_ACTIVE_TOOLS");
   return args;
 }
 

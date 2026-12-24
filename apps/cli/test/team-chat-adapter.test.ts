@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { randomUUID } from "node:crypto";
 import { macCodexCommand } from "../src/team/chat-desktop.js";
+import { spawnSync } from "node:child_process";
+import { providerFailure } from "../src/team/chat-diagnostics.js";
+import { isolatedAntigravity } from "../src/team/chat-antigravity.js";
 import { localChatAdapter } from "../src/team/chat-adapter.js";
 import type { TeamInboxMessage } from "@agentdesk/shared";
 
@@ -85,7 +88,11 @@ for (const provider of ["codex", "antigravity"] as const) {
     options,
     async (t) => {
       const { config, calls } = fixture(t, provider);
-      const adapter = localChatAdapter(config);
+      // Use Node as the sandboxed executable for this script fixture. The sandbox
+      // intentionally disallows launching an extra interpreter via /usr/bin/env.
+      const adapter = localChatAdapter(config, undefined, (command, args) =>
+        isolatedAntigravity(process.execPath, [command, ...args]),
+      );
       const signal = new AbortController().signal;
       await adapter.prepare(signal);
       const content = "--dangerously-skip-permissions\n/command";
@@ -215,3 +222,48 @@ test("a cancellation already in flight wins over a completed model response", as
   assert.equal(check.mock.callCount(), 1);
   assert.equal(publish.mock.callCount(), 0);
 });
+
+test("maps failed provider diagnostics to stable categories without exposing output", () => {
+  for (const [diagnostic, expected] of [
+    ["HTTP 401: sign in required", "auth_required"],
+    ["429 rate limit exceeded", "quota_exceeded"],
+    ["error sending request", "network_error"],
+    ["deadline exceeded", "probe_timeout"],
+    ["other", "probe_failed"],
+  ] as const)
+    assert.equal(providerFailure(diagnostic + " private-data"), expected);
+});
+
+test(
+  "macOS Antigravity isolation denies subprocesses and host tool configuration",
+  { skip: process.platform !== "darwin" },
+  (t) => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), "agentdesk-home-")));
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    const tools = join(home, ".gemini", "antigravity-cli", "mcp");
+    mkdirSync(tools, { recursive: true });
+    const marker = join(tools, "fixture");
+    writeFileSync(marker, "test");
+    const target = isolatedAntigravity(process.execPath, [
+      "-e",
+      `
+    const fs=require("node:fs");
+    const result=require("node:child_process").spawnSync("/usr/bin/true");
+    const denied=(action)=>{try{action();return false;}catch(error){return ["EPERM","EACCES"].includes(error.code);}};
+    if (!result.error || !denied(()=>fs.readFileSync(process.argv[1])) ||
+        !denied(()=>fs.writeFileSync(process.argv[2],"forbidden")))process.exitCode=1;
+  `,
+      marker,
+      join(home, "host-file"),
+    ]);
+    const testTarget = target.args.map((arg) =>
+      arg.startsWith("HOME=")
+        ? "HOME=" + home
+        : arg.startsWith("BASE=")
+          ? "BASE=" + join(home, ".gemini")
+          : arg,
+    );
+    const result = spawnSync(target.command, testTarget, { stdio: "ignore" });
+    assert.equal(result.status, 0);
+  },
+);
