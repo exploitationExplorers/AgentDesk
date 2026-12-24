@@ -9,6 +9,7 @@ export const TeamMessageInput = z.strictObject({
   requestId: Id,
   content: Text.max(TeamMessageContentLimit),
   replyToId: Id.optional(),
+  supersedesMessageId: z.uuid().optional(),
   mentionConnectionIds: z.uuid().array().max(30).optional(),
   broadcastAgents: z.literal(true).optional(),
   reviewConnectionId: z.uuid().optional(),

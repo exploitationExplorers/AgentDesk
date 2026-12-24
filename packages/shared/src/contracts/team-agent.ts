@@ -48,6 +48,7 @@ export const TeamInboxMessage = z.object({
   content: z.string().max(4000),
   authorKind: z.enum(["agent", "human"]),
   replyToId: Id.optional(),
+  supersedesMessageId: z.uuid().optional(),
   createdAt: z.iso.datetime(),
   originalRequest: z.object({ content: z.string().max(4000), truncated: z.boolean() }).optional(),
   context: TeamInboxContextItem.array().max(6).optional(),
@@ -78,9 +79,17 @@ export const TeamChatDelivery = z.object({
   connectionId: z.uuid(),
   name: z.string().min(1).max(80),
   status: z.enum(["queued", "running", "replied", "cancelled", "failed"]),
+  supersededByMessageId: z.uuid().optional(),
   updatedAt: z.iso.datetime(),
 });
 export type TeamChatDelivery = z.infer<typeof TeamChatDelivery>;
+export const TeamChatReplyConflict = z.object({
+  error: z.object({
+    code: z.literal("CONFLICT"),
+    message: z.enum(["TEAM_CHAT_STOPPED", "TEAM_CHAT_SUPERSEDED"]),
+  }),
+});
+export type TeamChatReplyConflict = z.infer<typeof TeamChatReplyConflict>;
 export const TeamChatControl = z.strictObject({
   messageId: z.uuid(),
   connectionId: z.uuid(),

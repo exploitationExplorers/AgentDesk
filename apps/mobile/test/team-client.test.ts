@@ -124,7 +124,14 @@ describe("mobile team client", () => {
       json: async () => ({
         room,
         me: member,
-        messages: [{ text: "Not used in the mobile project view" }],
+        messages: [
+          { text: "Not used in the mobile project view" },
+          {
+            id: "00000000-0000-4000-8000-000000000003",
+            supersedesMessageId: "00000000-0000-4000-8000-000000000002",
+            content: "Chat-only correction",
+          },
+        ],
         tasks: [{ ...task, futureField: true }],
       }),
     });
