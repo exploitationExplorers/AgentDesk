@@ -90,6 +90,12 @@ export function teamCan(room: TeamRoom, member: TeamMember, capability: TeamCapa
     teamGrant(room, teamRole(member), capability) !== "deny"
   );
 }
+export function teamCanRunCode(room: TeamRoom, member: TeamMember) {
+  return (
+    teamCan(room, member, "runner") &&
+    (!member.mount || (member.mount.active && member.mount.surface === "code"))
+  );
+}
 export function isTeamSkillSource(source: string) {
   return /(^|[./_-])skill\.md$/i.test(source);
 }

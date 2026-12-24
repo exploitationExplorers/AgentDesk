@@ -53,6 +53,16 @@ export const TeamExperienceReceipt = delivery.extend({
   compared: z.array(z.object({ entryId: z.string(), version: z.int().positive() })),
 });
 export type TeamExperienceReceipt = z.infer<typeof TeamExperienceReceipt>;
+export const TeamExperienceQuery = z.union([
+  z.strictObject({ view: z.literal("status") }),
+  z.strictObject({ view: z.literal("queue").optional(), taskId: TeamTask.shape.id.optional() }),
+]);
+export type TeamExperienceQuery = z.infer<typeof TeamExperienceQuery>;
+export const TeamExperienceIndex = z.strictObject({
+  roomId: TeamTask.shape.roomId,
+  entries: z.array(delivery.extend({ status: z.enum(["pending", "approved", "dismissed"]) })),
+});
+export type TeamExperienceIndex = z.infer<typeof TeamExperienceIndex>;
 export const TeamExperienceQueue = z.strictObject({
   total: z.int().nonnegative(),
   drafts: z.array(TeamExperienceDraft),

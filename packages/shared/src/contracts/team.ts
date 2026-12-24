@@ -1,4 +1,8 @@
-import { TeamImportStage } from "./team-import";
+import { TeamAgentConnection, TeamWorkerCapabilities, TeamWorkerFields } from "./team-agent";
+export * from "./team-agent";
+export * from "./team-diff-review";
+import { TeamMessage } from "./team-message";
+export * from "./team-message";
 import { TeamAccessPolicy, TeamBusinessRole, TeamMount } from "./team-access";
 import { z } from "zod";
 import { ProjectKnowledgeReference } from "./project-knowledge";
@@ -102,14 +106,6 @@ export function teamRepositories(room: TeamRoom): TeamRepositoryBinding[] {
       : [];
   return [...primary, ...(room.additionalRepositories ?? [])];
 }
-export const TeamWorkerCapabilities = z.strictObject({
-  runnerVersion: Text.max(40),
-  protocolVersion: z.number().int().min(1).max(10).default(1),
-  executorKind: z.enum(["codex", "claude", "gemini", "cursor", "custom"]),
-  tools: z.array(Text.max(40)).max(20).default([]),
-  shareExecution: z.boolean().default(false),
-});
-export type TeamWorkerCapabilities = z.infer<typeof TeamWorkerCapabilities>;
 export const TeamMember = z.object({
   id: Id,
   roomId: Id,
@@ -120,65 +116,21 @@ export const TeamMember = z.object({
   revoked: z.boolean(),
   connectedAt: z.string().optional(),
   executor: z.string().optional(),
-  workerSeenAt: z.string().optional(),
-  workerRepositorySeenAt: z.record(Id, z.iso.datetime()).optional(),
-  workerRepositoryCapabilities: z.record(Id, TeamWorkerCapabilities).optional(),
-  workerCapabilities: TeamWorkerCapabilities.optional(),
+  connections: TeamAgentConnection.array().optional(),
+  ...TeamWorkerFields,
 });
 export type TeamMember = z.infer<typeof TeamMember>;
-export const TeamSession = z.object({ token: z.string(), member: TeamMember, room: TeamRoom });
+export const TeamSession = z.object({
+  connectionId: z.uuid().optional(),
+  token: z.string(),
+  member: TeamMember,
+  room: TeamRoom,
+});
 export type TeamSession = z.infer<typeof TeamSession>;
-export const TeamMessageContentLimit = 12000;
-export const TeamMessageInput = z.strictObject({
-  requestId: Id,
-  content: Text.max(TeamMessageContentLimit),
-  replyToId: Id.optional(),
-  mentionIds: z.array(Id).max(30).default([]),
-});
-export type TeamMessageInput = z.infer<typeof TeamMessageInput>;
-export const TeamTaskFollowUpInput = TeamMessageInput.pick({ requestId: true, content: true });
-export type TeamTaskFollowUpInput = z.infer<typeof TeamTaskFollowUpInput>;
-export const TeamMessage = TeamMessageInput.omit({ requestId: true }).extend({
-  id: Id,
-  roomId: Id,
-  taskId: z.uuid().optional(),
-  importReceipt: z
-    .object({
-      id: z.uuid(),
-      stage: TeamImportStage,
-      fixes: z.number(),
-      warnings: z.number(),
-      rows: z.number(),
-      failed: z.number().optional(),
-    })
-    .optional(),
-  operationReceipt: z
-    .object({
-      operationId: z.uuid(),
-      tool: z.enum(["project.goal.update", "record.image.update", "record.order.update"]),
-      status: z.enum([
-        "pending",
-        "approved",
-        "rejected",
-        "revoked",
-        "executing",
-        "needs_review",
-        "completed",
-        "conflicted",
-      ]),
-      environment: z.enum(["test", "production"]).optional(),
-      restoration: z.boolean(),
-      check: z.object({ surface: z.enum(["web", "app", "api"]), matches: z.boolean() }).optional(),
-    })
-    .optional(),
-  seq: z.number().int().positive(),
-  authorId: Id,
-  authorKind: z.enum(["human", "agent", "system"]),
-  createdAt: z.string(),
-});
-export type TeamMessage = z.infer<typeof TeamMessage>;
+
 export const TeamTaskInput = z.strictObject({
   sourceMessageId: Id.optional(),
+  assignedConnectionId: z.uuid().optional(),
   title: Text.max(200),
   instructions: Text.max(16000),
   assigneeId: Id,
@@ -228,6 +180,7 @@ export const TeamTask = TeamTaskInput.extend({
   attempt: z.number().int(),
   progress: z.string(),
   executionRequestedAt: z.string().optional(),
+  runnerConnectionId: z.uuid().optional(),
   leaseExpiresAt: z.string().optional(),
   delivery: TeamDelivery.optional(),
   operationsHandoff: TeamOperationsHandoff.optional(),
@@ -250,6 +203,7 @@ export const TeamClaimInput = z.strictObject({
   capabilities: TeamWorkerCapabilities.optional(),
 });
 export const TeamTaskReassignInput = z.strictObject({
+  assignedConnectionId: z.uuid().optional(),
   assigneeId: Id,
   note: Text.max(500).optional(),
 });
@@ -279,6 +233,7 @@ export const TeamSubmitInput = TeamProgressInput.pick({ lease: true })
 export const TeamReviewInput = z.strictObject({
   action: z.enum(["approve", "revise", "cancel", "retry"]),
   note: Text.max(4000),
+  evidenceMessageId: z.uuid().optional(),
   // Older review clients send only the action and note.
   expectedDelivery: z
     .strictObject({ attempt: z.number().int().positive(), revision: TeamRevision })

@@ -2,6 +2,29 @@ import type { TeamMember, TeamRepositoryBinding, TeamTask } from "./contracts/te
 
 const heartbeatWindowMs = 15_000;
 
+type WorkerCandidate = TeamMember & { assignedConnectionId?: string };
+
+// Never inherit the member's aggregate checks: they may belong to a sibling connection.
+export function teamWorkerCandidates(member: TeamMember, now: number): WorkerCandidate[] {
+  if (member.revoked) return [];
+  if (!member.connections) return [member];
+  return member.connections.flatMap((connection, index) => {
+    if ((member.mount && index !== 0) || !(Date.parse(connection.expiresAt) > now)) return [];
+    return [
+      {
+        ...member,
+        assignedConnectionId: connection.id,
+        executor: connection.name,
+        connectedAt: connection.connectedAt,
+        workerSeenAt: connection.workerSeenAt,
+        workerCapabilities: connection.workerCapabilities,
+        workerRepositorySeenAt: connection.workerRepositorySeenAt,
+        workerRepositoryCapabilities: connection.workerRepositoryCapabilities,
+      },
+    ];
+  });
+}
+
 export interface WorkerMatchFilter {
   minProtocolVersion?: number;
   requiredTool?: string;
@@ -54,15 +77,17 @@ export function matchTeamSteps(
   now: number,
   filter?: WorkerMatchFilter | ((position: number) => WorkerMatchFilter),
 ) {
+  const workers = members.flatMap((member) => teamWorkerCandidates(member, now));
   const load = new Map<string, number>();
   const reserve = (id: string) => load.set(id, (load.get(id) ?? 0) + 1);
   for (const task of tasks) {
-    if (task.status === "running" || task.status === "queued") reserve(task.assigneeId);
+    if (task.status === "running" || task.status === "queued")
+      reserve(task.assignedConnectionId ?? task.runnerConnectionId ?? task.assigneeId);
   }
   const candidates = repositories.map((repository, position) => ({
     position,
     repositoryId: repository.id,
-    workers: members.filter((member) =>
+    workers: workers.filter((member) =>
       repositoryWorkerAvailable(
         member,
         repository.id,
@@ -71,12 +96,17 @@ export function matchTeamSteps(
       ),
     ),
   }));
-  const matches = new Map<number, TeamMember>();
+  const matches = new Map<number, WorkerCandidate>();
+  const workload = (candidate: WorkerCandidate) =>
+    (load.get(candidate.id) ?? 0) +
+    (candidate.assignedConnectionId && candidate.assignedConnectionId !== candidate.id
+      ? (load.get(candidate.assignedConnectionId) ?? 0)
+      : 0);
   for (const { position, repositoryId, workers } of candidates.sort(
     (left, right) => left.workers.length - right.workers.length,
   )) {
     const [selected] = workers.sort((left, right) => {
-      const loadDiff = (load.get(left.id) ?? 0) - (load.get(right.id) ?? 0);
+      const loadDiff = workload(left) - workload(right);
       if (loadDiff !== 0) return loadDiff;
       const leftSeen = Date.parse(left.workerRepositorySeenAt?.[repositoryId] ?? "0");
       const rightSeen = Date.parse(right.workerRepositorySeenAt?.[repositoryId] ?? "0");
@@ -84,7 +114,7 @@ export function matchTeamSteps(
     });
     if (!selected) continue;
     matches.set(position, selected);
-    reserve(selected.id);
+    reserve(selected.assignedConnectionId ?? selected.id);
   }
   return matches;
 }

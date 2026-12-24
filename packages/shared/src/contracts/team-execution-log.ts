@@ -8,6 +8,7 @@ export const TeamExecutionEntryInput = z.strictObject({
   text: Text.max(4000),
 });
 export const TeamExecutionEntry = TeamExecutionEntryInput.extend({
+  connectionId: z.uuid().optional(),
   seq: z.number().int().positive(),
   attempt: z.number().int().positive(),
   createdAt: z.string(),

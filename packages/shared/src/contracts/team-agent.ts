@@ -1,0 +1,93 @@
+import { TeamReviewedDiff } from "./team-diff-review";
+import { z } from "zod";
+
+const Id = z.string().min(1).max(128);
+const Text = z.string().trim().min(1);
+export const TeamWorkerCapabilities = z.strictObject({
+  runnerVersion: Text.max(40),
+  protocolVersion: z.number().int().min(1).max(10).default(1),
+  executorKind: z.enum(["codex", "claude", "gemini", "cursor", "custom"]),
+  tools: z.array(Text.max(40)).max(20).default([]),
+  shareExecution: z.boolean().default(false),
+});
+export type TeamWorkerCapabilities = z.infer<typeof TeamWorkerCapabilities>;
+export const TeamWorkerFields = {
+  workerSeenAt: z.string().optional(),
+  workerRepositorySeenAt: z.record(Id, z.iso.datetime()).optional(),
+  workerRepositoryCapabilities: z.record(Id, TeamWorkerCapabilities).optional(),
+  workerCapabilities: TeamWorkerCapabilities.optional(),
+};
+export const TeamAgentConnection = z.object({
+  id: z.uuid(),
+  name: Text.max(80),
+  connectedAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime(),
+  chatSeenAt: z.iso.datetime().optional(),
+  chatMode: z.enum(["mcp", "listen"]).optional(),
+  ...TeamWorkerFields,
+});
+export type TeamAgentConnection = z.infer<typeof TeamAgentConnection>;
+export const TeamPairOptions = z.strictObject({ replaceConnectionId: z.uuid().optional() });
+const InboxScope = { roomId: Id, memberId: Id, connectionId: z.uuid().optional() };
+export const TeamInboxInput = z.strictObject({
+  ...InboxScope,
+  after: z.int().nonnegative().default(0),
+  pendingOnly: z.boolean().default(true),
+  mode: z.enum(["mcp", "listen"]).default("mcp"),
+});
+export const TeamInboxContextItem = z.object({
+  seq: z.int().positive(),
+  authorKind: z.enum(["agent", "human"]),
+  authorLabel: z.string().min(1).max(120),
+  content: z.string().max(1000),
+});
+export type TeamInboxContextItem = z.infer<typeof TeamInboxContextItem>;
+export const TeamInboxMessage = z.object({
+  id: z.uuid(),
+  seq: z.int().positive(),
+  content: z.string().max(4000),
+  authorKind: z.enum(["agent", "human"]),
+  replyToId: Id.optional(),
+  createdAt: z.iso.datetime(),
+  originalRequest: z.object({ content: z.string().max(4000), truncated: z.boolean() }).optional(),
+  context: TeamInboxContextItem.array().max(6).optional(),
+  answered: z.boolean(),
+  truncated: z.boolean(),
+});
+export type TeamInboxMessage = z.infer<typeof TeamInboxMessage>;
+export const TeamInboxPage = z.object({
+  roomId: Id,
+  memberId: Id,
+  connectionId: z.uuid(),
+  messages: TeamInboxMessage.array().max(10),
+  supportsProgress: z.literal(true).optional(),
+  after: z.int().nonnegative(),
+  more: z.boolean(),
+});
+export const TeamInboxReply = z.strictObject({
+  handoffConnectionId: z.uuid().optional(),
+  messageId: z.uuid(),
+  content: Text.max(4000),
+});
+export const TeamInboxReplyInput = TeamInboxReply.extend({
+  ...InboxScope,
+  reviewedDiff: TeamReviewedDiff.optional(),
+});
+
+export const TeamChatDelivery = z.object({
+  connectionId: z.uuid(),
+  name: z.string().min(1).max(80),
+  status: z.enum(["queued", "running", "replied", "cancelled", "failed"]),
+  updatedAt: z.iso.datetime(),
+});
+export type TeamChatDelivery = z.infer<typeof TeamChatDelivery>;
+export const TeamChatControl = z.strictObject({
+  messageId: z.uuid(),
+  connectionId: z.uuid(),
+});
+export const TeamChatProgress = z.strictObject({
+  ...InboxScope,
+  messageId: z.uuid(),
+  failed: z.boolean().default(false),
+});
+export const TeamChatProgressResult = z.object({ active: z.boolean() });
