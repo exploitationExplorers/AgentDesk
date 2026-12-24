@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { TeamMessage } from "@agentdesk/shared";
+import { TeamMessage, teamChatListening, type TeamLocalChatPreset } from "@agentdesk/shared";
 import { serve } from "@hono/node-server";
 import { it, expect } from "vite-plus/test";
 import { openDatabase } from "../src/db/client";
@@ -22,7 +22,7 @@ async function until(check: () => Promise<boolean>, label: string, timeout = 150
   throw new Error("Timeout waiting for " + label);
 }
 
-async function exercise(preset: "codex-local" | "antigravity", live: boolean) {
+async function exercise(preset: TeamLocalChatPreset, live: boolean) {
   const db = openDatabase(":memory:");
   const service = new TeamService(db.db);
   const app = createTeamApp(service, { adminKey: randomUUID() });
@@ -113,6 +113,11 @@ else if(request.includes("interrupt this turn")){
         content,
         mentionConnectionIds: [connectionId],
       });
+    const listening = async () =>
+      (await service.detail(actor)).me.connections?.some(
+        (c) => c.id === connectionId && teamChatListening(c),
+      ) ?? false;
+    await until(listening, "listener heartbeat");
     const messages = async () => (await service.detail(actor)).messages;
     if (!live) {
       const expired = await send("Please interrupt this turn on deadline");
@@ -189,6 +194,7 @@ else if(request.includes("interrupt this turn")){
     const stopped = await interrupt();
     const listener = pid!;
     await manager.stop(connectionId);
+    expect(await listening()).toBe(false);
     expect(await exited(listener)).toBe(true);
     await until(() => exited(stopped.provider), "stopped provider");
     expect(
@@ -200,6 +206,7 @@ else if(request.includes("interrupt this turn")){
     expect(resumed.timeouts).toEqual(timeouts);
     expect(resumed.status).toBe("listening");
     expect((await service.detail(actor)).me.connections).toHaveLength(1);
+    await until(listening, "restart heartbeat");
     const cancelled = await interrupt();
     await service.chat.cancel(actor, { connectionId, messageId: cancelled.messageId });
     await until(() => exited(cancelled.provider), "cancelled provider");
@@ -232,7 +239,7 @@ it.skipIf(process.platform === "win32")(
   () => exercise("codex-local", false),
   45000,
 );
-for (const preset of ["codex-local", "antigravity"] as const)
+for (const preset of ["codex-local", "antigravity", "claude-code", "gemini-cli"] as const)
   it.runIf(process.env.AGENTDESK_LIVE_CHAT === preset)(
     "live isolated " + preset + " listener",
     () => exercise(preset, true),

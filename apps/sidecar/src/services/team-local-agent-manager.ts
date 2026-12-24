@@ -12,7 +12,7 @@ import {
 import {
   createDefaultLocalAgentLauncher,
   detectLocalAgentProviders,
-  isPresetBinaryAvailable,
+  presetSetupError,
   validateTeamServerOrigin,
   type LocalAgentLauncher,
 } from "./team-local-agent-launcher";
@@ -84,7 +84,8 @@ export class TeamLocalAgentManager {
 
   private checkProvider(preset: TeamLocalChatPreset) {
     if (this.shutdown.aborted) throw localFailure("start_cancelled");
-    if (!this.customLauncher && !isPresetBinaryAvailable(preset)) throw localFailure("cli_missing");
+    const failure = !this.customLauncher && presetSetupError(preset);
+    if (failure) throw localFailure(failure);
   }
 
   async connect(raw: unknown, signal?: AbortSignal) {

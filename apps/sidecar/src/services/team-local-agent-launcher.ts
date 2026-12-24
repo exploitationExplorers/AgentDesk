@@ -66,19 +66,74 @@ export function detectAntigravityCommand(): string | undefined {
   return undefined;
 }
 
+function extraCommand(name: string) {
+  const home = process.env.HOME;
+  return (
+    findInPath([name]) ??
+    [
+      ...(home && isAbsolute(home) ? [join(home, ".local", "bin", name)] : []),
+      join("/opt/homebrew/bin", name),
+      join("/usr/local/bin", name),
+    ].find(isExecutable)
+  );
+}
+
+function extraProvider(
+  preset: "claude-code" | "gemini-cli",
+  label: string,
+  name: string,
+): TeamLocalAgentProvider {
+  const command = extraCommand(name);
+  const setupError =
+    process.platform !== "darwin" || !isExecutable("/usr/bin/sandbox-exec")
+      ? "isolation_failed"
+      : !providerKey(preset)?.trim()
+        ? "auth_required"
+        : undefined;
+  return {
+    preset,
+    label,
+    command,
+    available: !!command,
+    mcpConfigurable: true,
+    setupError: command ? setupError : undefined,
+  };
+}
+
+function providerKey(preset: TeamLocalChatPreset) {
+  if (preset === "claude-code") return process.env.ANTHROPIC_API_KEY;
+  if (preset === "gemini-cli") return process.env.GEMINI_API_KEY;
+  return undefined;
+}
+
 export function detectLocalAgentProviders(): TeamLocalAgentProvider[] {
   const codex = detectCodexCommand();
   const agy = detectAntigravityCommand();
   return [
-    { preset: "codex-local", label: "Codex", command: codex, available: Boolean(codex) },
-    { preset: "antigravity", label: "Antigravity", command: agy, available: Boolean(agy) },
+    {
+      preset: "codex-local",
+      label: "Codex",
+      command: codex,
+      available: Boolean(codex),
+      mcpConfigurable: true,
+    },
+    {
+      preset: "antigravity",
+      label: "Antigravity",
+      command: agy,
+      available: Boolean(agy),
+      mcpConfigurable: true,
+    },
+    extraProvider("claude-code", "Claude Code", "claude"),
+    extraProvider("gemini-cli", "Gemini CLI", "gemini"),
   ];
 }
 
-export function isPresetBinaryAvailable(preset: TeamLocalChatPreset): boolean {
-  return preset === "antigravity"
-    ? Boolean(detectAntigravityCommand())
-    : Boolean(detectCodexCommand());
+export function presetSetupError(preset: TeamLocalChatPreset) {
+  const provider = detectLocalAgentProviders().find(
+    (item) => item.preset === (preset === "codex" ? "codex-local" : preset),
+  );
+  return provider?.available ? provider.setupError : "cli_missing";
 }
 
 export function validateTeamServerOrigin(raw: string): string {
@@ -141,6 +196,8 @@ export function createDefaultLocalAgentLauncher(): LocalAgentLauncher {
             (key) => [key, process.env[key]],
           ),
         ),
+        ...(preset === "claude-code" && { ANTHROPIC_API_KEY: providerKey(preset) }),
+        ...(preset === "gemini-cli" && { GEMINI_API_KEY: providerKey(preset) }),
         AGENTDESK_MANAGED_LISTENER: "1",
       },
       windowsHide: true,

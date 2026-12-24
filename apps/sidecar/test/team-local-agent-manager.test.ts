@@ -226,7 +226,12 @@ it("fails closed on invalid session token and exposes desktop route endpoints cl
   const providersRes = await routes.request("/providers");
   expect(providersRes.status).toBe(200);
   const providersBody = (await providersRes.json()) as { providers: Array<{ preset: string }> };
-  expect(providersBody.providers.map((p) => p.preset)).toEqual(["codex-local", "antigravity"]);
+  expect(providersBody.providers.map((p) => p.preset)).toEqual([
+    "codex-local",
+    "antigravity",
+    "claude-code",
+    "gemini-cli",
+  ]);
 
   await expect(
     manager.connect({
