@@ -18,7 +18,12 @@ import type { RoomRecord, TeamActor } from "./team-room-record";
 import { diffReviewContext, requireDiffReviewer, verifyDiffReport } from "./team-diff-review";
 import { currentConnection } from "./team-agent-connections";
 import { buildAuthorizedChatContext, reviewContext } from "./team-chat-context";
-import { cancelDelivery, deliveryFor, updateDelivery } from "./team-chat-deliveries";
+import {
+  cancelDelivery,
+  deliveryFor,
+  requireCurrentDelivery,
+  updateDelivery,
+} from "./team-chat-deliveries";
 import { postDeliveryOpinion, postTeamMessage } from "./team-discussion";
 
 function checkScope(
@@ -66,6 +71,7 @@ function envelope(
     seq: message.seq,
     createdAt: message.createdAt,
     replyToId: message.replyToId,
+    ...(message.supersedesMessageId && { supersedesMessageId: message.supersedesMessageId }),
     authorKind: message.authorKind === "agent" ? "agent" : "human",
     content: teamExecutionText(message.content),
     truncated: message.content.length > 4000,
@@ -134,6 +140,9 @@ function replyTeamInbox(record: RoomRecord, member: TeamMember, actor: TeamActor
   checkScope(actor, input);
   const { messageId, content, handoffConnectionId } = input;
   const connection = currentConnection(member, actor);
+  // A cancelled delivery disappears from the inbox but still has a precise conflict reason.
+  const source = record.messages.find((item) => item.id === messageId);
+  if (source) requireCurrentDelivery(deliveryFor(source, connection.id));
   const parent = addressed(record, connection.id).messages.find((entry) => entry.id === messageId);
   if (
     !parent ||

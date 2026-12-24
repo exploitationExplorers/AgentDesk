@@ -2,6 +2,7 @@ import {
   AppError,
   ErrorCode,
   type TeamMessage,
+  type TeamMessageInput,
   type TeamMember,
   type TeamChatDelivery,
   type TeamChatControl,
@@ -34,6 +35,58 @@ export function updateDelivery(delivery: TeamChatDelivery, status: TeamChatDeliv
   delivery.status = status;
   delivery.updatedAt = new Date().toISOString();
 }
+
+export function requireCurrentDelivery(delivery: TeamChatDelivery | undefined) {
+  if (delivery?.status !== "cancelled") return;
+  throw new AppError(
+    ErrorCode.Conflict,
+    delivery.supersededByMessageId ? "TEAM_CHAT_SUPERSEDED" : "TEAM_CHAT_STOPPED",
+  );
+}
+
+// Validate the whole selection before changing any delivery. A quote, a member
+// mention or a broadcast must never expand the set selected for a correction.
+export function replacementTargets(
+  record: Pick<RoomRecord, "id" | "messages" | "members" | "chatRecipients">,
+  actor: TeamActor,
+  input: TeamMessageInput,
+): TeamChatDelivery[] {
+  if (!input.supersedesMessageId) return [];
+  const previous = record.messages.find((item) => item.id === input.supersedesMessageId);
+  if (!previous || previous.roomId !== record.id)
+    throw new AppError(ErrorCode.NotFound, "TEAM_CHAT_MESSAGE_UNKNOWN");
+  const member = record.members.find((item) => item.id === actor.memberId && !item.revoked);
+  if (
+    actor.kind !== "human" ||
+    actor.deviceId ||
+    !member ||
+    (member.role !== "owner" && member.id !== previous.authorId)
+  )
+    throw new AppError(ErrorCode.Forbidden, "TEAM_CHAT_CONTROL_DENIED");
+  const targets = input.mentionConnectionIds;
+  if (
+    previous.authorKind !== "human" ||
+    previous.taskId ||
+    previous.deliveryReview ||
+    !targets?.length ||
+    new Set(targets).size !== targets.length ||
+    input.broadcastAgents ||
+    input.mentionIds.length ||
+    (input.replyToId && input.replyToId !== previous.id) ||
+    (input.reviewConnectionId && input.reviewConnectionId !== previous.reviewConnectionId)
+  )
+    throw new AppError(ErrorCode.BadRequest, "TEAM_CHAT_INVALID_SUPERSESSION");
+  return targets.map((id) => {
+    const delivery = deliveryFor(previous, id);
+    if (!delivery || !record.chatRecipients?.[previous.id]?.includes(id))
+      throw new AppError(ErrorCode.BadRequest, "TEAM_CHAT_TARGET_UNKNOWN");
+    requireCurrentDelivery(delivery);
+    if (delivery.status !== "queued" && delivery.status !== "running")
+      throw new AppError(ErrorCode.Conflict, "TEAM_CHAT_DELIVERY_CLOSED");
+    return delivery;
+  });
+}
+
 export function cancelDelivery(
   record: RoomRecord,
   actor: TeamActor,

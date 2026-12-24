@@ -10,7 +10,13 @@ import {
   type TeamReviewedDiff,
 } from "@agentdesk/shared";
 import type { TeamActor } from "./team";
-import { deliveryFor, initializeDeliveries, updateDelivery } from "./team-chat-deliveries";
+import {
+  deliveryFor,
+  initializeDeliveries,
+  replacementTargets,
+  requireCurrentDelivery,
+  updateDelivery,
+} from "./team-chat-deliveries";
 import legacyErrors from "./team-discussion-legacy-errors.json";
 
 interface DiscussionRecord {
@@ -96,7 +102,8 @@ export function postTeamMessage(
     throw new AppError(ErrorCode.Forbidden, "TEAM_CHAT_REVIEW_DENIED");
   const delivery = parent && author ? deliveryFor(parent, author.id) : undefined;
   // Both the manual message endpoint and the automatic listener must respect a stop.
-  if (delivery?.status === "cancelled") throw new AppError(ErrorCode.Conflict, "TEAM_CHAT_STOPPED");
+  requireCurrentDelivery(delivery);
+  const replaced = replacementTargets(record, actor, input);
   const routed = routeReview(record, actor, input, parent);
   const recipients = resolveRecipients(record, actor, routed);
   // Apply the quota only to discussion posts so system audit entries can still be recorded.
@@ -107,6 +114,13 @@ export function postTeamMessage(
     ...routed,
     taskId,
   });
+  if (input.supersedesMessageId) {
+    message.supersedesMessageId = input.supersedesMessageId;
+    for (const target of replaced) {
+      updateDelivery(target, "cancelled");
+      target.supersededByMessageId = message.id;
+    }
+  }
   if (reviewedDiff) message.reviewedDiff = reviewedDiff;
   if (author) {
     message.authorConnectionId = author.id;

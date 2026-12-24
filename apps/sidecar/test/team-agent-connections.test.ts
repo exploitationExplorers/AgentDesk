@@ -400,6 +400,14 @@ it("reserves a pinned diff only for its reviewer and rejects stale or ordinary r
     reviewDiff: true,
   };
   const request = await service.chat.requestOpinion(root, id, input);
+  await expect(
+    service.message(root, {
+      requestId: randomUUID(),
+      content: "Replace this pinned diff",
+      mentionConnectionIds: [reviewer.connectionId],
+      supersedesMessageId: request.id,
+    }),
+  ).rejects.toThrow("TEAM_CHAT_INVALID_SUPERSESSION");
   const args = { ...scope(reviewer), messageId: request.id };
   const claimReview = () => service.chat.reviewDiff(reviewer, { ...args, start: true });
   const report = { attempt: 1, baseRevision: claim!.task.baseRevision, revision, files: 2 };
