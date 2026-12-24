@@ -10,6 +10,7 @@ import {
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { TeamChatReplyConflict } from "@agentdesk/shared";
 import { z } from "zod";
 import { cliTranslation } from "../i18n/i18n.js";
 
@@ -36,7 +37,10 @@ export function teamOrigin(value: string) {
   return url.origin;
 }
 export class TeamRequestError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly replyConflict?: TeamChatReplyConflict["error"]["message"],
+  ) {
     super(cliTranslation("team-command").translate("requestFailed", { status }));
   }
 }
@@ -58,6 +62,11 @@ export async function teamRequest<T>(
     body: data === undefined ? undefined : JSON.stringify(data),
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
+  if (response.status === 409 && path === "/chat/reply") {
+    // Never put arbitrary upstream diagnostics into errors or MCP transcripts.
+    const conflict = TeamChatReplyConflict.safeParse(await response.json().catch(() => undefined));
+    throw new TeamRequestError(409, conflict.data?.error.message);
+  }
   if (!response.ok) throw new TeamRequestError(response.status);
   return (await response.json()) as T;
 }

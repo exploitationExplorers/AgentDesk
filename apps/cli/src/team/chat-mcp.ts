@@ -3,18 +3,24 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { TeamInboxReply } from "@agentdesk/shared";
 import { z } from "zod";
 import { cliTranslation } from "../i18n/i18n.js";
-import type { TeamConnection } from "./client.js";
+import { TeamRequestError, type TeamConnection } from "./client.js";
 import { readMentions, replyToMention } from "./chat-inbox.js";
 
 async function result(request: Promise<unknown>) {
   try {
     return { content: [{ type: "text" as const, text: JSON.stringify(await request) }] };
-  } catch {
+  } catch (error) {
     // Keep transport responses, request contents and validation details out of the transcript.
     return {
       isError: true,
       content: [
-        { type: "text" as const, text: cliTranslation("team-command").catalog.chatMcpError },
+        {
+          type: "text" as const,
+          text:
+            error instanceof TeamRequestError && error.replyConflict
+              ? error.replyConflict
+              : cliTranslation("team-command").catalog.chatMcpError,
+        },
       ],
     };
   }

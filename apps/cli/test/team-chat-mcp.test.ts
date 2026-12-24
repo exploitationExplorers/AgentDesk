@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ import { TeamService } from "../../sidecar/src/services/team";
 import { createTeamApp } from "../../sidecar/src/team-app";
 import { saveTeamConnection } from "../src/team/client.js";
 
-async function setup(context: TestContext) {
+async function setup(context: TestContext, beforeReply?: () => Promise<void>) {
   const home = mkdtempSync(join(tmpdir(), "agentdesk-chat-mcp-"));
   const database = openDatabase(":memory:");
   const service = new TeamService(database.db);
@@ -34,6 +34,7 @@ async function setup(context: TestContext) {
   const server = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    if (request.url === "/team-api/v1/chat/reply") await beforeReply?.();
     const result = await app.request(`http://localhost${request.url}`, {
       method: request.method,
       headers: {
@@ -114,6 +115,96 @@ const read = (client: Client, args: Record<string, unknown> = {}) =>
   client.callTool({ name: "read_team_mentions", arguments: args });
 const reply = (client: Client, messageId: string, content: string) =>
   client.callTool({ name: "reply_team_message", arguments: { messageId, content } });
+
+test("a reconnected MCP client sees only the replacement and rejects the old request ID", async (context) => {
+  const { connect, send, service, human, paired } = await setup(context);
+  const client = await connect();
+  const initial = await send("Outdated requirement");
+  assert.ok(JSON.stringify(body(await read(client))).includes(initial.id));
+  const corrected = await service.message(human, {
+    requestId: randomUUID(),
+    content: "Use the new requirement",
+    mentionConnectionIds: [paired.connectionId],
+    supersedesMessageId: initial.id,
+  });
+  const stale = await reply(client, initial.id, "Stale result");
+  assert.equal(stale.isError, true);
+  assert.deepEqual(stale.content, [{ type: "text", text: "TEAM_CHAT_SUPERSEDED" }]);
+  const resumed = await connect();
+  const page = body(await read(resumed, { after: initial.seq }));
+  assert.doesNotMatch(JSON.stringify(page), /Outdated requirement/);
+  z.object({
+    messages: z.tuple([
+      z.object({
+        id: z.literal(corrected.id),
+        supersedesMessageId: z.literal(initial.id),
+      }),
+    ]),
+  }).parse(page);
+  const receipt = await reply(resumed, corrected.id, "Current result");
+  assert.deepEqual(body(receipt), body(await reply(resumed, corrected.id, "Current result")));
+});
+
+test("a correction between generation and delivery does not retry the old receipt or run the model twice", async (context) => {
+  let attempts = 0;
+  let nextId: string | undefined;
+  const { home, service, human, send, paired, port } = await setup(context, async () => {
+    if (++attempts !== 1) return;
+    const next = await service.message(human, {
+      requestId: randomUUID(),
+      content: "Current",
+      mentionConnectionIds: [paired.connectionId],
+      supersedesMessageId: initial.id,
+    });
+    nextId = next.id;
+  });
+  const initial = await send("Obsolete");
+  saveTeamConnection(home, {
+    server: "http://127.0.0.1:" + port,
+    memberId: human.memberId,
+    roomId: human.roomId,
+    connectionId: paired.connectionId,
+    token: paired.token,
+  });
+  const config = join(home, "runner.json");
+  const calls = join(home, "invocations");
+  writeFileSync(
+    config,
+    JSON.stringify({
+      adapter: "stdio",
+      autoReply: true,
+      command: process.execPath,
+      args: [
+        "-e",
+        `const fs=require("node:fs");
+      const {message}=JSON.parse(fs.readFileSync(0,"utf8"));
+      fs.appendFileSync(process.argv[1],message.content+"\\n");
+      console.log("Reply to "+message.content);`,
+        calls,
+      ],
+    }),
+  );
+  const entry = process.env.AGENTDESK_TEST_TEAM_CLIENT
+    ? [process.env.AGENTDESK_TEST_TEAM_CLIENT]
+    : ["--import", "tsx", "src/team/standalone.ts"];
+  const once = () =>
+    promisify(execFile)(
+      process.execPath,
+      [...entry, "chat-listen", "--once", "--runner-config", config, "--data-dir", home],
+      { timeout: 20000 },
+    );
+  await once();
+  assert.equal(attempts, 1);
+  assert.ok(nextId);
+  await once();
+  assert.equal(attempts, 2);
+  assert.equal(readFileSync(calls, "utf8"), "Obsolete\nCurrent\n");
+  const replies = (await service.detail(human)).messages.filter((m) => m.authorKind === "agent");
+  assert.deepEqual(
+    replies.map((m) => m.replyToId),
+    [nextId],
+  );
+});
 
 test("a desktop MCP client sees only addressed chat, can reply once and loses access on revocation", async (context) => {
   const { connect, send, service, human, owner, paired } = await setup(context);

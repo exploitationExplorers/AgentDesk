@@ -63,7 +63,8 @@ async function dispatch(
     try {
       await replyToMention(connection, message.id, content, active, handoff);
     } catch (error) {
-      if (permanent(error)) throw error;
+      if (permanent(error) || (error instanceof TeamRequestError && error.status === 409))
+        throw error;
       // Retry the receipt, not the provider invocation.
       await delay(1000, undefined, { signal: active });
       await replyToMention(connection, message.id, content, active, handoff);
@@ -71,7 +72,8 @@ async function dispatch(
     console.info(cliTranslation("team-command").translate("chatSent", { seq: message.seq }));
     return true;
   } catch (error) {
-    if (stopped) return false;
+    // The replacement may already be queued even when the SSE notification was lost.
+    if (stopped || (error instanceof TeamRequestError && error.replyConflict)) return true;
     if (permanent(heartbeatError)) throw heartbeatError;
     if (page.supportsProgress) {
       await reportChatProgress(connection, message.id, true, AbortSignal.timeout(1200)).catch(
@@ -138,9 +140,9 @@ export async function listenTeamChat(
         },
       });
     while (!shutdown.signal.aborted) {
-      let replied = false;
+      let handled = false;
       try {
-        replied = await dispatch(connection, adapter, shutdown.signal, timeouts);
+        handled = await dispatch(connection, adapter, shutdown.signal, timeouts);
         interval = FALLBACK_POLL_MS;
       } catch (error) {
         if (shutdown.signal.aborted) break;
@@ -153,7 +155,7 @@ export async function listenTeamChat(
         continue;
       }
       if (once) return;
-      if (replied) {
+      if (handled) {
         await delay(100, undefined, { signal: shutdown.signal });
       } else {
         await wakeup?.waitNext(wakeup.isLive() ? LIVE_RECONCILE_MS : FALLBACK_POLL_MS);
