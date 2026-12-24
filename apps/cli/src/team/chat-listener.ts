@@ -1,5 +1,5 @@
 import { once as nextEvent } from "node:events";
-import { TeamLocalListenerStart } from "@agentdesk/shared";
+import { TeamLocalListenerStart, type TeamChatTimeouts } from "@agentdesk/shared";
 import { setTimeout as delay } from "node:timers/promises";
 import { cliTranslation } from "../i18n/i18n.js";
 import { TeamRequestError, type TeamConnection } from "./client.js";
@@ -19,7 +19,12 @@ const FALLBACK_POLL_MS = 3_000;
 const permanent = (error: unknown) =>
   error instanceof TeamRequestError && [400, 401, 403, 404].includes(error.status);
 
-async function dispatch(connection: TeamConnection, adapter: TeamChatAdapter, signal: AbortSignal) {
+async function dispatch(
+  connection: TeamConnection,
+  adapter: TeamChatAdapter,
+  signal: AbortSignal,
+  timeouts?: TeamChatTimeouts,
+) {
   const page = await readMentions(connection, 0, true, signal, "listen");
   const [message] = page.messages;
   if (!message) return false;
@@ -51,7 +56,7 @@ async function dispatch(connection: TeamConnection, adapter: TeamChatAdapter, si
       message.originalRequest?.content === ""
     )
       throw new Error("CHAT_INCOMPLETE");
-    const content = await adapter.respond(message, active);
+    const content = await adapter.respond(message, active, timeouts);
     await stopHeartbeat();
     active.throwIfAborted();
     const handoff = message.authorKind === "human" ? adapter.handoffConnectionId : undefined;
@@ -103,6 +108,7 @@ export async function listenTeamChat(
     if (adapter.handoffConnectionId && adapter.handoffConnectionId === connection.connectionId)
       throw new Error(catalog.chatConfig);
     await adapter.prepare(shutdown.signal);
+    let timeouts: TeamChatTimeouts | undefined;
     if (managed && connection.connectionId) {
       // Authenticate without reserving any queued message before announcing readiness.
       const page = await readMentions(
@@ -120,8 +126,9 @@ export async function listenTeamChat(
       });
       reportListener({ type: "ready", connectionId: connection.connectionId });
       const [raw] = await start;
-      if (TeamLocalListenerStart.parse(raw).connectionId !== connection.connectionId)
-        throw new Error("CHAT_SCOPE");
+      const confirmed = TeamLocalListenerStart.parse(raw);
+      if (confirmed.connectionId !== connection.connectionId) throw new Error("CHAT_SCOPE");
+      timeouts = confirmed.timeouts;
     } else console.info(catalog.chatListening);
     if (!once)
       wakeup = createChatWakeup(connection, shutdown.signal, {
@@ -133,7 +140,7 @@ export async function listenTeamChat(
     while (!shutdown.signal.aborted) {
       let replied = false;
       try {
-        replied = await dispatch(connection, adapter, shutdown.signal);
+        replied = await dispatch(connection, adapter, shutdown.signal, timeouts);
         interval = FALLBACK_POLL_MS;
       } catch (error) {
         if (shutdown.signal.aborted) break;

@@ -2,7 +2,13 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { z } from "zod";
-import { teamExecutionText, type TeamInboxMessage } from "@agentdesk/shared";
+import {
+  TeamChatDefaultTimeoutMs,
+  TeamChatTimeoutMs,
+  TeamChatTimeouts,
+  teamExecutionText,
+  type TeamInboxMessage,
+} from "@agentdesk/shared";
 import { cliTranslation } from "../i18n/i18n.js";
 import { isolatedAntigravity } from "./chat-antigravity.js";
 import { ChatProbeError, listenerFailure } from "./chat-diagnostics.js";
@@ -17,7 +23,8 @@ const executable = z
     (command) => isAbsolute(command) && !/\.(cmd|bat)$/i.test(command) && !command.includes("\0"),
   );
 const common = {
-  timeoutMs: z.int().min(1000).max(300000).default(90000),
+  timeoutMs: TeamChatTimeoutMs.default(TeamChatDefaultTimeoutMs),
+  timeouts: TeamChatTimeouts.optional(),
   autoReply: z.literal(true),
   handoffConnectionId: z.uuid().optional(),
 };
@@ -44,7 +51,11 @@ export interface TeamChatAdapter {
   handoffConnectionId?: string;
   prepare(signal: AbortSignal): Promise<void>;
   review?(input: string, signal: AbortSignal): Promise<string>;
-  respond(message: TeamInboxMessage, signal: AbortSignal): Promise<string>;
+  respond(
+    message: TeamInboxMessage,
+    signal: AbortSignal,
+    timeouts?: TeamChatTimeouts,
+  ): Promise<string>;
 }
 
 function readConfig(path: string | undefined) {
@@ -76,10 +87,10 @@ export function localChatAdapter(
       : catalog.chatProviderUnavailable;
   if (!command) throw new ChatProbeError("cli_missing", unavailable);
   let ready = false;
-  const invoke = async (prompt: string, signal: AbortSignal) => {
+  const invoke = async (prompt: string, signal: AbortSignal, timeoutMs = config.timeoutMs) => {
     signal.throwIfAborted();
     const cwd = mkdtempSync(join(tmpdir(), "agentdesk-discussion-"));
-    const active = AbortSignal.any([signal, AbortSignal.timeout(config.timeoutMs)]);
+    const active = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
     try {
       const localOptions =
         config.adapter === "codex-local"
@@ -157,10 +168,10 @@ export function localChatAdapter(
     review: provider
       ? async (input, signal) => {
           if (!ready) throw new Error(unavailable);
-          return invoke(`${catalog.diffPrompt}\n${input}`, signal);
+          return invoke(`${catalog.diffPrompt}\n${input}`, signal, config.timeouts?.reviewMs);
         }
       : undefined,
-    async respond(message, signal) {
+    async respond(message, signal, timeouts = config.timeouts) {
       if (provider && !ready) throw new Error(unavailable);
       const input = JSON.stringify({
         version: 1,
@@ -177,6 +188,7 @@ export function localChatAdapter(
         return await invoke(
           config.adapter === "stdio" ? input : `${catalog.chatPrompt}\n${input}`,
           signal,
+          message.originalRequest ? timeouts?.reviewMs : timeouts?.replyMs,
         );
       } catch (error) {
         if (!signal.aborted) ready = false;

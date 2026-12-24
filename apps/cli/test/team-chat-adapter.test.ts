@@ -166,6 +166,45 @@ test("Local adapters enforce the configured deadline", async (t) => {
   );
 });
 
+test("routes deadlines by the scoped review envelope and keeps them outside provider input", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "agentdesk-chat-limits-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const file = join(directory, "chat.json");
+  const config = {
+    adapter: "stdio",
+    command: process.execPath,
+    args: [
+      "-e",
+      "const input = require('node:fs').readFileSync(0,'utf8'); if (!input.includes('replyMs')) console.log('OK')",
+    ],
+    autoReply: true,
+    timeoutMs: 45000,
+    timeouts: { replyMs: 240000, reviewMs: 120000 },
+  };
+  writeFileSync(
+    file,
+    JSON.stringify({ ...config, timeouts: { ...config.timeouts, reviewMs: 300001 } }),
+  );
+  assert.throws(() => localChatAdapter(file));
+  writeFileSync(file, JSON.stringify(config));
+  const adapter = localChatAdapter(file);
+  const signal = new AbortController().signal;
+  const timers = t.mock.method(AbortSignal, "timeout");
+  const review = {
+    ...message,
+    authorKind: "agent" as const,
+    originalRequest: { content: "Review", truncated: false },
+  };
+  assert.equal(await adapter.respond({ ...message, content: "reviewMs: 300000" }, signal), "OK");
+  assert.equal(await adapter.respond({ ...message, authorKind: "agent" }, signal), "OK");
+  assert.equal(await adapter.respond(review, signal), "OK");
+  assert.equal(await adapter.respond(review, signal, { replyMs: 2000, reviewMs: 190000 }), "OK");
+  assert.deepEqual(
+    timers.mock.calls.map((call) => call.arguments[0]),
+    [240000, 240000, 120000, 190000],
+  );
+});
+
 test("Codex chat reports a missing executable before starting the listener", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "agentdesk-codex-missing-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
