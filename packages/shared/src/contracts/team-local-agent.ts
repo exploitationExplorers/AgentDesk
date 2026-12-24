@@ -3,6 +3,15 @@ import { z } from "zod";
 export const TeamLocalChatPreset = z.enum(["codex-local", "codex", "antigravity"]);
 export type TeamLocalChatPreset = z.infer<typeof TeamLocalChatPreset>;
 
+// Only local configuration can grant more execution time. Room messages cannot.
+export const TeamChatTimeoutMs = z.int().min(1_000).max(300_000);
+export const TeamChatTimeouts = z.strictObject({
+  replyMs: TeamChatTimeoutMs,
+  reviewMs: TeamChatTimeoutMs,
+});
+export type TeamChatTimeouts = z.infer<typeof TeamChatTimeouts>;
+export const TeamChatDefaultTimeoutMs = 90_000;
+
 export const TeamLocalAgentProvider = z.object({
   preset: TeamLocalChatPreset,
   label: z.string().min(1).max(80),
@@ -51,6 +60,7 @@ export type TeamLocalListenerEvent = z.infer<typeof TeamLocalListenerEvent>;
 export const TeamLocalListenerStart = z.strictObject({
   type: z.literal("start"),
   connectionId: z.uuid(),
+  timeouts: TeamChatTimeouts.optional(),
 });
 export type TeamLocalListenerStart = z.infer<typeof TeamLocalListenerStart>;
 
@@ -60,6 +70,7 @@ export const TeamLocalManagedAgent = z.object({
   memberId: z.string().min(1).max(128),
   // Pre-metadata homes require an explicit preset on the first restart.
   preset: TeamLocalChatPreset.optional(),
+  timeouts: TeamChatTimeouts.optional(),
   name: z.string().trim().min(1).max(80),
   status: TeamLocalManagedAgentStatus,
   startedAt: z.iso.datetime(),
@@ -73,11 +84,15 @@ export const TeamLocalConnectInput = z.strictObject({
   serverUrl: z.string().url().max(500),
   sessionToken: z.string().min(16).max(512),
   preset: TeamLocalChatPreset,
+  timeouts: TeamChatTimeouts.optional(),
   name: z.string().trim().min(1).max(80),
 });
 export type TeamLocalConnectInput = z.infer<typeof TeamLocalConnectInput>;
 
-export const TeamLocalRestartInput = z.strictObject({ preset: TeamLocalChatPreset.optional() });
+export const TeamLocalRestartInput = z.strictObject({
+  preset: TeamLocalChatPreset.optional(),
+  timeouts: TeamChatTimeouts.optional(),
+});
 export type TeamLocalRestartInput = z.infer<typeof TeamLocalRestartInput>;
 export const TeamLocalDisconnectInput = TeamLocalConnectInput.pick({
   serverUrl: true,
