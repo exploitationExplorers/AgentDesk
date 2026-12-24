@@ -1,4 +1,4 @@
-import type { TeamDetail } from "@agentdesk/shared";
+import type { TeamDetail, TeamMessageInput } from "@agentdesk/shared";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { teamRequest } from "./team-api";
@@ -62,6 +62,14 @@ export function useTeamDiscussion(
     },
   });
 
+  // A correction owns its request ID and audience independently of the composer.
+  async function correct(input: TeamMessageInput) {
+    try {
+      await teamRequest("/messages", sessionToken, input, AbortSignal.timeout(15000));
+    } finally {
+      void refreshRoom();
+    }
+  }
   const cancel = useMutation({
     mutationFn: (target: { messageId: string; connectionId: string }) =>
       teamRequest("/chat/cancel", sessionToken, target),
@@ -105,6 +113,7 @@ export function useTeamDiscussion(
     bottom,
     sending: send.isPending,
     error: send.error ?? cancel.error,
+    correct,
     cancel: cancel.mutate,
     cancelling: cancel.isPending,
     canRedraft:

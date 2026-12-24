@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { teamCanRunCode } from "@agentdesk/shared";
 import type { TeamDetail } from "@agentdesk/shared";
@@ -122,7 +123,10 @@ export function TeamDiscussion({
   }, []);
 
   const jumpToMessage = useCallback((messageId: string) => {
-    const target = document.getElementById(`team-message-${messageId}`);
+    const id = `team-message-${messageId}`;
+    // A correction and its original may not match the same search.
+    if (!document.getElementById(id)) flushSync(() => setSearchQuery(""));
+    const target = document.getElementById(id);
     if (!target) return;
     target.scrollIntoView({ block: "center" });
     target.focus?.({ preventScroll: true });

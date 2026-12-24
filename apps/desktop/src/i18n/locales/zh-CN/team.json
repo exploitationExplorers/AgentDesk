@@ -1197,6 +1197,21 @@
     "empty": "暂时还没有其他成员加入。",
     "copied": "已复制"
   },
+  "correction": {
+    "edit": "更正",
+    "editAria": "更正发给 {{name}} 的需求",
+    "title": "更正发给 {{name}} 的需求（#{{seq}}）",
+    "hint": "只有 {{name}} 会收到新需求。发送后，原回复将停止，新需求不会自动转交复核。",
+    "content": "完整需求（最多 {{limit}} 字）",
+    "cancel": "取消",
+    "send": "发送更正",
+    "sending": "发送中…",
+    "closed": "本次回复已结束，关闭前请先复制草稿。",
+    "failed": "发送失败，请重试。",
+    "replaced": "已替换",
+    "viewNew": "查看更正",
+    "viewOld": "查看原文"
+  },
   "delivery": {
     "queued": "等待领取",
     "running": "正在处理",

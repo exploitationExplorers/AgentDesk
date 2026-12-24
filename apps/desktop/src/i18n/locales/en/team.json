@@ -1197,6 +1197,21 @@
     "empty": "No teammates have joined yet.",
     "copied": "Copied"
   },
+  "correction": {
+    "edit": "Correct",
+    "editAria": "Correct request for {{name}}",
+    "title": "Correct request #{{seq}} for {{name}}",
+    "hint": "Only {{name}} will receive the new request. Sending it stops the current reply and skips automatic review.",
+    "content": "Full request (up to {{limit}} characters)",
+    "cancel": "Cancel",
+    "send": "Send correction",
+    "sending": "Sending…",
+    "closed": "This reply has ended. Copy your draft before closing.",
+    "failed": "Failed to send. Please try again.",
+    "replaced": "Replaced",
+    "viewNew": "View correction",
+    "viewOld": "View original"
+  },
   "delivery": {
     "queued": "Queued",
     "running": "Working",

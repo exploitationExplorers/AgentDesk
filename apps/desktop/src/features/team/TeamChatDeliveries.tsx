@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { TeamAgentIcon } from "./command/TeamAgentIcon";
+import { TeamChatCorrection } from "./TeamChatCorrection";
 import { isDeliveryStale } from "./team-chat-graph";
 import type { useTeamDiscussion } from "./use-team-discussion";
 
@@ -45,9 +46,21 @@ export function TeamChatDeliveries({
   if (!message.deliveries?.length) return null;
   const canRepeat =
     canManage && !message.deliveryReview && message.authorKind === "human" && options.length > 0;
+  const canCorrect =
+    canManage && message.authorKind === "human" && !message.taskId && !message.deliveryReview;
+  const originalId = message.supersedesMessageId;
 
   return (
     <div className="mt-2 grid max-w-full justify-items-start gap-1.5 text-xs">
+      {originalId && onJumpToMessage && (
+        <button
+          type="button"
+          className="text-brand hover:underline"
+          onClick={() => onJumpToMessage(originalId)}
+        >
+          {t("correction.viewOld")}
+        </button>
+      )}
       {isHandoff ? (
         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted">
           <ArrowRight
@@ -60,7 +73,7 @@ export function TeamChatDeliveries({
       ) : null}
 
       {message.deliveries.map((delivery) => {
-        const { connectionId, name, status } = delivery;
+        const { connectionId, name, status, supersededByMessageId } = delivery;
         const Icon = icons[status];
         const stale = isDeliveryStale(delivery);
         const label = options.find((option) => option.id === connectionId)?.label ?? name;
@@ -111,7 +124,28 @@ export function TeamChatDeliveries({
             <span className="max-w-52 truncate font-medium" title={label}>
               {label}
             </span>
-            <span className={statusTone}>{t(stale ? "delivery.stale" : `delivery.${status}`)}</span>
+            <span className={statusTone}>
+              {supersededByMessageId
+                ? t("correction.replaced")
+                : t(stale ? "delivery.stale" : `delivery.${status}`)}
+            </span>
+            {supersededByMessageId && onJumpToMessage && (
+              <button
+                type="button"
+                className="text-brand hover:underline"
+                onClick={() => onJumpToMessage(supersededByMessageId)}
+              >
+                {t("correction.viewNew")}
+              </button>
+            )}
+            {canCorrect && (
+              <TeamChatCorrection
+                message={message}
+                delivery={delivery}
+                label={label}
+                correct={discussion.correct}
+              />
+            )}
 
             {status === "running" && !stale ? (
               <span className="inline-flex items-center gap-0.5" aria-hidden="true">
