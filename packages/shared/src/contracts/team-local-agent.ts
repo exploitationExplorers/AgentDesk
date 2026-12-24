@@ -1,6 +1,12 @@
 import { z } from "zod";
 
-export const TeamLocalChatPreset = z.enum(["codex-local", "codex", "antigravity"]);
+export const TeamLocalChatPreset = z.enum([
+  "codex-local",
+  "codex",
+  "antigravity",
+  "claude-code",
+  "gemini-cli",
+]);
 export type TeamLocalChatPreset = z.infer<typeof TeamLocalChatPreset>;
 
 // Only local configuration can grant more execution time. Room messages cannot.
@@ -17,6 +23,8 @@ export const TeamLocalAgentProvider = z.object({
   label: z.string().min(1).max(80),
   command: z.string().max(400).optional(),
   available: z.boolean(),
+  mcpConfigurable: z.boolean().optional(),
+  setupError: z.enum(["auth_required", "isolation_failed"]).optional(),
 });
 export type TeamLocalAgentProvider = z.infer<typeof TeamLocalAgentProvider>;
 

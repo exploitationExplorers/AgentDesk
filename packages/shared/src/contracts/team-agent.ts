@@ -24,6 +24,7 @@ export const TeamAgentConnection = z.object({
   name: Text.max(80),
   connectedAt: z.iso.datetime(),
   expiresAt: z.iso.datetime(),
+  listenerExpiresAt: z.iso.datetime().optional(),
   chatSeenAt: z.iso.datetime().optional(),
   chatMode: z.enum(["mcp", "listen"]).optional(),
   ...TeamWorkerFields,
@@ -31,8 +32,30 @@ export const TeamAgentConnection = z.object({
 export type TeamAgentConnection = z.infer<typeof TeamAgentConnection>;
 export const TeamPairOptions = z.strictObject({ replaceConnectionId: z.uuid().optional() });
 const InboxScope = { roomId: Id, memberId: Id, connectionId: z.uuid().optional() };
+export const TeamChatListenerInput = z.discriminatedUnion("action", [
+  z.strictObject({ ...InboxScope, connectionId: z.uuid(), action: z.literal("start") }),
+  z.strictObject({
+    ...InboxScope,
+    connectionId: z.uuid(),
+    action: z.literal("stop"),
+    listenerId: z.uuid(),
+  }),
+]);
+export const TeamChatListenerResult = z.strictObject({ listenerId: z.uuid() });
+
+export function teamChatListening(connection: TeamAgentConnection, now = Date.now()) {
+  return (
+    connection.chatMode === "listen" &&
+    !!connection.chatSeenAt &&
+    !!connection.listenerExpiresAt &&
+    Date.parse(connection.listenerExpiresAt) > now &&
+    Date.parse(connection.expiresAt) > now
+  );
+}
+
 export const TeamInboxInput = z.strictObject({
   ...InboxScope,
+  listenerId: z.uuid().optional(),
   after: z.int().nonnegative().default(0),
   pendingOnly: z.boolean().default(true),
   mode: z.enum(["mcp", "listen"]).default("mcp"),
@@ -76,6 +99,7 @@ export const TeamInboxReply = z.strictObject({
 });
 export const TeamInboxReplyInput = TeamInboxReply.extend({
   ...InboxScope,
+  listenerId: z.uuid().optional(),
   reviewedDiff: TeamReviewedDiff.optional(),
 });
 
@@ -105,6 +129,7 @@ export const TeamChatControl = z.strictObject({
 });
 export const TeamChatProgress = z.strictObject({
   ...InboxScope,
+  listenerId: z.uuid().optional(),
   messageId: z.uuid(),
   failed: z.boolean().default(false),
 });
