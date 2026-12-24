@@ -6,7 +6,7 @@ import { useRouter } from "@tanstack/react-router";
 import { Dialog } from "@agentdesk/ui";
 import { Cloud, Laptop, Plug, ArrowLeft, ArrowUpRight } from "lucide-react";
 import { z } from "zod";
-import type { TeamDetail } from "@agentdesk/shared";
+import type { TeamDetail, TeamLocalChatPreset } from "@agentdesk/shared";
 import { teamRequest, isTeamHost, teamApiUrl } from "./team-api";
 import { TeamProviderIcon, type ProviderBrand } from "./TeamProviderIcon";
 import { TeamInvitation } from "./TeamInvitation";
@@ -22,6 +22,12 @@ const ticket = z.object({
   expiresAt: z.iso.datetime(),
 });
 type Option = { brand?: ProviderBrand; label: string };
+const presets = new Map<string, TeamLocalChatPreset>([
+  ["Codex", "codex-local"],
+  ["Antigravity", "antigravity"],
+  ["Claude Code", "claude-code"],
+  ["Gemini CLI", "gemini-cli"],
+]);
 const local: Option[] = [
   { brand: "Codex", label: "Codex" },
   { brand: "WorkBuddy", label: "WorkBuddy" },
@@ -148,12 +154,7 @@ export function TeamShareDialog({
     if (!remote) mutate();
   };
   const cli = isTeamHost() ? "agentdesk-team" : "agentdesk team";
-  const preset =
-    choice?.label === "Codex"
-      ? "codex-local"
-      : choice?.label === "Antigravity"
-        ? "antigravity"
-        : undefined;
+  const preset = choice && !choice.remote ? presets.get(choice.label) : undefined;
   const title = invite ? t("page.inviteDialogTitle") : t("page.connectAgent");
   return (
     <Dialog
@@ -225,6 +226,9 @@ export function TeamShareDialog({
               </p>
               {!isTeamHost() && preset ? (
                 <TeamLocalOneClickCard
+                  connections={
+                    data.members.find((member) => member.id === shared.memberId)?.connections ?? []
+                  }
                   roomId={shared.roomId}
                   memberId={shared.memberId}
                   serverUrl={issued.origin}

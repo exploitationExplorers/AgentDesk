@@ -1156,6 +1156,17 @@
     "quickConnect": "Recommended · Pair and start real-time listening in one command",
     "quickConnectHint": "Checks local CLI readiness first, prompts for the single-use code above, saves credentials to an isolated directory, and connects via SSE.",
     "localManaged": {
+      "states": {
+        "detected": "Detected locally",
+        "mcp": "MCP config available",
+        "paired": "Managed pairing",
+        "listening": "Listener ready",
+        "yes": "Yes",
+        "no": "No"
+      },
+      "unconfirmed": "Process started, heartbeat unconfirmed",
+      "errors": { "isolation_failed": "Check the local directory and CLI isolation settings." },
+      "keyRequired": "Set {{keyName}} locally before starting the desktop app. Keep keys out of chat.",
       "title": "Desktop one-click connect (managed local listener)",
       "detecting": "Detecting local CLI…",
       "detected": "Detected locally",
@@ -1164,7 +1175,7 @@
       "nameLabel": "Agent connection name",
       "connectAction": "One-click connect",
       "connecting": "Connecting…",
-      "connectedNotice": "Connected “{{name}}”. Real-time listener is starting and will appear in the room shortly.",
+      "connectedNotice": "Paired “{{name}}”. Check listener status below.",
       "connectFailed": "Could not connect the local Agent automatically. Verify local CLI login or use the terminal command below.",
       "stopAction": "Stop listener",
       "stopFailed": "Could not stop the local listener.",

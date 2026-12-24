@@ -1156,6 +1156,17 @@
     "quickConnect": "推荐 · 一条命令完成配对并开启实时监听",
     "quickConnectHint": "先检查本机 CLI 可用性，再交互输入上方配对码，自动保存至独立目录并建立 SSE 实时唤醒。",
     "localManaged": {
+      "states": {
+        "detected": "本机已发现",
+        "mcp": "可生成 MCP 配置",
+        "paired": "本机托管已配对",
+        "listening": "自动监听就绪",
+        "yes": "是",
+        "no": "否"
+      },
+      "unconfirmed": "进程已启动，尚未确认心跳",
+      "errors": { "isolation_failed": "请检查本机隔离目录及 CLI 隔离配置。" },
+      "keyRequired": "请在启动桌面端前通过本机环境提供 {{keyName}}。请勿在聊天中粘贴密钥。",
       "title": "桌面端一键接入（本机托管实时监听）",
       "detecting": "正在检测本机 CLI…",
       "detected": "本机已检测到",
@@ -1164,7 +1175,7 @@
       "nameLabel": "Agent 连接名称",
       "connectAction": "一键接入群聊",
       "connecting": "正在接入…",
-      "connectedNotice": "已接入「{{name}}」，本机监听器正在启动并很快在群内显示在线。",
+      "connectedNotice": "已配对「{{name}}」，请查看监听状态。",
       "connectFailed": "一键接入失败，请确认本机 CLI 已登录，或改用下方终端命令手动接入。",
       "stopAction": "停止监听",
       "stopFailed": "停止本机监听失败。",

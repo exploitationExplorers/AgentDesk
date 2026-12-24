@@ -1,14 +1,18 @@
 import { useEffect, useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Loader2, PlugZap, Square } from "lucide-react";
-import type {
+import { Loader2, PlugZap } from "lucide-react";
+import {
   TeamLocalAgentProvider,
-  TeamLocalChatPreset,
-  TeamLocalManagedAgent,
+  type TeamAgentConnection,
+  teamChatListening,
+  type TeamLocalChatPreset,
+  type TeamLocalManagedAgent,
 } from "@agentdesk/shared";
+import { TeamLocalProviderStatus } from "./TeamLocalProviderStatus";
 import { http } from "../../lib/http";
 import { teamErrorMessage } from "./team-api";
+import { TeamLocalListenerRow } from "./TeamLocalListenerRow";
 
 export function TeamLocalOneClickCard({
   roomId,
@@ -17,6 +21,7 @@ export function TeamLocalOneClickCard({
   sessionToken,
   preset,
   defaultName,
+  connections,
 }: {
   roomId: string;
   memberId: string;
@@ -24,6 +29,7 @@ export function TeamLocalOneClickCard({
   sessionToken: string;
   preset: TeamLocalChatPreset;
   defaultName: string;
+  connections: TeamAgentConnection[];
 }) {
   const { t } = useTranslation("team");
   const queryClient = useQueryClient();
@@ -38,8 +44,10 @@ export function TeamLocalOneClickCard({
 
   const providersQuery = useQuery({
     queryKey: ["team-local-agent-providers"],
-    queryFn: () =>
-      http.get<{ providers: TeamLocalAgentProvider[] }>("/team/local-agents/providers"),
+    queryFn: async () => {
+      const data = await http.get<{ providers: unknown }>("/team/local-agents/providers");
+      return { providers: TeamLocalAgentProvider.array().parse(data.providers) };
+    },
     retry: false,
     staleTime: 30_000,
   });
@@ -79,8 +87,28 @@ export function TeamLocalOneClickCard({
 
   if (providersQuery.isError) return null;
   const provider = providersQuery.data?.providers.find((item) => item.preset === preset);
-  const managedItems = (managedQuery.data?.items ?? []).filter((item) => item.preset === preset);
+  const managedItems = (managedQuery.data?.items ?? []).filter(
+    (item) => item.roomId === roomId && item.memberId === memberId && item.preset === preset,
+  );
 
+  const connectionFor = (item: TeamLocalManagedAgent) =>
+    connections.find(
+      (connection) =>
+        connection.id === item.connectionId && Date.parse(connection.expiresAt) > Date.now(),
+    );
+  const listening = (item: TeamLocalManagedAgent) => {
+    const connection = connectionFor(item);
+    return (
+      item.preset === preset &&
+      !!connection &&
+      item.status === "listening" &&
+      !managedQuery.isError &&
+      teamChatListening(connection) &&
+      !!connection.chatSeenAt &&
+      connection.chatSeenAt >= item.startedAt
+    );
+  };
+  const readyToTry = !!provider?.available && !provider.setupError;
   return (
     <section
       aria-label={t("sharing.localManaged.title")}
@@ -110,6 +138,24 @@ export function TeamLocalOneClickCard({
         )}
       </div>
 
+      {provider && (
+        <TeamLocalProviderStatus
+          detected={provider.available}
+          mcpConfigurable={!!provider.mcpConfigurable}
+          paired={managedItems.some((item) => item.preset === preset && !!connectionFor(item))}
+          listening={managedItems.some(listening)}
+        />
+      )}
+      {provider?.setupError && (
+        <p role="status" className="text-xs text-muted">
+          {t(
+            provider.setupError === "auth_required"
+              ? "sharing.localManaged.keyRequired"
+              : "sharing.localManaged.errors.isolation_failed",
+            { keyName: preset === "claude-code" ? "ANTHROPIC_API_KEY" : "GEMINI_API_KEY" },
+          )}
+        </p>
+      )}
       <p className="text-xs leading-relaxed text-muted">{t("sharing.localManaged.hint")}</p>
 
       <div className="flex flex-wrap items-end gap-2">
@@ -129,7 +175,7 @@ export function TeamLocalOneClickCard({
         </div>
         <button
           type="button"
-          disabled={!provider?.available || connect.isPending || !name.trim()}
+          disabled={!readyToTry || connect.isPending || !name.trim()}
           onClick={() => connect.mutate()}
           className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45"
         >
@@ -164,48 +210,15 @@ export function TeamLocalOneClickCard({
             {t("sharing.localManaged.activeTitle")}
           </p>
           <ul className="space-y-1.5">
-            {managedItems.map((item) => {
-              const running = item.status === "starting" || item.status === "listening";
-              return (
-                <li
-                  key={item.connectionId}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface/90 px-3 py-2 text-xs"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate font-medium text-fg">{item.name}</span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                          item.status === "listening"
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                            : item.status === "starting"
-                              ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
-                              : item.status === "error"
-                                ? "bg-danger/15 text-danger"
-                                : "bg-fg/10 text-muted"
-                        }`}
-                      >
-                        {t(`sharing.localManaged.status.${item.status}`)}
-                      </span>
-                    </div>
-                    {item.lastError ? (
-                      <p className="mt-1 break-all text-[11px] text-danger">{item.lastError}</p>
-                    ) : null}
-                  </div>
-                  {running ? (
-                    <button
-                      type="button"
-                      disabled={stop.isPending}
-                      onClick={() => stop.mutate(item.connectionId)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium text-fg hover:bg-fg/5 disabled:opacity-50"
-                    >
-                      <Square size={10} />
-                      {t("sharing.localManaged.stopAction")}
-                    </button>
-                  ) : null}
-                </li>
-              );
-            })}
+            {managedItems.map((item) => (
+              <TeamLocalListenerRow
+                key={item.connectionId}
+                item={item}
+                listening={listening(item)}
+                pending={stop.isPending}
+                onStop={() => stop.mutate(item.connectionId)}
+              />
+            ))}
           </ul>
         </div>
       ) : null}
