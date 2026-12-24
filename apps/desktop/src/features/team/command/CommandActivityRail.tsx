@@ -13,6 +13,7 @@ import { TeamCommandReceipts } from "../TeamCommandReceipts";
 import type { TeamProjectView } from "../TeamProjectTabs";
 import { TeamTaskDeadlineControl } from "../TeamTaskDeadlineControl";
 import { assignmentStatus } from "../team-task-display";
+import { formatTeamTaskProgress } from "../team-task-progress";
 import type { useTeamReminders } from "../use-team-reminders";
 import { CommandReminderQueue } from "./CommandReminderQueue";
 import { TeamAgentIcon } from "./TeamAgentIcon";
@@ -259,7 +260,10 @@ export function CommandActivityRail({
                       {t("taskCard.dependency")}: {dependencies.join(" · ")}
                     </p>
                   )}
-                  <p className="text-[#b5b7c5]">{task.delivery?.summary ?? task.progress}</p>
+                  <p className="text-[#b5b7c5]">
+                    {task.delivery?.summary ??
+                      formatTeamTaskProgress(task.progress, (key) => t(`taskProgress.${key}`))}
+                  </p>
                   {owner && ownerReminders && (
                     <TeamTaskDeadlineControl
                       task={task}

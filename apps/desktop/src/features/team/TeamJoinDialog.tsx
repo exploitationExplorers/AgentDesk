@@ -90,7 +90,8 @@ export function TeamJoinDialog({
             <Input
               id={`${id}-link`}
               ref={firstField}
-              type="url"
+              type="text"
+              autoCapitalize="none"
               value={link}
               onChange={(event) => setLink(event.target.value)}
               required

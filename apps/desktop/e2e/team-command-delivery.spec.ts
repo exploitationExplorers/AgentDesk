@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -161,9 +162,17 @@ test("a reviewed multi-repo proposal reaches Git integration and test handoff wi
         );
         expect(memory.handoffs).toMatchObject([{ taskId: tasks[0]?.id, revision: revisions[0] }]);
       }
-      const delivery = executor.checkout.execute(
+      const { delivery, stages } = executor.checkout.execute(
         claim,
         position === 0 ? "contract:v2:postalCode" : `${task.title} · 检查通过`,
+      );
+      await post(
+        `/tasks/${task.id}/events`,
+        {
+          lease: claim.lease,
+          entries: stages.map((text) => ({ id: randomUUID(), kind: "stage", text })),
+        },
+        executor.runner,
       );
       revisions.push(delivery.revision);
       await post(`/tasks/${task.id}/submit`, { lease: claim.lease, delivery }, executor.runner);
@@ -172,6 +181,18 @@ test("a reviewed multi-repo proposal reaches Git integration and test handoff wi
         .getByTestId("team-task")
         .filter({ has: page.getByRole("heading", { name: task.title, exact: true }) });
       await expect(card.getByRole("button", { name: "验收通过" })).toBeVisible({ timeout: 10000 });
+      if (position === 1) {
+        const toggle = card.locator(".team-live-toggle");
+        if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+        const log = card.getByRole("log");
+        const repair = log.getByText(/正在修复|one repair/);
+        await expect(repair).toBeVisible();
+        await repair.scrollIntoViewIfNeeded();
+        await expect(
+          log.getByText(/正在执行本机配置的回归检查|Running the locally configured checks/),
+        ).toHaveCount(2);
+        await page.screenshot({ path: testInfo.outputPath("repair.png") });
+      }
       await card
         .getByLabel(`处理意见：${task.title}`)
         .fill(`已核对提交与 ${executor.checkout.check} 检查。`);

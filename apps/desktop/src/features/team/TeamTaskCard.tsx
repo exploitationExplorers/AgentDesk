@@ -1,27 +1,35 @@
-import { CornerUpLeft } from "lucide-react";
+import { CornerUpLeft, Cpu } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   PrimaryTeamRepositoryId,
   teamRepositories,
+  teamRevisionEvidence,
+  teamWorkerCandidates,
   type TeamDetail,
   type TeamReviewInput,
   type TeamTask,
+  type TeamTaskReassignInput,
   type TeamTaskDeadline,
   type TeamTaskDeadlineChange,
 } from "@agentdesk/shared";
 import { TeamExecutionPanel } from "./TeamExecutionPanel";
 import { TeamOperationsHandoffSummary } from "./TeamOperationsHandoffSummary";
 import { TeamTaskDeadlineControl } from "./TeamTaskDeadlineControl";
+import { TeamDeliveryOpinion, type TeamDeliveryOpinionProps } from "./TeamDeliveryOpinion";
 import { TeamTaskDelivery } from "./TeamTaskDelivery";
+import { TeamTaskReroute } from "./TeamTaskReroute";
 import { TeamTaskReview } from "./TeamTaskReview";
 import { isTeamHost } from "./team-api";
 import { assignmentStatus, isTeamWorkerOnline, teamTaskWorkerStatus } from "./team-task-display";
+import { formatTeamTaskProgress } from "./team-task-progress";
 
 const WORK_COMMAND_ARGUMENTS =
   '--repo "/path/to/repository" --runner-config "/path/to/runner.json"';
 
 type TeamTaskCardProps = {
   task: TeamTask;
+  onOpinion: TeamDeliveryOpinionProps["onRequest"];
+  onReassign: (input: TeamTaskReassignInput) => void;
   onLocateSource: (messageId: string) => void;
   detail: TeamDetail;
   review: (input: TeamReviewInput) => void;
@@ -35,6 +43,8 @@ type TeamTaskCardProps = {
 
 export function TeamTaskCard({
   onLocateSource,
+  onReassign,
+  onOpinion,
   task,
   detail,
   review,
@@ -50,14 +60,35 @@ export function TeamTaskCard({
   const mine = task.assigneeId === detail.me.id;
   const assignee = detail.members.find((member) => member.id === task.assigneeId);
   const repositoryId = task.repositoryId ?? PrimaryTeamRepositoryId;
-  const online = isTeamWorkerOnline(assignee, repositoryId);
+  const targetConnectionId = task.runnerConnectionId ?? task.assignedConnectionId;
+  const worker =
+    targetConnectionId && assignee
+      ? teamWorkerCandidates(assignee, Date.now()).find(
+          (candidate) => candidate.assignedConnectionId === targetConnectionId,
+        )
+      : assignee;
+  const online = isTeamWorkerOnline(worker, repositoryId);
   const status = assignmentStatus(task);
   const waiting = status === "waiting";
   const repository = teamRepositories(detail.room).find((binding) => binding.id === repositoryId);
-  const workerStatus = teamTaskWorkerStatus(assignee, repository);
+  const workerStatus = teamTaskWorkerStatus(worker, repository);
+  const matchedConnection = targetConnectionId
+    ? assignee?.connections?.find((connection) => connection.id === targetConnectionId)
+    : undefined;
+  const runnerName = matchedConnection?.name;
+  const pinnedConnectionId = task.assignedConnectionId;
+  const pinnedConnectionMissing = Boolean(
+    pinnedConnectionId &&
+    !assignee?.connections?.some((connection) => connection.id === pinnedConnectionId),
+  );
 
   return (
-    <article className={`team-task team-task-${task.status}`} data-testid="team-task">
+    <article
+      id={`team-task-${task.id}`}
+      tabIndex={-1}
+      className={`team-task team-task-${task.status}`}
+      data-testid="team-task"
+    >
       <div className="team-task-heading">
         <h3>{task.title}</h3>
         <span role="status">{t(`taskCard.status.${status}`)}</span>
@@ -66,7 +97,20 @@ export function TeamTaskCard({
         {task.kind === "integrate" ? t("taskCard.kind.integrate") : t("taskCard.kind.develop")} ·{" "}
         {repository?.name} · {assignee?.name} · {t("taskCard.attempt", { count: task.attempt })}
       </p>
-      <p>{task.progress}</p>
+      {targetConnectionId ? (
+        <p
+          className="inline-flex items-center gap-1.5 text-xs text-muted"
+          data-testid="team-task-runner"
+        >
+          <Cpu size={12} className="shrink-0" aria-hidden="true" />
+          <span>
+            {t("taskRunner.cardLabel", {
+              runner: runnerName ?? t("taskRunner.disconnected"),
+            })}
+          </span>
+        </p>
+      ) : null}
+      <p>{formatTeamTaskProgress(task.progress, (key) => t(`taskProgress.${key}`))}</p>
       {task.sourceMessageId ? (
         <SourceMessageLink messageId={task.sourceMessageId} onLocateSource={onLocateSource} />
       ) : null}
@@ -91,6 +135,9 @@ export function TeamTaskCard({
               repository: "repositoryName" in workerStatus ? workerStatus.repositoryName : "",
             })}
           </p>
+          {pinnedConnectionMissing ? (
+            <p className="team-muted">{t("taskRunner.pinnedDisconnected")}</p>
+          ) : null}
           {task.dependsOn.some(
             (id) => !detail.tasks.some((item) => item.id === id && item.status === "approved"),
           ) ? (
@@ -100,7 +147,7 @@ export function TeamTaskCard({
             {task.status === "queued" && !waiting ? (
               <button
                 className="cc-primary"
-                disabled={busy || !assignee?.connectedAt}
+                disabled={busy || !assignee?.connectedAt || pinnedConnectionMissing}
                 onClick={() => control("accept")}
               >
                 {t("taskCard.actions.accept")}
@@ -108,7 +155,7 @@ export function TeamTaskCard({
             ) : null}
             {task.status === "blocked" ? (
               <button
-                disabled={busy || !assignee?.connectedAt}
+                disabled={busy || !assignee?.connectedAt || pinnedConnectionMissing}
                 onClick={() => {
                   if (confirm(t("taskCard.confirm.retry"))) control("retry");
                 }}
@@ -170,9 +217,21 @@ export function TeamTaskCard({
           </p>
         ) : null}
       </details>
+      <TeamTaskReroute task={task} detail={detail} busy={busy} onReassign={onReassign} />
       <TeamTaskDelivery task={task} repository={repository} />
+      {owner && task.status === "submitted" && (
+        <TeamDeliveryOpinion
+          key={`${task.id}:${task.attempt}`}
+          task={task}
+          detail={detail}
+          busy={busy}
+          onRequest={onOpinion}
+          onLocateMessage={onLocateSource}
+        />
+      )}
       {owner ? (
         <TeamTaskReview
+          evidence={teamRevisionEvidence(task, detail.messages)}
           key={`${task.attempt}:${task.status}:${task.delivery?.revision ?? ""}`}
           task={task}
           busy={busy}

@@ -12,7 +12,17 @@ export async function readExecutionStream(
   signal: AbortSignal,
   onPage: (page: TeamExecutionPage) => void,
 ): Promise<void> {
-  const url = await teamApiUrl(`${executionPath(taskId)}/stream?after=${cursor}`);
+  return readTeamEvents(`${executionPath(taskId)}/stream?after=${cursor}`, token, signal, (value) =>
+    onPage(TeamExecutionPage.parse(value)),
+  );
+}
+export async function readTeamEvents(
+  path: string,
+  token: string,
+  signal: AbortSignal,
+  onFrame: (value: unknown) => void,
+) {
+  const url = await teamApiUrl(path);
   const connect = new AbortController();
   const timeout = setTimeout(() => connect.abort(), idleTimeoutMs);
   const response = await fetch(url, {
@@ -49,7 +59,7 @@ export async function readExecutionStream(
         if (!data) continue;
         if (data.length > maxFrameChars) throw new Error("Execution event is too large.");
         const parsed: unknown = JSON.parse(data);
-        onPage(TeamExecutionPage.parse(parsed));
+        onFrame(parsed);
       }
       if (pending.length > maxFrameChars) throw new Error("Execution event is too large.");
     }

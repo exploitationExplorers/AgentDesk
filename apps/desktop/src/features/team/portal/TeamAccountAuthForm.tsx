@@ -108,7 +108,8 @@ export function TeamAccountAuthForm({
       )}
       {mode === "register" && !invite && (
         <input
-          type="url"
+          type="text"
+          autoCapitalize="none"
           aria-label={t("joinForm.link")}
           placeholder={t("joinForm.link")}
           value={inviteLink}

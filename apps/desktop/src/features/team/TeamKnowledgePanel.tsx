@@ -17,6 +17,7 @@ import { TeamKnowledgeOpenApiFetch } from "./TeamKnowledgeOpenApiFetch";
 
 interface KnowledgeProps {
   initialDraft?: ProjectKnowledgeInput;
+  experienceTaskId?: string;
   canApprove: boolean;
   roomId: string;
   memberId: string;
@@ -30,6 +31,7 @@ export function TeamKnowledgePanel({
   memberId,
   token,
   initialDraft,
+  experienceTaskId,
 }: KnowledgeProps) {
   const { t } = useTranslation("team");
   const client = useQueryClient();
@@ -114,6 +116,7 @@ export function TeamKnowledgePanel({
       />
       {canApprove && (
         <TeamExperienceReview
+          initialTaskId={experienceTaskId}
           key={`experience:${roomId}:${memberId}`}
           roomId={roomId}
           memberId={memberId}

@@ -105,6 +105,7 @@ export function TeamCommandProposal({
           kind: step.kind ?? ("develop" as const),
           assigneeId: member.id,
           matchedExecutor: member.executor,
+          assignedConnectionId: member.assignedConnectionId,
           dependsOn: [],
         };
       });

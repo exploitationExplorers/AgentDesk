@@ -68,9 +68,18 @@ export function TeamSessionAlert({
 }) {
   const { t } = useTranslation("team");
   const expired = error instanceof TeamHttpError && (error.status === 401 || error.status === 403);
+  const reason = error instanceof TeamHttpError ? error.serverMessage : undefined;
+  const message =
+    reason === "TEAM_WORKER_CHANGED"
+      ? t("command.changed")
+      : reason === "TEAM_DELIVERY_REVIEW_UNAVAILABLE"
+        ? t("opinion.changed")
+        : reason === "TEAM_DELIVERY_REVIEW_PENDING"
+          ? t("opinion.pending")
+          : teamErrorMessage(error, t("error"));
   return (
     <div role="alert" className="cc-action-error">
-      <span>{expired ? t("page.sessionExpired") : teamErrorMessage(error, t("error"))}</span>
+      <span>{expired ? t("page.sessionExpired") : message}</span>
       <button onClick={onRefresh}>{t("page.refresh")}</button>
       {expired && <button onClick={onRejoin}>{t("page.rejoinWithInvite")}</button>}
       <button onClick={onRemove}>{t("page.removeBrowserSession")}</button>

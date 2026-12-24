@@ -53,10 +53,17 @@ export function TeamRoomHeader({
 }) {
   const { t } = useTranslation("team");
   return (
-    <header className="team-room-header">
-      <div>
-        <h1>{room.name}</h1>
-        <p className="team-muted">{room.goal}</p>
+    <header className="team-room-header flex items-center justify-between gap-2 max-xl:px-3! max-xl:py-2!">
+      <div className="min-w-0 flex-1">
+        <h1 title={room.name} className="max-xl:truncate max-xl:text-sm! max-xl:leading-tight!">
+          {room.name}
+        </h1>
+        <p
+          title={room.goal}
+          className="team-muted max-xl:truncate max-xl:text-xs! max-xl:leading-tight! max-xl:mt-0.5!"
+        >
+          {room.goal}
+        </p>
       </div>
       <div>
         {owner ? (

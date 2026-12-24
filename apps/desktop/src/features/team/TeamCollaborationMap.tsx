@@ -4,6 +4,7 @@ import { PrimaryTeamRepositoryId, type TeamDetail } from "@agentdesk/shared";
 import { GitBranch } from "lucide-react";
 import { indexTeamAssignments } from "./team-assignment-index";
 import { assignmentStatus, isTeamWorkerOnline } from "./team-task-display";
+import { formatTeamTaskProgress } from "./team-task-progress";
 import { TeamExecutionPanel } from "./TeamExecutionPanel";
 import { TeamMemberSeat } from "./TeamMemberSeat";
 
@@ -84,7 +85,8 @@ export function TeamCollaborationMap({ team, sessionToken }: TeamCollaborationMa
                 {task.title}
               </h4>
               <p className="my-1 text-sm whitespace-pre-wrap">
-                {task.progress || task.instructions}
+                {formatTeamTaskProgress(task.progress, (key) => t(`taskProgress.${key}`)) ||
+                  task.instructions}
               </p>
               {(
                 [

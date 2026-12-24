@@ -6,8 +6,9 @@ import { Provider } from "@agentdesk/shared";
 export async function startTeamPlannerFixture(
   request: APIRequestContext,
   respond: (body: string) => unknown,
+  localServer = "http://127.0.0.1:17950",
 ) {
-  const api = "http://127.0.0.1:17950/api";
+  const api = `${localServer}/api`;
   const server = createServer(async (incoming, response) => {
     let body = "";
     for await (const part of incoming) body += String(part);

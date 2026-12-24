@@ -45,7 +45,15 @@ export function createDeliveryCheckout(directory: string, name: "api" | "web") {
           timeout: 40_000,
         },
       );
-      const delivery = TeamDelivery.parse(JSON.parse(result.trim().split("\n").at(-1) ?? ""));
+      const output = JSON.parse(result.trim().split("\n").at(-1) ?? "");
+      const delivery = TeamDelivery.parse(output.delivery);
+      const stages: unknown = output.stages;
+      assert.ok(Array.isArray(stages) && stages.every((text) => typeof text === "string"));
+      if (name === "web" && claim.task.kind === "develop") {
+        assert.equal(local("rev-parse", `${delivery.revision}^^`), baseRevision);
+        assert.match(local("show", `${delivery.revision}^:web.cjs`), /Number/);
+        assert.doesNotMatch(local("show", `${delivery.revision}:web.cjs`), /Number/);
+      }
       assert.equal(git("--git-dir", origin, "rev-parse", claim.task.branch), delivery.revision);
       assert.equal(local("ls-tree", "--name-only", delivery.revision), filename);
       assert.equal(local("rev-parse", "HEAD"), baseRevision);
@@ -56,7 +64,7 @@ export function createDeliveryCheckout(directory: string, name: "api" | "web") {
           claim.dependencies[0]?.delivery?.revision,
         );
       }
-      return delivery;
+      return { delivery, stages: stages.map(String) };
     },
   };
 }

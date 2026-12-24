@@ -1,256 +1,201 @@
-import { ImportReceipt } from "./imports/ImportReceipt";
-import { useLayoutEffect } from "react";
-import { ArrowUp, ClipboardList, CornerUpLeft, X } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { teamCanRunCode } from "@agentdesk/shared";
 import type { TeamDetail } from "@agentdesk/shared";
-import { Markdown } from "../../components/Markdown";
-import { TeamAgentIcon } from "./command/TeamAgentIcon";
+import { TeamChatComposer } from "./TeamChatComposer";
+import { TeamChatLiveBar } from "./TeamChatLiveBar";
+import { TeamChatMessageItem, type TeamMessageAction } from "./TeamChatMessageItem";
+import { TeamChatPresenceBar } from "./TeamChatPresenceBar";
+import { TeamChatWorkflowStrip } from "./TeamChatWorkflowStrip";
+import { buildTeamChatGraph, resolveAuthorShortName } from "./team-chat-graph";
 import type { useTeamDiscussion } from "./use-team-discussion";
-
-type MessageAction = "command" | "task" | "plan" | "operations";
+import { useChatExperienceStatus } from "./use-team-experience-queue";
 
 interface TeamDiscussionProps {
   data: TeamDetail;
+  token: string;
+  onOpenTask: (taskId: string) => void;
+  onOpenMemory?: (taskId: string) => void;
   discussion: ReturnType<typeof useTeamDiscussion>;
-  onMessageAction: (action: MessageAction, messageId: string, operationId?: string) => void;
+  onMessageAction: (action: TeamMessageAction, messageId: string, operationId?: string) => void;
 }
 
-export function TeamDiscussion({ data, discussion, onMessageAction }: TeamDiscussionProps) {
-  const { t, i18n } = useTranslation("team");
+export function TeamDiscussion({
+  data,
+  discussion,
+  onMessageAction,
+  token,
+  onOpenTask,
+  onOpenMemory,
+}: TeamDiscussionProps) {
+  const { t } = useTranslation("team");
+  const memoryByTask = useChatExperienceStatus(data, token, Boolean(onOpenMemory));
   const owner = data.me.role === "owner";
-  const taskTitles = new Map(data.tasks.map((task) => [task.id, task.title]));
-  const { draft, setDraft, reply, setReply, mentions, setMentions, bottom, sending, submitDraft } =
-    discussion;
+  const canRunDiffReview = teamCanRunCode(data.room, data.me);
+  const myConnectionIds = useMemo(
+    () => new Set((data.me.connections ?? []).map((connection) => connection.id)),
+    [data.me.connections],
+  );
+  const systemLabel = t("page.systemActivity");
+  const graph = useMemo(() => buildTeamChatGraph(data, systemLabel), [data, systemLabel]);
+  const { bottom, mentionConnectionIds, setMentionConnectionIds } = discussion;
+  const followLatest = useRef(true);
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [highlightedMessageId, setHighlightedMessageId] = useState<string>();
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const visibleMessages = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return data.messages;
+    return data.messages.filter((message) => {
+      const authorName = resolveAuthorShortName(
+        message,
+        graph.membersById,
+        graph.connectionsById,
+        systemLabel,
+      );
+      return `${authorName} ${message.content} #${message.seq}`.toLowerCase().includes(query);
+    });
+  }, [data.messages, graph.connectionsById, graph.membersById, searchQuery, systemLabel]);
+
+  const handleQuickMention = useCallback(
+    (connectionId: string) => {
+      if (mentionConnectionIds.includes(connectionId)) {
+        setMentionConnectionIds(mentionConnectionIds.filter((value) => value !== connectionId));
+      } else if (mentionConnectionIds.length < 30) {
+        setMentionConnectionIds([...mentionConnectionIds, connectionId]);
+      }
+      document.getElementById("team-draft")?.focus();
+    },
+    [mentionConnectionIds, setMentionConnectionIds],
+  );
+
+  const canManageMessage = useCallback(
+    (messageId: string) => {
+      const target = graph.messagesById.get(messageId);
+      if (!target) return false;
+      const targetTrail = graph.trailByMessageId.get(messageId);
+      return (
+        (target.authorId === data.me.id && target.authorKind === "human") ||
+        owner ||
+        (targetTrail?.parent?.authorKind === "human" &&
+          targetTrail.parent.authorId === data.me.id &&
+          !!targetTrail.parent.reviewConnectionId &&
+          targetTrail.parent.mentionConnectionIds?.[0] === target.authorConnectionId)
+      );
+    },
+    [data.me.id, graph.messagesById, graph.trailByMessageId, owner],
+  );
+
   useLayoutEffect(() => {
-    bottom.current?.scrollIntoView({ block: "end" });
-  }, [bottom, data.room.id]);
+    const stream = bottom.current?.parentElement;
+    if (!stream) return;
+    let width = stream.clientWidth;
+    let height = stream.clientHeight;
+    const sync = () => {
+      // Chromium can emit a scroll anchoring event before its resize notification.
+      if (width !== stream.clientWidth || height !== stream.clientHeight) return;
+      followLatest.current = stream.scrollHeight - stream.clientHeight - stream.scrollTop < 48;
+    };
+    stream.addEventListener("scroll", sync, { passive: true });
+    // The composer and live dispatch bar can resize independently of the message count.
+    const observer = new ResizeObserver(() => {
+      width = stream.clientWidth;
+      height = stream.clientHeight;
+      if (followLatest.current) stream.scrollTop = stream.scrollHeight;
+    });
+    observer.observe(stream);
+    return () => {
+      observer.disconnect();
+      stream.removeEventListener("scroll", sync);
+    };
+  }, [bottom]);
+
+  useLayoutEffect(() => {
+    if (followLatest.current) bottom.current?.scrollIntoView({ block: "end" });
+  }, [bottom, data.room.id, data.messages.length]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimer.current) globalThis.clearTimeout(highlightTimer.current);
+    };
+  }, []);
+
+  const jumpToMessage = useCallback((messageId: string) => {
+    const target = document.getElementById(`team-message-${messageId}`);
+    if (!target) return;
+    target.scrollIntoView({ block: "center" });
+    target.focus?.({ preventScroll: true });
+    setHighlightedMessageId(messageId);
+    if (highlightTimer.current) globalThis.clearTimeout(highlightTimer.current);
+    highlightTimer.current = globalThis.setTimeout(() => {
+      setHighlightedMessageId((current) => (current === messageId ? undefined : current));
+    }, 1800);
+  }, []);
+
   return (
     <>
-      <div className="team-messages" aria-label={t("page.projectMessages")}>
-        {!data.messages.length ? <p className="team-muted">{t("page.emptyMessages")}</p> : null}
-        {data.messages.map((message) => {
-          const author = data.members.find((member) => member.id === message.authorId);
-          const isMine = message.authorId === data.me.id && message.authorKind === "human";
-          const isAgent = message.authorKind === "agent";
-          return (
-            <article
-              className={`cc-message ${isMine ? "mine cc-message-owner" : ""} ${message.authorKind === "system" ? "team-system" : ""}`}
-              key={message.id}
-              id={`team-message-${message.id}`}
-              tabIndex={-1}
-            >
-              <span className={isAgent && author?.executor ? "cc-avatar" : "cc-owner-avatar"}>
-                {message.authorKind === "system" ? (
-                  "◎"
-                ) : isAgent && author?.executor ? (
-                  <TeamAgentIcon executor={author.executor} fallback={author.name} size={20} />
-                ) : (
-                  author?.name.slice(0, 1)
-                )}
-              </span>
-              <div className="cc-message-content">
-                <div className="cc-who">
-                  <b>
-                    {message.authorKind === "system" ? t("page.systemActivity") : author?.name}
-                    {isAgent ? ` ${t("page.agentSuffix")}` : ""}
-                  </b>
-                  {isAgent && author?.executor ? (
-                    <span className="cc-role-badge">{author.executor}</span>
-                  ) : null}
-                  <span>
-                    {new Date(message.createdAt).toLocaleTimeString(i18n.language, {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </span>
-                </div>
-                <div className="cc-bubble">
-                  {message.taskId && taskTitles.has(message.taskId) ? (
-                    <p className="mb-2 text-xs text-muted">
-                      {t("page.taskFollowUp", { task: taskTitles.get(message.taskId) })}
-                    </p>
-                  ) : null}
-                  {message.replyToId ? (
-                    <a
-                      className="cc-quote"
-                      href={`#team-message-${message.replyToId}`}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        document
-                          .getElementById(`team-message-${message.replyToId}`)
-                          ?.scrollIntoView({ block: "center" });
-                      }}
-                    >
-                      {t("page.quote")}
-                      {message.operationReceipt
-                        ? `#${data.messages.find((item) => item.id === message.replyToId)?.seq}`
-                        : data.messages
-                            .find((item) => item.id === message.replyToId)
-                            ?.content.slice(0, 120)}
-                    </a>
-                  ) : null}
-                  {message.importReceipt ? (
-                    <ImportReceipt receipt={message.importReceipt} />
-                  ) : message.operationReceipt && message.replyToId ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onMessageAction(
-                          "operations",
-                          message.replyToId!,
-                          message.operationReceipt?.operationId,
-                        )
-                      }
-                      className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2 text-left text-xs"
-                    >
-                      <strong>
-                        {message.operationReceipt.restoration
-                          ? t("access.restore")
-                          : message.operationReceipt.tool === "record.order.update"
-                            ? t("operations.updateOrder")
-                            : message.operationReceipt.tool === "record.image.update"
-                              ? t("operations.title.updateImage")
-                              : t("operations.updateGoal")}
-                      </strong>
-                      {message.operationReceipt.environment && (
-                        <span>
-                          {t(
-                            message.operationReceipt.environment === "test"
-                              ? "operations.testEnvironment"
-                              : "operations.productionEnvironment",
-                          )}
-                        </span>
-                      )}
-                      <span>
-                        {message.operationReceipt.check
-                          ? `${t(`access.surfaces.${message.operationReceipt.check.surface}`)} · ${t(message.operationReceipt.check.matches ? "access.matched" : "access.mismatch")}`
-                          : t(`operations.status.${message.operationReceipt.status}`)}
-                      </span>
-                      <span className="font-mono text-muted">
-                        #{message.operationReceipt.operationId.slice(0, 8)} ↗
-                      </span>
-                    </button>
-                  ) : (
-                    <Markdown>{message.content}</Markdown>
-                  )}
-                  {message.mentionIds.map((id) => (
-                    <small key={id}>
-                      {" "}
-                      @{data.members.find((member) => member.id === id)?.name}
-                    </small>
-                  ))}
-                </div>
-                {message.authorKind !== "system" ? (
-                  <div className="team-message-actions">
-                    <button
-                      type="button"
-                      className="cc-reply-button"
-                      onClick={() => onMessageAction("command", message.id)}
-                    >
-                      {t("access.toCommand")}
-                    </button>
-                    {owner && (
-                      <button
-                        type="button"
-                        className="cc-reply-button"
-                        onClick={() => onMessageAction("task", message.id)}
-                      >
-                        <ClipboardList size={12} />
-                        {t("page.assignFromMessage")}
-                      </button>
-                    )}
-                    {owner && (
-                      <button
-                        type="button"
-                        className="cc-reply-button"
-                        onClick={() => onMessageAction("plan", message.id)}
-                      >
-                        {t("page.draftPlan")}
-                      </button>
-                    )}
-                    <button className="cc-reply-button" onClick={() => setReply(message.id)}>
-                      <CornerUpLeft size={12} />
-                      {t("page.quoteAction")}
-                    </button>
-                    <button
-                      className="cc-reply-button"
-                      onClick={() => onMessageAction("operations", message.id)}
-                    >
-                      {t("page.linkOperation")}
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-            </article>
-          );
-        })}
+      <TeamChatWorkflowStrip
+        steps={graph.workflowSteps}
+        activeCount={graph.activeDeliveries.length}
+        handoffCount={graph.handoffCount}
+        onJumpToMessage={jumpToMessage}
+      />
+
+      <TeamChatPresenceBar
+        connections={graph.activeConnections}
+        activeDeliveries={graph.activeDeliveries}
+        selectedConnectionIds={mentionConnectionIds}
+        query={searchQuery}
+        matchCount={visibleMessages.length}
+        totalCount={data.messages.length}
+        onQueryChange={setSearchQuery}
+        onQuickMention={handleQuickMention}
+      />
+
+      <div
+        className="team-messages max-xl:p-3! max-xl:gap-2!"
+        aria-label={t("page.projectMessages")}
+      >
+        {!data.messages.length ? (
+          <p className="team-muted">{t("page.emptyMessages")}</p>
+        ) : !visibleMessages.length ? (
+          <p className="team-muted">{t("chat.presence.noMatches")}</p>
+        ) : null}
+
+        {visibleMessages.map((message) => (
+          <TeamChatMessageItem
+            key={message.id}
+            data={data}
+            message={message}
+            graph={graph}
+            systemLabel={systemLabel}
+            owner={owner}
+            canRunDiffReview={canRunDiffReview}
+            myConnectionIds={myConnectionIds}
+            canManage={canManageMessage(message.id)}
+            isHighlighted={highlightedMessageId === message.id}
+            memoryByTask={memoryByTask}
+            discussion={discussion}
+            onOpenTask={onOpenTask}
+            onOpenMemory={onOpenMemory}
+            onJumpToMessage={jumpToMessage}
+            onMessageAction={onMessageAction}
+          />
+        ))}
+
         <div ref={bottom} />
       </div>
-      <form
-        className="team-composer"
-        onSubmit={(event) => {
-          event.preventDefault();
-          submitDraft();
-        }}
-      >
-        {reply ? (
-          <div className="cc-composer-reply">
-            {t("page.quote")}
-            {data.messages.find((message) => message.id === reply)?.content.slice(0, 80)}
-            <button
-              aria-label={t("page.cancelQuote")}
-              type="button"
-              onClick={() => setReply(undefined)}
-            >
-              <X size={14} />
-            </button>
-          </div>
-        ) : null}
-        <label className="team-sr" htmlFor="team-draft">
-          {t("page.sendToProject")}
-        </label>
-        <textarea
-          id="team-draft"
-          placeholder={t("page.messagePlaceholder")}
-          value={draft}
-          maxLength={12000}
-          onChange={(event) => setDraft(event.target.value)}
-          rows={2}
-        />
-        <div className="team-compose-bottom">
-          <select
-            aria-label={t("page.mentionMember")}
-            value=""
-            onChange={(event) => {
-              if (event.target.value && !mentions.includes(event.target.value))
-                setMentions([...mentions, event.target.value]);
-            }}
-          >
-            <option value="">@ {t("page.mentionMember")}</option>
-            {data.members
-              .filter((member) => !member.revoked)
-              .map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.name}
-                </option>
-              ))}
-          </select>
-          <span>
-            {mentions.map((id) => (
-              <button
-                type="button"
-                key={id}
-                onClick={() => setMentions(mentions.filter((value) => value !== id))}
-              >
-                @{data.members.find((member) => member.id === id)?.name} ×
-              </button>
-            ))}
-          </span>
-          <button aria-label={t("page.sendMessage")} disabled={sending || !draft.trim()}>
-            <ArrowUp size={19} />
-          </button>
-        </div>
-      </form>
+
+      <TeamChatLiveBar
+        entries={graph.activeDeliveries}
+        onJumpToMessage={jumpToMessage}
+        onCancel={discussion.cancel}
+        canCancel={(entry) => canManageMessage(entry.messageId)}
+        cancelling={discussion.cancelling}
+      />
+
+      <TeamChatComposer data={data} graph={graph} discussion={discussion} />
     </>
   );
 }

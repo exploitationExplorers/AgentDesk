@@ -1,0 +1,6 @@
+{
+  "claimedWaitingConfirm": "已领取，等待本机确认",
+  "deliveredWaitingReview": "已交付，等待负责人验收",
+  "leaseExpired": "连接租约已过期，请确认旧进程已停止后明确重试",
+  "claimedOnWebWaitingRunner": "已在网页领取，等待本机执行器接单；执行前仍需终端本人确认"
+}

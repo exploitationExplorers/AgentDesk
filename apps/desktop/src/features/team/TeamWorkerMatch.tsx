@@ -43,6 +43,7 @@ export function TeamWorkerMatch({ team, source, onMatch }: WorkerMatchProps) {
           acceptance: [t("command.acceptance", { repository })],
           assigneeId: member.id,
           matchedExecutor: member.executor,
+          assignedConnectionId: member.assignedConnectionId,
           repositoryId: id,
           kind: "develop",
           prerequisitePositions: [],

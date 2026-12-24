@@ -1,9 +1,8 @@
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, useRef, useEffect } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { GitCommitHorizontal, BookOpenCheck, ScanSearch, Check } from "lucide-react";
 import {
-  TeamExperienceQueue,
   TeamExperienceComparison,
   TeamExperienceReceipt,
   type TeamExperienceDraft,
@@ -12,32 +11,30 @@ import {
 import { Button } from "@agentdesk/ui";
 import { teamRequest, TeamHttpError } from "./team-api";
 
+import { useTeamExperienceQueue } from "./use-team-experience-queue";
+
 interface ReviewProps {
+  initialTaskId?: string;
   roomId: string;
   memberId: string;
   token: string;
 }
 const path = "/memory/experience";
 
-export function TeamExperienceReview({ roomId, memberId, token }: ReviewProps) {
+export function TeamExperienceReview({ roomId, memberId, token, initialTaskId }: ReviewProps) {
   const { t } = useTranslation("team");
-  const [selectedId, select] = useState<string>();
+  const [selectedId, select] = useState(initialTaskId);
   const client = useQueryClient();
-  const queryKey = ["team", roomId, memberId, "knowledge", "experience"];
-  const queue = useQuery({
-    queryKey,
-    retry: false,
-    gcTime: 0,
-    refetchOnWindowFocus: false,
-    queryFn: async ({ signal }) => {
-      const result = TeamExperienceQueue.parse(
-        await teamRequest<unknown>(path, token, undefined, signal),
-      );
-      if ([...result.drafts, ...result.recent].some((item) => item.roomId !== roomId))
-        throw new Error("TEAM_EXPERIENCE_SCOPE");
-      return result;
-    },
-  });
+  const queue = useTeamExperienceQueue(roomId, memberId, token, initialTaskId);
+  const target = useRef<HTMLElement>(null);
+  const receipt = queue.data?.recent.find((item) => item.taskId === initialTaskId);
+  const ready = Boolean(queue.data);
+  useEffect(() => {
+    if (!initialTaskId || !ready) return;
+    const element = document.getElementById(`experience-${initialTaskId}`) ?? target.current;
+    element?.focus({ preventScroll: true });
+    element?.scrollIntoView({ block: "center" });
+  }, [initialTaskId, ready]);
   const review = useMutation({
     gcTime: 0,
     mutationFn: async (input: ReviewInput) => {
@@ -64,9 +61,13 @@ export function TeamExperienceReview({ roomId, memberId, token }: ReviewProps) {
   if (queue.error instanceof TeamHttpError && queue.error.status === 404) return null;
   const data = queue.data;
   if (!queue.error && (!data || (!data.total && !data.recent.length))) return null;
-  const active = data?.drafts.find((item) => item.taskId === selectedId) ?? data?.drafts[0];
+  const active = selectedId
+    ? data?.drafts.find((item) => item.taskId === selectedId)
+    : data?.drafts[0];
   return (
     <section
+      ref={target}
+      tabIndex={-1}
       aria-label={t("experience.title")}
       className="grid min-w-0 gap-3 rounded-xl border border-border bg-surface p-4 text-sm [overflow-wrap:anywhere] lg:col-span-2"
     >
@@ -92,6 +93,18 @@ export function TeamExperienceReview({ roomId, memberId, token }: ReviewProps) {
           {t(review.data.action === "approve" ? "experience.saved" : "experience.dismissed")}
         </p>
       )}
+      {selectedId && !active && data?.drafts.length ? (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            select(undefined);
+            review.reset();
+          }}
+        >
+          {t("experience.select")}
+        </Button>
+      ) : null}
       {active && data && !queue.isError && (
         <>
           <p className="text-xs leading-5 text-muted">{t("experience.description")}</p>
@@ -125,10 +138,18 @@ export function TeamExperienceReview({ roomId, memberId, token }: ReviewProps) {
         </>
       )}
       {!!data?.recent.length && (
-        <details className="border-t border-border pt-3 text-xs text-muted">
+        <details
+          open={receipt ? true : undefined}
+          className="border-t border-border pt-3 text-xs text-muted"
+        >
           <summary className="cursor-pointer">{t("experience.history")}</summary>
           {data.recent.map((item) => (
-            <div key={item.taskId} className="mt-3 space-y-1">
+            <div
+              id={`experience-${item.taskId}`}
+              tabIndex={-1}
+              key={item.taskId}
+              className="mt-3 space-y-1"
+            >
               <p className="font-medium text-fg">
                 {t(item.action === "approve" ? "experience.approved" : "experience.ignored")} ·{" "}
                 {item.revision.slice(0, 10)} · {new Date(item.reviewedAt).toLocaleString()}

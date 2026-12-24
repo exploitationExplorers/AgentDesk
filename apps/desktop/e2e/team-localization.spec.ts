@@ -6,10 +6,13 @@ import { z } from "zod";
 test("team controls use the selected language and preserve project content", async ({
   page,
   request,
-}) => {
+}, testInfo) => {
   await page.addInitScript(() => {
     localStorage.setItem("agentdesk-ui-locale", "en");
   });
+  await page.addInitScript(() =>
+    localStorage.setItem("agentdesk.diskNagUntil", String(Date.now() + 3600000)),
+  );
   await page.goto("/#/team");
   await page.getByRole("button", { name: "Create project room", exact: true }).click();
   const create = page.getByRole("dialog", { name: "Create a team project" });
@@ -25,11 +28,61 @@ test("team controls use the selected language and preserve project content", asy
 
   await page.getByRole("button", { name: "Connect my Agent" }).click();
   const pairing = page.getByRole("dialog", { name: "Connect my Agent" });
+  await expect(pairing.getByRole("button", { name: "WorkBuddy" })).toBeVisible();
+  await expect(pairing.getByLabel("Agent pairing code")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("choices.png"), animations: "disabled" });
+  await pairing.getByRole("button", { name: "Manus", exact: true }).click();
+  await expect(pairing.getByLabel("Agent pairing code")).toHaveCount(0);
+  await pairing.getByRole("button", { name: "Create a bridge code" }).click();
+  await expect(pairing.getByLabel("Agent pairing code")).toHaveValue(/^[\w-]{43}$/);
+  await pairing.getByRole("button", { name: "All agents" }).click();
+  for (const [label, preset] of [
+    ["Codex", "codex-local"],
+    ["Antigravity", "antigravity"],
+  ] as const) {
+    await pairing.getByRole("button", { name: label, exact: true }).click();
+    const oneClick = pairing.getByRole("region", {
+      name: "Desktop one-click connect (managed local listener)",
+    });
+    await expect(oneClick).toBeVisible();
+    await expect(oneClick.getByLabel("Agent connection name")).toHaveValue(label);
+    await expect(oneClick.getByRole("button", { name: "One-click connect" })).toBeVisible();
+    await expect(pairing.locator("code").filter({ hasText: "chat-listen" })).toContainText(
+      `--auto-reply ${preset} --data-dir`,
+    );
+    await expect(pairing.getByText(/may use model credits/)).toBeVisible();
+    if (label === "Codex") {
+      await page.screenshot({
+        path: testInfo.outputPath("codex-one-click.png"),
+        animations: "disabled",
+      });
+    }
+    await pairing.getByRole("button", { name: "All agents" }).click();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(pairing).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("mobile.png") });
+  await expect
+    .poll(() => pairing.evaluate((element) => element.scrollWidth - element.clientWidth))
+    .toBeLessThanOrEqual(1);
+  await pairing.getByRole("button", { name: "My agent isn’t listed" }).last().click();
+  await expect(pairing.getByRole("heading", { name: "Custom agent" })).toBeVisible();
+  await pairing.getByRole("button", { name: "All agents" }).click();
+  await page.setViewportSize({ width: 1360, height: 860 });
+  await pairing.getByRole("button", { name: "Codex", exact: true }).click();
   await expect(pairing.getByLabel("Agent pairing code")).not.toHaveValue("");
   await pairing.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Invite members" }).click();
   const invitation = page.getByRole("dialog", { name: "Invite team members" });
+  await invitation.getByRole("button", { name: "Create invitation" }).click();
   await expect(invitation.getByLabel("Project invitation link")).toHaveValue(/#\/team\?invite=/);
+  await page.screenshot({ path: testInfo.outputPath("invitation.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await invitation.getByRole("button", { name: "Poster" }).click();
+  const download = page.waitForEvent("download");
+  await invitation.getByRole("button", { name: "Download invitation poster" }).click();
+  expect((await download).suggestedFilename()).toBe("AgentDesk-invitation.png");
+  await page.setViewportSize({ width: 1360, height: 860 });
   await invitation.getByRole("button", { name: "Close" }).click();
 
   await page.getByRole("button", { name: "Collaboration map" }).click();

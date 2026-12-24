@@ -10,6 +10,9 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
   test.setTimeout(60000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() =>
+    localStorage.setItem("agentdesk.diskNagUntil", String(Date.now() + 3600000)),
+  );
   await page.goto("/#/team");
   await page.getByRole("button", { name: "创建项目群", exact: true }).click();
   const create = page.getByRole("dialog", { name: "创建团队项目" });
@@ -33,11 +36,15 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
   await expect(repositories.getByText(repository, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "邀请成员", exact: true }).click();
   const invite = page.getByRole("dialog", { name: "邀请团队成员" });
+  await invite.getByRole("button", { name: "生成邀请" }).click();
   const link = await invite.getByLabel("项目邀请链接").inputValue();
   expect(new URL(link).hash).toMatch(/invite=[A-Za-z0-9_-]{43}$/);
   await expect(invite.getByRole("button", { name: "复制邀请链接" })).toBeEnabled();
   await invite.getByRole("button", { name: "关闭", exact: true }).click();
   const context = await browser.newContext({ viewport: { width: 1360, height: 860 } });
+  await context.addInitScript(() =>
+    localStorage.setItem("agentdesk.diskNagUntil", String(Date.now() + 3600000)),
+  );
   const friend = await context.newPage();
   friend.on("pageerror", (error) => errors.push(error.message));
   try {
@@ -51,6 +58,9 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
     await expect(join).not.toBeVisible();
     await friend.getByRole("button", { name: "连接我的 Agent", exact: true }).click();
     const pairing = friend.getByRole("dialog", { name: "连接我的 Agent" });
+    await expect(pairing.getByRole("button", { name: "WorkBuddy" })).toBeVisible();
+    await expect(pairing.getByLabel("Agent 配对码")).toHaveCount(0);
+    await pairing.getByRole("button", { name: "Codex", exact: true }).click();
     const code = await pairing.getByLabel("Agent 配对码").inputValue();
     const response = await request.post("http://127.0.0.1:17950/team-api/v1/pair", {
       data: { code, name: "Codex 本机连接" },

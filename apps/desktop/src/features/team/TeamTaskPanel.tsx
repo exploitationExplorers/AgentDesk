@@ -83,6 +83,21 @@ export function TeamTaskPanel({
               body: { action: controlAction },
             })
           }
+          onOpinion={(connectionId, content, reviewDiff) => {
+            if (!item.delivery) return;
+            mutate({
+              path: `/tasks/${item.id}/opinions`,
+              body: {
+                requestId: crypto.randomUUID(),
+                attempt: item.attempt,
+                revision: item.delivery.revision,
+                connectionId,
+                content,
+                reviewDiff,
+              },
+            });
+          }}
+          onReassign={(body) => mutate({ path: `/tasks/${item.id}/reassign`, body })}
           review={(input) =>
             mutate({
               path: `/tasks/${item.id}/review`,

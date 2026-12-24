@@ -12,6 +12,9 @@ import {
 import { z } from "zod";
 
 async function createRoom(page: Page) {
+  await page.addInitScript(() =>
+    localStorage.setItem("agentdesk.diskNagUntil", String(Date.now() + 3600000)),
+  );
   await page.goto("/#/team");
   await page.getByRole("button", { name: "创建项目群", exact: true }).click();
   const create = page.getByRole("dialog", { name: "创建团队项目" });
@@ -107,9 +110,13 @@ test("成员从群聊提议修改，负责人核对预览、批准并查看读�
   await createRoom(page);
   await page.getByRole("button", { name: "邀请成员", exact: true }).click();
   const invite = page.getByRole("dialog", { name: "邀请团队成员" });
+  await invite.getByRole("button", { name: "生成邀请" }).click();
   const link = await invite.getByLabel("项目邀请链接").inputValue();
   await invite.getByRole("button", { name: "关闭", exact: true }).click();
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await context.addInitScript(() =>
+    localStorage.setItem("agentdesk.diskNagUntil", String(Date.now() + 3600000)),
+  );
   try {
     const operator = await context.newPage();
     await operator.goto(link);

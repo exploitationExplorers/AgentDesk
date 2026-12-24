@@ -72,6 +72,14 @@ export function TeamTaskPlanEditor({
       confirm.reset();
     }
   }
+  function assignmentLabel(task: PlanAssignment) {
+    const member = team.members.find((candidate) => candidate.id === task.assigneeId);
+    const connection = member?.connections?.find((entry) => entry.id === task.assignedConnectionId);
+    const executor = task.assignedConnectionId
+      ? `${connection?.name ?? t("taskRunner.disconnected")} (${task.assignedConnectionId.slice(0, 6)})`
+      : task.matchedExecutor;
+    return [member?.name, executor].filter(Boolean).join(" · ");
+  }
   function appendAssignment(task: TeamTaskInput) {
     editAssignments([...assignments, { ...task, prerequisitePositions }]);
   }
@@ -101,8 +109,7 @@ export function TeamTaskPlanEditor({
               </span>
             </div>
             <p className="text-sm text-muted">
-              {team.members.find((member) => member.id === task.assigneeId)?.name}
-              {task.matchedExecutor ? ` · ${task.matchedExecutor}` : ""} ·{" "}
+              {assignmentLabel(task)} ·{" "}
               {task.repositoryId === PrimaryTeamRepositoryId
                 ? t("projectForm.template.primaryRepository")
                 : repositories.find(

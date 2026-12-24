@@ -83,9 +83,18 @@ export function TeamWorkspaceModals({
           />
         </TeamModal>
       ) : null}
-      {modal === "share" && shared ? (
+      {modal === "share" &&
+      shared &&
+      session &&
+      data &&
+      data.room.id === shared.roomId &&
+      data.me.id === shared.memberId &&
+      session.room.id === shared.roomId &&
+      session.member.id === shared.memberId ? (
         <TeamShareDialog
           shared={shared}
+          token={session.token}
+          data={data}
           onClose={() => {
             clearShared();
             close();

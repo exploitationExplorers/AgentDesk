@@ -2,15 +2,14 @@ import { TeamConsoleView } from "./command/TeamConsoleView";
 import { TeamAtlasView } from "./atlas/TeamAtlasView";
 import { TeamAutomationsPanel } from "./automations/TeamAutomationsPanel";
 import { TeamImportMonitorPage } from "./imports/TeamImportMonitorPage";
-import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type MouseEventHandler } from "react";
 import { TeamNavigationHeader, TeamRoomHeader } from "./TeamRoomHeader";
 import { TeamProjectSetupCode, teamCan } from "@agentdesk/shared";
 import { TeamAccessPanel } from "./TeamAccessPanel";
 import { TeamAgentMounts } from "./TeamAgentMounts";
-import type { TeamDetail, TeamSession, TeamTaskInput, TeamOperationDraft } from "@agentdesk/shared";
-import { isTeamHost, projectSessions, TeamHttpError, teamRequest } from "./team-api";
+import type { TeamDetail, TeamSession, TeamOperationDraft } from "@agentdesk/shared";
+import { isTeamHost, projectSessions } from "./team-api";
 import "../collaboration/collaboration.css";
 import "./team.css";
 import { TeamCollaborationMap } from "./TeamCollaborationMap";
@@ -25,9 +24,10 @@ import { TeamIdentitySwitch, TeamSessionAlert } from "./TeamIdentitySwitch";
 import { TeamDiscussion } from "./TeamDiscussion";
 import { TeamMembers } from "./TeamMembers";
 import { TeamProjectNavigation, TeamProjectStart } from "./TeamProjectNavigation";
-import { useTeamShare, type TeamShare } from "./TeamShareDialog";
+import type { TeamShare } from "./TeamShareDialog";
 import { useTeamProjectView } from "./use-team-project-view";
 import { useTeamIdentities } from "./use-team-identities";
+import { useTeamRoomData } from "./use-team-room-data";
 import { useTeamDiscussion } from "./use-team-discussion";
 
 export function TeamPage() {
@@ -61,8 +61,8 @@ function TeamWorkspace({
     setup ? "create" : search.invite && (!teamHost || session) ? "join" : null,
   );
   const [shared, setShared] = useState<TeamShare>();
-  const { tab, setTab, consoleTab, knowledgeDraft, prepareKnowledge, locateMessage } =
-    useTeamProjectView(initialView, teamHost);
+  const view = useTeamProjectView(initialView, teamHost);
+  const { tab, setTab, consoleTab, knowledgeDraft, prepareKnowledge, locateMessage } = view;
   const [operationSource, setOperationSource] = useState<{
     id: string;
     draft?: TeamOperationDraft;
@@ -72,13 +72,9 @@ function TeamWorkspace({
   const [agents, setAgents] = useState<{ roomId: string; memberId: string }>();
   const openAgents = (memberId = "") => setAgents({ roomId: selected, memberId });
   const [taskSourceId, setTaskSourceId] = useState<string>();
-  const request = <T,>(path: string, body?: unknown) => teamRequest<T>(path, session?.token, body);
-  const detail = useQuery({
-    queryKey: ["team", selected, session?.member.id],
-    queryFn: () => request<TeamDetail>("/room"),
-    enabled: !!session,
-    refetchInterval: 2500,
-    retry: false,
+  const { detail, task, action, request } = useTeamRoomData(session, tab, () => {
+    setModal(null);
+    setTab("tasks");
   });
   const saveSession = async (value: TeamSession) => {
     await navigate({ to: "/team", search: {}, replace: true });
@@ -89,28 +85,12 @@ function TeamWorkspace({
     createTrigger.current = event.currentTarget;
     setModal("create");
   };
-  const task = useMutation({
-    mutationFn: (input: TeamTaskInput) => request("/tasks", input),
-    onSuccess: () => {
-      setModal(null);
-      setTab("tasks");
-      void detail.refetch();
-    },
-  });
-  const action = useMutation({
-    mutationFn: ({ path, body }: { path: string; body: unknown }) => request(path, body),
-    onError: (error) => {
-      if (error instanceof TeamHttpError && error.status === 409) void detail.refetch();
-    },
-    onSuccess: () => {
-      void detail.refetch();
-    },
-  });
-  const share = useTeamShare(session?.token, (value) => {
-    setShared(value);
+  const openShare = (kind: TeamShare["kind"]) => {
+    if (!session) return;
+    setShared({ kind, roomId: session.room.id, memberId: session.member.id });
     setModal("share");
-  });
-  const discussion = useTeamDiscussion(session?.token, detail.refetch);
+  };
+  const discussion = useTeamDiscussion(session?.token, detail.refetch, detail.data?.members);
   const data = detail.data;
   const taskSource = data?.messages.find((message) => message.id === taskSourceId);
   const owner = data?.me.role === "owner";
@@ -119,7 +99,7 @@ function TeamWorkspace({
     if (data && tab === "knowledge" && !canManageKnowledge) setTab("access");
   }, [data, tab, canManageKnowledge, setTab]);
   const focused = !!session && (tab === "command" || !!consoleTab);
-  const error = detail.error ?? action.error ?? discussion.error ?? share.error;
+  const error = detail.error ?? action.error ?? discussion.error;
   const switcher = session && (
     <TeamIdentitySwitch
       current={session}
@@ -130,26 +110,30 @@ function TeamWorkspace({
       onSignOut={isTeamHost() ? () => change() : undefined}
     />
   );
-  const renderDiscussion = (data: TeamDetail) => (
-    <TeamDiscussion
-      data={data}
-      discussion={discussion}
-      onMessageAction={(messageAction, messageId, operationId) => {
-        if (messageAction === "command") {
-          setCommandSource(messageId);
-          setTab("command");
-          return;
-        }
-        if (messageAction === "operations") {
-          setOperationSource({ id: messageId, operationId });
-          setTab("operations");
-          return;
-        }
-        setTaskSourceId(messageId);
-        setModal(messageAction);
-      }}
-    />
-  );
+  const renderDiscussion = (data: TeamDetail) =>
+    session && (
+      <TeamDiscussion
+        data={data}
+        discussion={discussion}
+        token={session.token}
+        onOpenTask={view.locateTask}
+        onOpenMemory={owner && canManageKnowledge ? view.locateExperience : undefined}
+        onMessageAction={(messageAction, messageId, operationId) => {
+          if (messageAction === "command") {
+            setCommandSource(messageId);
+            setTab("command");
+            return;
+          }
+          if (messageAction === "operations") {
+            setOperationSource({ id: messageId, operationId });
+            setTab("operations");
+            return;
+          }
+          setTaskSourceId(messageId);
+          setModal(messageAction);
+        }}
+      />
+    );
   return (
     <div className="collaboration-page team-page">
       {!focused && (
@@ -185,8 +169,8 @@ function TeamWorkspace({
                 <TeamRoomHeader
                   room={data?.room ?? session.room}
                   owner={owner}
-                  busy={share.isPending}
-                  onShare={share.mutate}
+                  busy={!data}
+                  onShare={openShare}
                 />
               )}
               {tab !== "command" && !consoleTab && (
@@ -219,7 +203,7 @@ function TeamWorkspace({
                   close={() => setAgents(undefined)}
                   connect={() => {
                     setAgents(undefined);
-                    share.mutate("pair");
+                    openShare("pair");
                   }}
                 />
               )}
@@ -248,6 +232,7 @@ function TeamWorkspace({
               {data && canManageKnowledge && tab === "knowledge" && (
                 <TeamKnowledgePanel
                   initialDraft={knowledgeDraft}
+                  experienceTaskId={view.experienceTaskId}
                   canApprove={owner}
                   key={data.room.id}
                   roomId={data.room.id}
@@ -335,6 +320,12 @@ function TeamWorkspace({
                     action.mutate({
                       path: `/members/${memberId}/revoke`,
                       body: { connectionOnly: true },
+                    })
+                  }
+                  onRevokeConnection={(connectionId) =>
+                    action.mutate({
+                      path: `/connections/${connectionId}/revoke`,
+                      body: {},
                     })
                   }
                   onRemoveMember={(memberId) =>
