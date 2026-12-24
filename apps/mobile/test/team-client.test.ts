@@ -127,6 +127,12 @@ describe("mobile team client", () => {
         messages: [
           { text: "Not used in the mobile project view" },
           {
+            id: "00000000-0000-4000-8000-000000000004",
+            workflowTemplate: "draft-review-revise",
+            workflow: { status: "active", steps: [{ stage: "review" }] },
+            content: "Chat-only collaboration",
+          },
+          {
             id: "00000000-0000-4000-8000-000000000003",
             supersedesMessageId: "00000000-0000-4000-8000-000000000002",
             content: "Chat-only correction",

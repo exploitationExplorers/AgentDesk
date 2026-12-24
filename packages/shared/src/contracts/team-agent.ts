@@ -1,4 +1,5 @@
 import { TeamReviewedDiff } from "./team-diff-review";
+import { TeamInboxWorkflow } from "./team-chat-workflow";
 import { z } from "zod";
 
 const Id = z.string().min(1).max(128);
@@ -43,6 +44,7 @@ export const TeamInboxContextItem = z.object({
 });
 export type TeamInboxContextItem = z.infer<typeof TeamInboxContextItem>;
 export const TeamInboxMessage = z.object({
+  workflow: TeamInboxWorkflow.optional(),
   id: z.uuid(),
   seq: z.int().positive(),
   content: z.string().max(4000),
@@ -86,7 +88,7 @@ export type TeamChatDelivery = z.infer<typeof TeamChatDelivery>;
 export const TeamChatReplyConflict = z.object({
   error: z.object({
     code: z.literal("CONFLICT"),
-    message: z.enum(["TEAM_CHAT_STOPPED", "TEAM_CHAT_SUPERSEDED"]),
+    message: z.enum(["TEAM_CHAT_STOPPED", "TEAM_CHAT_SUPERSEDED", "TEAM_CHAT_WORKFLOW_CLOSED"]),
   }),
 });
 export type TeamChatReplyConflict = z.infer<typeof TeamChatReplyConflict>;
