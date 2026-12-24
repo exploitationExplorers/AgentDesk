@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { TeamMessage } from "@agentdesk/shared";
 import { serve } from "@hono/node-server";
 import { it, expect } from "vite-plus/test";
 import { openDatabase } from "../src/db/client";
@@ -68,17 +69,19 @@ async function exercise(preset: "codex-local" | "antigravity", live: boolean) {
 const fs = require("node:fs");
 const args = process.argv.slice(2);
 const input=fs.readFileSync(0,"utf8");
+const envelope=input.trim().split("\\n").at(-1);
+const request=envelope.startsWith("{") ? JSON.parse(envelope).message.content : input;
 for(const f of ["shell_tool","hooks","unified_exec","plugins","apps"]) {
   if(!args.includes(f)||args[args.indexOf(f)-1]!=="--disable") process.exit(1);
 }
 if(!args.includes("mcp_servers={}") || process.env.AGENTDESK_MANAGED_LISTENER || process.env.NODE_OPTIONS)process.exit(1);
 if(args.includes("mcp")) console.log("[]");
 else if(!args.includes("read-only")||!args.includes("--ephemeral")) process.exit(1);
-else if(input.includes("interrupt this turn")){
+else if(request.includes("interrupt this turn")){
   fs.writeFileSync(${JSON.stringify(join(dir, "active"))},String(process.pid));
   setTimeout(()=>process.exit(1),30000);
 } else {
-  const text=input.match(/TEST_[a-f0-9]+/)?.[0]??"AGENTDESK_OK";
+  const text=request.match(/TEST_[a-f0-9]+/)?.[0]??"AGENTDESK_OK";
   for(const event of [{type:"thread.started"},{type:"turn.started"},{type:"item.completed",item:{type:"agent_message",text}},{type:"turn.completed"}])console.log(JSON.stringify(event));
 }`,
         { mode: 0o700 },
@@ -100,7 +103,8 @@ else if(input.includes("interrupt this turn")){
     });
     const actor = await service.authenticate(owner.token);
     const session = { serverUrl, sessionToken: owner.token };
-    const info = await manager.connect({ ...session, preset, name: preset });
+    const timeouts = { replyMs: live ? 240000 : 4000, reviewMs: 180000 };
+    const info = await manager.connect({ ...session, preset, name: preset, timeouts });
     const { connectionId } = info;
     expect(info.status).toBe("listening");
     const send = (content: string) =>
@@ -109,20 +113,21 @@ else if(input.includes("interrupt this turn")){
         content,
         mentionConnectionIds: [connectionId],
       });
-    const marker = "TEST_" + randomUUID().replaceAll("-", "").slice(0, 10);
-    const question = await send("Reply with exactly " + marker + " and nothing else.");
     const messages = async () => (await service.detail(actor)).messages;
-    await until(
-      async () =>
-        (await messages()).some(
-          (m) =>
-            m.authorConnectionId === connectionId &&
-            m.replyToId === question.id &&
-            m.content.trim() === marker,
-        ),
-      "scoped reply",
-      live ? 105000 : 15000,
-    );
+    if (!live) {
+      const expired = await send("Please interrupt this turn on deadline");
+      await until(async () => existsSync(join(dir, "active")), "slow child");
+      const [slow] = children();
+      await until(
+        async () =>
+          (await messages()).find((m) => m.id === expired.id)?.deliveries?.[0]?.status === "failed",
+        "local reply deadline",
+        8000,
+      );
+      expect(await exited(slow!)).toBe(true);
+      expect((await messages()).some((m) => m.replyToId === expired.id)).toBe(false);
+      rmSync(join(dir, "active"));
+    }
     const interrupt = async () => {
       const message = await send(
         "Please interrupt this turn for a test. Draft a 1500 word description of the solar system. Do not use tools.",
@@ -146,6 +151,41 @@ else if(input.includes("interrupt this turn")){
       );
       return { messageId: message.id, provider: provider! };
     };
+    const obsolete = await interrupt();
+    const marker = "TEST_" + randomUUID().replaceAll("-", "").slice(0, 10);
+    const response = await fetch(serverUrl + "/team-api/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + owner.token },
+      body: JSON.stringify({
+        requestId: randomUUID(),
+        supersedesMessageId: obsolete.messageId,
+        mentionConnectionIds: [connectionId],
+        content: "Reply with exactly " + marker + " and nothing else.",
+      }),
+    });
+    expect(response.status).toBe(201);
+    const question = TeamMessage.parse(await response.json());
+    expect(question.supersedesMessageId).toBe(obsolete.messageId);
+    await until(() => exited(obsolete.provider), "superseded provider");
+    if (!live) rmSync(join(dir, "active"));
+    await until(
+      async () =>
+        (await messages()).some(
+          (m) =>
+            m.authorConnectionId === connectionId &&
+            m.replyToId === question.id &&
+            m.content.trim() === marker,
+        ),
+      "scoped reply",
+      live ? timeouts.replyMs + 15000 : 15000,
+    );
+    const snapshot = await messages();
+    expect(snapshot.find((m) => m.id === obsolete.messageId)?.deliveries?.[0]).toMatchObject({
+      status: "cancelled",
+      supersededByMessageId: question.id,
+    });
+    expect(snapshot.some((m) => m.replyToId === obsolete.messageId)).toBe(false);
+    expect(snapshot.filter((m) => m.replyToId === question.id)).toHaveLength(1);
     const stopped = await interrupt();
     const listener = pid!;
     await manager.stop(connectionId);
@@ -157,6 +197,7 @@ else if(input.includes("interrupt this turn")){
     if (!live) rmSync(join(dir, "active"));
     const resumed = await manager.restart(connectionId);
     expect(resumed.connectionId).toBe(connectionId);
+    expect(resumed.timeouts).toEqual(timeouts);
     expect(resumed.status).toBe("listening");
     expect((await service.detail(actor)).me.connections).toHaveLength(1);
     const cancelled = await interrupt();
