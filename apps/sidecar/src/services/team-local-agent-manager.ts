@@ -73,7 +73,7 @@ export class TeamLocalAgentManager {
   list(roomId?: string): TeamLocalManagedAgent[] {
     return [...this.managed.values()]
       .filter(({ info }) => !roomId || info.roomId === roomId)
-      .map(({ info }) => ({ ...info }));
+      .map(({ info }) => structuredClone(info));
   }
 
   private find(id: string) {
@@ -103,6 +103,7 @@ export class TeamLocalAgentManager {
         roomId: session.room.id,
         memberId: session.member.id,
         preset: input.preset,
+        timeouts: input.timeouts,
         name: input.name,
         status: "starting",
         startedAt: new Date().toISOString(),
@@ -164,13 +165,19 @@ export class TeamLocalAgentManager {
         entry,
         preset,
         signal ? AbortSignal.any([signal, this.shutdown]) : this.shutdown,
+        input.timeouts,
       );
     } finally {
       entry.busy = false;
     }
   }
 
-  private async launch(entry: ManagedEntry, preset: TeamLocalChatPreset, signal: AbortSignal) {
+  private async launch(
+    entry: ManagedEntry,
+    preset: TeamLocalChatPreset,
+    signal: AbortSignal,
+    timeouts = entry.info.timeouts,
+  ) {
     const info = entry.info;
     try {
       if (signal.aborted) throw localFailure("start_cancelled");
@@ -188,12 +195,23 @@ export class TeamLocalAgentManager {
       entry.child = child;
       const failure = await child.wait(signal, this.timeoutMs);
       if (failure) throw localFailure(failure);
-      this.storage.update(entry, preset);
+      this.storage.update({ ...entry, info: { ...info, timeouts } }, preset);
       info.preset = preset;
-      if (!handle.send({ type: "start", connectionId: info.connectionId }))
-        throw localFailure("listener_exited");
+      try {
+        const sent = handle.send({
+          type: "start",
+          connectionId: info.connectionId,
+          ...(timeouts && { timeouts }),
+        });
+        if (!sent) throw localFailure("listener_exited");
+      } catch (error) {
+        // A rejected start must not silently extend the next restart's deadlines.
+        if (timeouts !== info.timeouts) this.storage.update(entry, preset);
+        throw error;
+      }
+      info.timeouts = timeouts;
       info.status = "listening";
-      return { ...info };
+      return structuredClone(info);
     } catch (error) {
       const code = failureCode(error);
       await entry.child?.stop();

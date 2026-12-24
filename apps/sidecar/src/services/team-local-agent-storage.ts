@@ -31,6 +31,7 @@ const Metadata = TeamLocalManagedAgent.pick({
   memberId: true,
   connectionId: true,
   preset: true,
+  timeouts: true,
   name: true,
   startedAt: true,
   disconnectRequired: true,
@@ -158,7 +159,16 @@ export class LocalAgentStorage {
 
   private metadata(info: TeamLocalManagedAgent) {
     const { roomId, memberId, connectionId, preset, name, startedAt, disconnectRequired } = info;
-    return { roomId, memberId, connectionId, preset, name, startedAt, disconnectRequired };
+    return {
+      roomId,
+      memberId,
+      connectionId,
+      preset,
+      name,
+      startedAt,
+      disconnectRequired,
+      timeouts: info.timeouts,
+    };
   }
 
   check({ info, server }: LocalAgentHome) {

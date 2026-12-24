@@ -14,6 +14,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { serve, type ServerType } from "@hono/node-server";
+import type { TeamLocalListenerStart } from "@agentdesk/shared";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { teamLocalAgentRoutes } from "../src/http/routes/team-local-agents";
@@ -32,6 +33,7 @@ function createFakeLauncher(
   const launched: Array<{
     dataDir: string;
     signals: Array<NodeJS.Signals | undefined>;
+    starts: TeamLocalListenerStart[];
     emit: (event: unknown) => void;
     exit: () => void;
   }> = [];
@@ -39,9 +41,13 @@ function createFakeLauncher(
     let emit: Parameters<ManagedChildHandle["onMessage"]>[0] = () => undefined;
     let exit = () => {};
     const signals: Array<NodeJS.Signals | undefined> = [];
-    launched.push({ dataDir, signals, emit: (event) => emit(event), exit: () => exit() });
+    const starts: TeamLocalListenerStart[] = [];
+    launched.push({ dataDir, signals, starts, emit: (event) => emit(event), exit: () => exit() });
     return {
-      send: (event) => event.connectionId === basename(dataDir),
+      send: (event) => {
+        starts.push(event);
+        return event.connectionId === basename(dataDir);
+      },
       kill(signal) {
         signals.push(signal);
         queueMicrotask(() => exit());
@@ -256,6 +262,54 @@ async function setup(start?: Parameters<typeof createFakeLauncher>[0], timeout?:
     shutdown,
   };
 }
+
+it("validates local deadlines before pairing and restores only the confirmed settings", async () => {
+  const { manager, session, launcher, launched, connections, dir } = await setup();
+  const input = { ...session, preset: "antigravity", name: "Design" };
+  const timeouts = { replyMs: 240000, reviewMs: 180000 };
+  for (const invalid of [
+    { replyMs: 0 },
+    { replyMs: 300001 },
+    { reviewMs: 1.5 },
+    { reviewMs: "240000" },
+    { probeMs: 300000 },
+  ]) {
+    await expect(
+      manager.connect({ ...input, timeouts: { ...timeouts, ...invalid } }),
+    ).rejects.toThrow();
+  }
+  expect(launched).toHaveLength(0);
+  expect(await connections()).toEqual([]);
+  const { connectionId } = await manager.connect({ ...input, timeouts });
+  expect(launched[0]?.starts).toEqual([{ type: "start", connectionId, timeouts }]);
+  await manager.stop(connectionId);
+  const restored = new TeamLocalAgentManager(dir, new AbortController().signal, launcher);
+  expect(restored.list()[0]).toMatchObject({ status: "stopped", timeouts });
+  await expect(restored.restart(connectionId, { timeouts: { replyMs: 1000 } })).rejects.toThrow();
+  expect(launched).toHaveLength(1);
+  await restored.restart(connectionId);
+  expect(launched[1]?.starts[0]?.timeouts).toEqual(timeouts);
+  await restored.stop(connectionId);
+  const next = { replyMs: 1000, reviewMs: 300000 };
+  const failed = createFakeLauncher((emit) => emit({ type: "error", errorCode: "probe_failed" }));
+  const retry = new TeamLocalAgentManager(dir, new AbortController().signal, failed.launcher);
+  await expect(retry.restart(connectionId, { timeouts: next })).rejects.toThrow();
+  expect(retry.list()[0]?.timeouts).toEqual(timeouts);
+  const rejected = new TeamLocalAgentManager(dir, new AbortController().signal, (params) => ({
+    ...launcher(params),
+    send: () => false,
+  }));
+  await expect(rejected.restart(connectionId, { timeouts: next })).rejects.toMatchObject({
+    details: { errorCode: "listener_exited" },
+  });
+  expect(rejected.list()[0]?.timeouts).toEqual(timeouts);
+  const fresh = new TeamLocalAgentManager(dir, new AbortController().signal, launcher);
+  expect(fresh.list()[0]?.timeouts).toEqual(timeouts);
+  await fresh.restart(connectionId, { timeouts: next });
+  expect(launched.at(-1)?.starts[0]?.timeouts).toEqual(next);
+  expect(await connections()).toHaveLength(1);
+  await fresh.disconnect(connectionId, session);
+});
 
 it("requires a scoped ready event and rolls back only the newly paired connection", async () => {
   const { connect, manager, connections, service, actor, launched } = await setup((emit) => {
