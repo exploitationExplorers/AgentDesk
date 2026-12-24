@@ -127,6 +127,11 @@ describe("mobile team client", () => {
         messages: [
           { text: "Not used in the mobile project view" },
           {
+            id: "00000000-0000-4000-8000-000000000005",
+            knowledgeMode: "summary",
+            content: "Chat-only knowledge request",
+          },
+          {
             id: "00000000-0000-4000-8000-000000000004",
             workflowTemplate: "draft-review-revise",
             workflow: { status: "active", steps: [{ stage: "review" }] },
