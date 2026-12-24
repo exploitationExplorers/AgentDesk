@@ -116,6 +116,15 @@ async function runTeamClaim(
       repo,
       config,
       signal,
+      renewLease: async (stage) => {
+        await teamRequest<unknown>(
+          connection.server,
+          connection.token,
+          `/tasks/${claim.task.id}/progress`,
+          { lease: claim.lease, progress: stage },
+          signal,
+        );
+      },
       readMemory: readMemory
         ? async (requestSignal) => {
             const snapshot = await readMemory(requestSignal);

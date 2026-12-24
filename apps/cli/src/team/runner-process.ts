@@ -9,6 +9,7 @@ export function runTeamProcess(
   cwd: string,
   signal: AbortSignal,
   output?: (text: string) => void,
+  options?: { requireExitCode: boolean },
 ): Promise<number> {
   const { catalog } = cliTranslation("team-command");
   signal.throwIfAborted();
@@ -112,10 +113,13 @@ export function runTeamProcess(
     child.once("close", (code) => {
       for (const finish of tails) finish();
       signal.removeEventListener("abort", stop);
-      void (stopping ?? Promise.resolve()).then(
-        () => resolveResult(signal.aborted ? 1 : (code ?? 1)),
-        reject,
-      );
+      void (stopping ?? Promise.resolve()).then(() => {
+        if (options?.requireExitCode && code === null && !signal.aborted) {
+          reject(new Error(catalog.checkInterrupted));
+          return;
+        }
+        resolveResult(signal.aborted ? 1 : (code ?? 1));
+      }, reject);
     });
     if (signal.aborted) stop();
   });

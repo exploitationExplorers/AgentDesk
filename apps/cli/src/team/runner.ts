@@ -14,6 +14,7 @@ import { watchTaskTranscript, type ExecutionSink } from "./execution.js";
 import type { ReadTaskMemory } from "./task-memory.js";
 import { memoryMcpArguments, startTaskMemoryMcp } from "./task-memory-mcp.js";
 import { runGeminiTaskSession } from "./gemini-task-session.js";
+import { verifyTeamDelivery, type CheckRepair } from "./delivery-checks.js";
 import { runTeamProcess } from "./runner-process.js";
 import { cliTranslation } from "../i18n/i18n.js";
 import { agentPrompt, approvalSummary, deliveryConfirmation } from "./runner-prompts.js";
@@ -32,6 +33,7 @@ export const LocalTeamRunner = z.strictObject({
     .array(
       z.strictObject({
         name: z.string().min(1).max(160),
+        repairHint: z.string().trim().min(1).max(500).optional(),
         command: z.string().min(1),
         args: z.array(z.string()).max(40),
       }),
@@ -85,6 +87,7 @@ export async function executeTeamTask(options: {
   summarize: () => Promise<string>;
   discussion?: Array<{ author: string; kind: string; content: string }>;
   execution?: ExecutionSink;
+  renewLease?: (progress: string) => Promise<void>;
   readMemory?: ReadTaskMemory;
   readKnowledge?: () => Promise<TeamTaskKnowledge | null>;
 }): Promise<TeamDelivery> {
@@ -112,6 +115,10 @@ export async function executeTeamTask(options: {
       (config.executor === "gemini" && config.taskMemoryMcp === true))
       ? config.executor
       : undefined;
+  const allowRepair =
+    !!options.renewLease &&
+    claim.task.kind === "develop" &&
+    config.checks.some((check) => check.repairHint);
   if (await git(repo, ["status", "--porcelain"], signal)) throw new Error(catalog.repositoryDirty);
   if (
     !(await confirm(
@@ -124,14 +131,13 @@ export async function executeTeamTask(options: {
         review: claim.task.review,
         executor: config.executor,
         checkCount: config.checks.length,
+        allowRepair,
         memory: !!memoryExecutor,
         shareExecution: config.shareExecution,
       }),
     ))
   )
     throw new Error(catalog.approvalDenied);
-  signal.throwIfAborted();
-  const knowledge = claim.task.kind === "develop" ? await options.readKnowledge?.() : undefined;
   signal.throwIfAborted();
   const parent = join(dirname(repo), `.${repo.split(/[\\/]/).at(-1)}-team-worktrees`);
   mkdirSync(parent, { recursive: true });
@@ -182,8 +188,11 @@ export async function executeTeamTask(options: {
     // Preserve approved commit identities; shared ancestors do not need a duplicate cherry-pick.
     await git(cwd, ["merge", "--no-edit", "--no-ff", dependency.delivery.revision], signal);
   }
-  if (claim.task.kind === "develop") {
-    progress(catalog.agentProgress);
+  async function runDevelopment(repair?: CheckRepair) {
+    signal.throwIfAborted();
+    const knowledge = await options.readKnowledge?.();
+    signal.throwIfAborted();
+    if (!repair) progress(catalog.agentProgress);
     const binary = agentBinary(config);
     const externalDependencies = claim.dependencies
       .filter(
@@ -205,6 +214,7 @@ export async function executeTeamTask(options: {
       dependencies: externalDependencies,
       discussion: options.discussion ?? [],
       knowledge: knowledge?.text,
+      repair,
       memory: !!memoryExecutor,
     });
     const memory =
@@ -251,35 +261,18 @@ export async function executeTeamTask(options: {
       await stopTranscript?.();
     }
   }
-  signal.throwIfAborted();
-  const revision = await git(cwd, ["rev-parse", "HEAD"], signal);
-  if (await git(cwd, ["status", "--porcelain", "--untracked-files=all"], signal))
-    throw new Error(catalog.uncommittedDelivery);
-  if (revision === claim.task.baseRevision) throw new Error(catalog.noNewCommit);
-  await git(cwd, ["merge-base", "--is-ancestor", claim.task.baseRevision, revision], signal);
+  if (claim.task.kind === "develop") await runDevelopment();
+  const { revision, checks } = await verifyTeamDelivery({
+    cwd,
+    baseRevision: claim.task.baseRevision,
+    config,
+    signal,
+    progress,
+    emit,
+    repair: allowRepair ? runDevelopment : undefined,
+    renewLease: options.renewLease,
+  });
   const deliveryRange = `${claim.task.baseRevision}..${revision}`;
-
-  progress(catalog.checkProgress);
-  const checks: TeamDelivery["checks"] = [];
-  for (const check of config.checks) {
-    emit?.({ kind: "check", text: translate("checkStarted", { name: check.name }) });
-    if (/\.(cmd|bat)$/i.test(check.command)) throw new Error(catalog.checkCommandInvalid);
-    const exitCode = await runTeamProcess(
-      check.command,
-      check.args,
-      cwd,
-      signal,
-      config.shareExecution && emit ? (text) => emit({ kind: "output", text }) : undefined,
-    );
-    emit?.({ kind: "check", text: translate("checkExit", { name: check.name, code: exitCode }) });
-    checks.push({ name: check.name, exitCode });
-    if (exitCode !== 0) throw new Error(translate("checkFailed", { name: check.name }));
-    if ((await git(cwd, ["rev-parse", "HEAD"], signal)) !== revision)
-      throw new Error(catalog.commitChangedDuringCheck);
-  }
-  signal.throwIfAborted();
-  if (await git(cwd, ["status", "--porcelain", "--untracked-files=all"], signal))
-    throw new Error(catalog.uncommittedDelivery);
   const files = await git(cwd, ["diff", "--name-only", deliveryRange], signal);
   await assertDeliveryContainsNoCredentials(git, cwd, deliveryRange, signal);
   const summary = (await options.summarize()).trim();
@@ -295,6 +288,8 @@ export async function executeTeamTask(options: {
     ))
   )
     throw new Error(catalog.deliveryDenied);
+  signal.throwIfAborted();
+  await options.renewLease?.(catalog.pushProgress);
   signal.throwIfAborted();
   progress(catalog.pushProgress);
   // HEAD can move while the member is reviewing the delivery.

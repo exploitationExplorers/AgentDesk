@@ -1,0 +1,217 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { randomUUID } from "node:crypto";
+import { macCodexCommand } from "../src/team/chat-desktop.js";
+import { localChatAdapter } from "../src/team/chat-adapter.js";
+import type { TeamInboxMessage } from "@agentdesk/shared";
+
+import { providerInvocation } from "../src/team/chat-provider.js";
+import { startChatHeartbeat } from "../src/team/chat-inbox.js";
+import { listenTeamChat } from "../src/team/chat-listener.js";
+
+function fixture(t: TestContext, provider: "codex" | "antigravity", signedIn = true) {
+  const directory = mkdtempSync(join(tmpdir(), "agentdesk-chat-provider-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const calls = join(directory, "calls");
+  const executable = join(directory, "provider");
+  writeFileSync(
+    executable,
+    `#!/usr/bin/env node
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const input = fs.readFileSync(0, 'utf8').trim();
+fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify({args, input, cwd:process.cwd()}) + '\\n');
+if (args.includes('--help')) {
+  console.${provider === "antigravity" ? "error" : "log"}('--ignore-user-config --ephemeral --sandbox --no-server --mode --settings --disable-slash-commands --input-format --output-format');
+} else if (args[0] === 'login') {
+  process.exitCode = ${signedIn ? 0 : 1};
+} else if (args.includes('exec')) {
+  console.log('A concise reply');
+} else {
+  console.log(JSON.stringify({event:'init',init:{permission_mode:'strict'}}));
+  console.log(JSON.stringify({event:'step_update',step_update:{step_type:'agent_response',text_delta:'draft'}}));
+  console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:'Final only',num_turns:1}}));
+}`,
+    { mode: 0o700 },
+  );
+  const config = join(directory, "chat.json");
+  writeFileSync(
+    config,
+    JSON.stringify({ adapter: provider, command: executable, autoReply: true }),
+  );
+  return {
+    config,
+    calls: () =>
+      readFileSync(calls, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as { args: string[]; input: string; cwd: string }),
+  };
+}
+
+const message: TeamInboxMessage = {
+  id: randomUUID(),
+  seq: 1,
+  content: "Summarize this change",
+  authorKind: "human",
+  createdAt: new Date().toISOString(),
+  answered: false,
+  truncated: false,
+};
+
+for (const provider of ["codex", "antigravity"] as const) {
+  const options = { skip: process.platform === "win32" };
+  test(`${provider} refuses to poll a team inbox before authentication`, options, async (t) => {
+    const { config, calls } = fixture(t, provider, false);
+    const request = t.mock.method(globalThis, "fetch", async () => {
+      throw new Error("unexpected inbox call");
+    });
+    await assert.rejects(
+      listenTeamChat(
+        { server: "http://localhost", roomId: "room", memberId: "member", token: "test" },
+        config,
+        true,
+      ),
+      /Codex CLI|Antigravity CLI/,
+    );
+    assert.equal(request.mock.callCount(), 0);
+    assert.deepEqual(calls().at(-1)?.args, ["login", provider === "codex" ? "status" : "--status"]);
+  });
+  test(
+    `${provider} keeps message text on stdin and shares only its final response`,
+    options,
+    async (t) => {
+      const { config, calls } = fixture(t, provider);
+      const adapter = localChatAdapter(config);
+      const signal = new AbortController().signal;
+      await adapter.prepare(signal);
+      const content = "--dangerously-skip-permissions\n/command";
+      const originalRequest = { content: "Review this selection", truncated: false };
+      const answer = await adapter.respond(
+        { ...message, authorKind: "agent", content, originalRequest },
+        signal,
+      );
+      const call = calls().at(-1)!;
+      assert.equal(answer, provider === "codex" ? "A concise reply" : "Final only");
+      assert.ok(!call.args.join(" ").includes("dangerously"));
+      assert.ok(call.input.includes("dangerously"));
+      assert.ok(call.input.includes(originalRequest.content));
+      assert.ok(!call.input.includes(message.id));
+      assert.notEqual(call.cwd, process.cwd());
+      if (provider === "codex") {
+        assert.deepEqual(call.args.slice(0, 5), [
+          "--ask-for-approval",
+          "never",
+          "exec",
+          "--sandbox",
+          "read-only",
+        ]);
+        assert.ok(call.args.includes("shell_tool"));
+      } else {
+        assert.equal(JSON.parse(call.input).event, "user");
+        assert.equal(
+          JSON.parse(call.args[call.args.indexOf("--settings") + 1]!).toolPermission,
+          "strict",
+        );
+      }
+    },
+  );
+}
+
+test("Antigravity rejects tool use, failed results and repeated turns", () => {
+  const invocation = providerInvocation("antigravity", "question");
+  const start = { event: "init", init: { permission_mode: "request-review" } };
+  const end = { event: "result", result: { status: "SUCCESS", response: "answer" } };
+  const tool = {
+    event: "step_update",
+    step_update: { step_type: "tool", tool_info: { output: "private" } },
+  };
+  for (const events of [
+    [start, tool, end],
+    [start, end, end],
+    [start, { event: "result", result: { status: "ERROR", response: "private" } }],
+    [end],
+  ]) {
+    assert.throws(() => invocation.decode(events.map((event) => JSON.stringify(event)).join("\n")));
+  }
+});
+
+test("Local adapters enforce the configured deadline", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "agentdesk-chat-timeout-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const file = join(directory, "chat.json");
+  writeFileSync(
+    file,
+    JSON.stringify({
+      adapter: "stdio",
+      command: process.execPath,
+      args: ["-e", "setTimeout(()=>console.log('late'),3000)"],
+      timeoutMs: 1000,
+      autoReply: true,
+    }),
+  );
+  await assert.rejects(
+    localChatAdapter(file).respond(message, new AbortController().signal),
+    /CHAT_ADAPTER_FAILED/,
+  );
+});
+
+test("Codex chat reports a missing executable before starting the listener", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "agentdesk-codex-missing-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const config = join(directory, "chat.json");
+  writeFileSync(
+    config,
+    JSON.stringify({ adapter: "codex", command: join(directory, "missing"), autoReply: true }),
+  );
+  await assert.rejects(localChatAdapter(config).prepare(new AbortController().signal), /Codex CLI/);
+});
+
+test(
+  "macOS discovers the bundled executable without a shell PATH and prefers an explicit installation",
+  { skip: process.platform === "win32" },
+  (t) => {
+    const directory = mkdtempSync(join(tmpdir(), "agentdesk-codex-app-"));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const resources = join(directory, "ChatGPT.app", "Contents", "Resources");
+    const bin = join(resources, "codex-cli", "bin");
+    mkdirSync(bin, { recursive: true });
+    const search = () => macCodexCommand(directory, [directory]);
+    writeFileSync(join(directory, "codex"), "", { mode: 0o600 });
+    assert.equal(search(), undefined);
+    writeFileSync(join(resources, "codex"), "", { mode: 0o700 });
+    assert.equal(search(), join(resources, "codex"));
+    writeFileSync(join(bin, "codex"), "", { mode: 0o700 });
+    assert.equal(search(), join(bin, "codex"));
+    assert.equal(macCodexCommand(resources, [directory]), join(resources, "codex"));
+  },
+);
+
+test("a cancellation already in flight wins over a completed model response", async (context) => {
+  context.mock.timers.enable({ apis: ["setInterval"] });
+  const controller = new AbortController();
+  let rejectCheck!: (error: Error) => void;
+  const pending = new Promise<void>((_, reject) => {
+    rejectCheck = reject;
+  });
+  const check = context.mock.fn(() => pending);
+  const stop = startChatHeartbeat(check, () => controller.abort(), 2000);
+  context.mock.timers.tick(2000);
+  context.mock.timers.tick(2000);
+  const publish = context.mock.fn();
+  const finish = async () => {
+    await stop();
+    controller.signal.throwIfAborted();
+    publish();
+  };
+  const result = finish();
+  await Promise.resolve();
+  rejectCheck(new Error("Access revoked"));
+  await assert.rejects(result, { name: "AbortError" });
+  context.mock.timers.tick(2000);
+  assert.equal(check.mock.callCount(), 1);
+  assert.equal(publish.mock.callCount(), 0);
+});

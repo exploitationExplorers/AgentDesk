@@ -18,6 +18,7 @@ const Connection = z.strictObject({
   token: z.string().min(32),
   roomId: z.string(),
   memberId: z.string(),
+  connectionId: z.uuid().optional(),
 });
 export type TeamConnection = z.infer<typeof Connection>;
 export function teamOrigin(value: string) {
@@ -33,6 +34,11 @@ export function teamOrigin(value: string) {
   )
     throw new Error(cliTranslation("team-command").catalog.invalidOrigin);
   return url.origin;
+}
+export class TeamRequestError extends Error {
+  constructor(readonly status: number) {
+    super(cliTranslation("team-command").translate("requestFailed", { status }));
+  }
 }
 export async function teamRequest<T>(
   server: string,
@@ -52,10 +58,7 @@ export async function teamRequest<T>(
     body: data === undefined ? undefined : JSON.stringify(data),
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
-  if (!response.ok)
-    throw new Error(
-      cliTranslation("team-command").translate("requestFailed", { status: response.status }),
-    );
+  if (!response.ok) throw new TeamRequestError(response.status);
   return (await response.json()) as T;
 }
 export function saveTeamConnection(home: string, value: TeamConnection) {

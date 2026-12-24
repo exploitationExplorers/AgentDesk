@@ -1,3 +1,4 @@
+import type { CheckRepair } from "./delivery-checks.js";
 import { cliTranslation } from "../i18n/i18n.js";
 
 export function approvalSummary(input: {
@@ -9,11 +10,12 @@ export function approvalSummary(input: {
   review?: string;
   executor: string;
   checkCount: number;
+  allowRepair: boolean;
   memory?: boolean;
   shareExecution: boolean;
 }) {
   const { catalog, translate } = cliTranslation("team-command");
-  const { memory, ...summary } = input;
+  const { memory, allowRepair, ...summary } = input;
   return translate("approvalSummary", {
     ...summary,
     shareExecution: input.shareExecution ? "true" : "false",
@@ -21,7 +23,8 @@ export function approvalSummary(input: {
     review: input.review ?? "",
     sharing:
       (input.shareExecution ? catalog.executionSharingWarning : catalog.executionPrivateNotice) +
-      (memory ? catalog.memoryConsent : ""),
+      (memory ? catalog.memoryConsent : "") +
+      (allowRepair ? catalog.repairConsent : ""),
   });
 }
 
@@ -34,6 +37,7 @@ export function agentPrompt(input: {
   dependencies: unknown;
   discussion: unknown;
   knowledge?: string;
+  repair?: CheckRepair;
   memory?: boolean;
 }) {
   const { catalog, translate } = cliTranslation("team-command");
@@ -50,6 +54,7 @@ export function agentPrompt(input: {
     prompt,
     input.knowledge && translate("agentKnowledgeContext", { knowledge: input.knowledge }),
     input.memory && catalog.memoryPrompt,
+    input.repair && translate("repairPrompt", { ...input.repair }),
   ]
     .filter(Boolean)
     .join("\n");

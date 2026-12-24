@@ -4,7 +4,15 @@ import { THEME_PALETTES, type ThemePalette } from "./preferences.js";
 
 const COMMON = ["help", "data-dir", "plain", "no-color", "no-motion", "no-emoji", "theme"];
 const COMMAND_OPTIONS = {
-  team: ["server", "repo", "runner-config", "once", "request-id", "source-message-id"],
+  team: [
+    "auto-reply",
+    "server",
+    "repo",
+    "runner-config",
+    "once",
+    "request-id",
+    "source-message-id",
+  ],
   connect: ["server", "json", "yes", "code", "project"],
   start: ["foreground", "port"],
   restart: ["foreground", "port"],
@@ -36,6 +44,13 @@ const TEAM_ACTIONS = [
   "observe",
   "read",
   "say",
+  "review-diff",
+  "chat-doctor",
+  "chat-probe",
+  "chat-config",
+  "chat-mcp",
+  "chat-listen",
+  "chat-connect",
   "operations",
   "propose-goal",
   "find-image",
@@ -47,12 +62,29 @@ const CONNECT_ACTIONS = ["pair", "start", "status", "revoke", "install", "uninst
 function validateTeamPositionals(positionals: string[], values: CliValues, copy: ArgumentCopy) {
   const [action] = positionals;
   const { catalog } = copy;
+  if (action === "review-diff") {
+    if (
+      positionals.length !== 3 ||
+      !values.repo ||
+      values["runner-config"] ||
+      values.once ||
+      !["codex-local", "antigravity", "codex"].includes(positionals[2]!)
+    )
+      throw new Error(catalog.diffArguments);
+    return;
+  }
   if (action === "propose-image" || action === "find-image" || action === "propose-image-restore")
     return validateTeamImagePositionals(action, positionals, values, catalog);
   if (action === "propose-goal") {
     if (!positionals.slice(1).join(" ").trim()) throw new Error(catalog.proposedGoal);
     return;
   }
+  if (
+    action === "chat-config" &&
+    positionals.length === 2 &&
+    ["codex", "json"].includes(positionals[1]!)
+  )
+    return;
   if (action !== "say" && positionals.length !== 1) throw new Error(catalog.extraTeamArguments);
 }
 
@@ -92,6 +124,16 @@ function validateTeamAction(positionals: string[], values: CliValues, copy: Argu
     !["operations", "propose-image"].includes(action)
   )
     throw new Error(catalog.sourceMessageScope);
+  const preset = values["auto-reply"];
+  if (
+    (action === "chat-probe" && preset === undefined) ||
+    (action === "chat-connect" && preset === undefined && values["runner-config"] === undefined) ||
+    (preset !== undefined &&
+      (!["chat-probe", "chat-listen", "chat-connect"].includes(action) ||
+        values["runner-config"] !== undefined ||
+        !["codex-local", "codex", "antigravity"].includes(preset)))
+  )
+    throw new Error(catalog.chatPreset);
   validateTeamPositionals(positionals, values, copy);
 }
 
@@ -158,6 +200,7 @@ function parseFlags(argv: string[]) {
       server: { type: "string" },
       repo: { type: "string" },
       "runner-config": { type: "string" },
+      "auto-reply": { type: "string" },
       "request-id": { type: "string" },
       "source-message-id": { type: "string" },
       once: { type: "boolean" },

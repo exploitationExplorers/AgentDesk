@@ -1,0 +1,376 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { z } from "zod";
+import { openDatabase } from "../../sidecar/src/db/client";
+import { TeamService } from "../../sidecar/src/services/team";
+import { createTeamApp } from "../../sidecar/src/team-app";
+import { saveTeamConnection } from "../src/team/client.js";
+
+async function setup(context: TestContext) {
+  const home = mkdtempSync(join(tmpdir(), "agentdesk-chat-mcp-"));
+  const database = openDatabase(":memory:");
+  const service = new TeamService(database.db);
+  const owner = await service.create({
+    name: "Shipping",
+    ownerName: "Tester",
+    goal: "Private project goal",
+  });
+  const human = await service.authenticate(owner.token);
+  const paired = await service.pair({
+    code: (await service.pairCode(human)).code,
+    name: "Desktop",
+  });
+  const app = createTeamApp(service, { adminKey: "unused" });
+  const server = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    const result = await app.request(`http://localhost${request.url}`, {
+      method: request.method,
+      headers: {
+        Authorization: request.headers.authorization ?? "",
+        "Content-Type": "application/json",
+      },
+      body: chunks.length ? Buffer.concat(chunks) : undefined,
+    });
+    response.writeHead(result.status, { "Content-Type": "application/json" });
+    response.end(await result.text());
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const { port } = address;
+  const clients: Client[] = [];
+  context.after(async () => {
+    for (const client of clients) await client.close();
+    server.closeAllConnections();
+    server.close();
+    database.close();
+    rmSync(home, { recursive: true, force: true });
+  });
+  async function connect(roomId = owner.room.id) {
+    saveTeamConnection(home, {
+      server: `http://127.0.0.1:${port}`,
+      roomId,
+      memberId: owner.member.id,
+      token: paired.token,
+    });
+    const client = new Client({ name: "agentdesk-interop", version: "1" });
+    clients.push(client);
+    const args = process.env.AGENTDESK_TEST_TEAM_CLIENT
+      ? [process.env.AGENTDESK_TEST_TEAM_CLIENT]
+      : ["--import", "tsx", "src/team/standalone.ts"];
+    const { stdout } = await promisify(execFile)(process.execPath, [
+      ...args,
+      "chat-config",
+      "json",
+      "--data-dir",
+      home,
+    ]);
+    assert.ok(!stdout.includes(paired.token));
+    const { mcpServers } = z
+      .object({
+        mcpServers: z.record(
+          z.string(),
+          z.object({ command: z.string(), args: z.array(z.string()) }),
+        ),
+      })
+      .parse(JSON.parse(stdout));
+    const [launcher] = Object.values(mcpServers);
+    assert.ok(launcher);
+    await client.connect(new StdioClientTransport({ ...launcher, cwd: tmpdir() }));
+    return client;
+  }
+  const send = (content: string, mention = true, replyToId?: string) =>
+    service.message(human, {
+      requestId: randomUUID(),
+      content,
+      mentionIds: mention ? [owner.member.id] : [],
+      replyToId,
+    });
+  return { connect, send, service, human, owner, paired, home, port };
+}
+
+function body(result: unknown) {
+  const data = z
+    .object({
+      content: z.tuple([z.object({ text: z.string() })]),
+      isError: z.literal(false).optional(),
+    })
+    .parse(result);
+  return JSON.parse(data.content[0].text) as unknown;
+}
+const read = (client: Client, args: Record<string, unknown> = {}) =>
+  client.callTool({ name: "read_team_mentions", arguments: args });
+const reply = (client: Client, messageId: string, content: string) =>
+  client.callTool({ name: "reply_team_message", arguments: { messageId, content } });
+
+test("a desktop MCP client sees only addressed chat, can reply once and loses access on revocation", async (context) => {
+  const { connect, send, service, human, owner, paired } = await setup(context);
+  const client = await connect();
+  assert.deepEqual((await client.listTools()).tools.map((tool) => tool.name).sort(), [
+    "read_team_mentions",
+    "reply_team_message",
+  ]);
+  const unrelated = await send("unrelated discussion", false);
+  const parent = await send("Review the change");
+  const page = JSON.stringify(body(await read(client)));
+  assert.ok(page.includes(parent.id));
+  assert.doesNotMatch(page, /Private project goal|unrelated discussion/);
+  assert.ok(!page.includes(paired.token));
+  assert.equal((await read(client, { roomId: "another" })).isError, true);
+  assert.equal((await reply(client, unrelated.id, "No")).isError, true);
+  assert.equal((await reply(client, parent.id, "password: private-value")).isError, true);
+  const receipt = z
+    .object({ id: z.uuid(), replyToId: z.literal(parent.id) })
+    .parse(body(await reply(client, parent.id, "Reviewed")));
+  const restarted = await connect();
+  assert.deepEqual(
+    body(await reply(restarted, parent.id, "Reviewed")),
+    body(await reply(client, parent.id, "Reviewed")),
+  );
+  assert.equal((await reply(restarted, parent.id, "Different")).isError, true);
+  assert.equal(
+    (await service.detail(human)).messages.filter((message) => message.authorKind === "agent")
+      .length,
+    1,
+  );
+  assert.deepEqual(body(await read(restarted)), { messages: [], after: 0, more: false });
+  const followUp = await send("Any other concerns?", false, receipt.id);
+  assert.ok(JSON.stringify(body(await read(client))).includes(followUp.id));
+  await service.revoke(human, owner.member.id, true);
+  assert.equal((await read(client)).isError, true);
+  assert.equal((await reply(client, followUp.id, "No")).isError, true);
+});
+
+test("paired chat rejects a mismatched room and pages mentions without returning secrets", async (context) => {
+  const { connect, send } = await setup(context);
+  const other = await connect(randomUUID());
+  const first = await send("token: local-fixture-value");
+  assert.equal((await read(other)).isError, true);
+  assert.equal((await reply(other, first.id, "wrong room")).isError, true);
+  const client = await connect();
+  for (let index = 0; index < 10; index++) await send(`Question ${index}`);
+  const page = z.object({
+    after: z.number(),
+    more: z.boolean(),
+    messages: z.array(z.object({ content: z.string() })),
+  });
+  const start = page.parse(body(await read(client)));
+  assert.equal(start.more, true);
+  assert.equal(start.messages.length, 10);
+  assert.doesNotMatch(JSON.stringify(start), /local-fixture-value/);
+  const next = page.parse(body(await read(client, { after: start.after })));
+  assert.equal(next.more, false);
+  assert.deepEqual(next.messages, [{ content: "Question 9" }]);
+});
+
+test("MCP receives one bounded review context, with connection secrets removed on the client", async (context) => {
+  const { service, human, connect, paired } = await setup(context);
+  const primary = await service.pair({
+    code: (await service.pairCode(human)).code,
+    name: "Primary",
+  });
+  const source = await service.message(human, {
+    requestId: randomUUID(),
+    content: `Original brief\n${paired.token}\n${"x".repeat(4100)}`,
+    mentionConnectionIds: [primary.connectionId],
+    reviewConnectionId: paired.connectionId,
+  });
+  const client = await connect();
+  assert.deepEqual(body(await read(client)), { messages: [], after: 0, more: false });
+  const actor = await service.authenticate(primary.token);
+  await service.chat.reply(actor, {
+    roomId: actor.roomId,
+    memberId: actor.memberId,
+    connectionId: actor.connectionId,
+    messageId: source.id,
+    content: "Draft for review",
+  });
+  const result = body(await read(client));
+  const page = z
+    .object({
+      messages: z.tuple([
+        z.object({
+          content: z.literal("Draft for review"),
+          originalRequest: z.object({ content: z.string().max(4000), truncated: z.literal(true) }),
+        }),
+      ]),
+    })
+    .parse(result);
+  assert.ok(page.messages[0].originalRequest.content.startsWith("Original brief"));
+  assert.ok(!JSON.stringify(result).includes(paired.token));
+  assert.doesNotMatch(JSON.stringify(result), /Private project goal/);
+});
+
+test("two local adapters share a member, reserve once, and hand off without a loop", async (context) => {
+  const { service, human, owner, paired, home, port } = await setup(context);
+  const second = await service.pair({
+    code: (await service.pairCode(human)).code,
+    name: "Research",
+  });
+  const listen = async (session: typeof paired, other: typeof paired) => {
+    const dir = join(home, session.connectionId!);
+    saveTeamConnection(dir, {
+      roomId: owner.room.id,
+      memberId: owner.member.id,
+      server: `http://127.0.0.1:${port}`,
+      token: session.token,
+      connectionId: session.connectionId,
+    });
+    const file = join(dir, "adapter.json");
+    writeFileSync(
+      file,
+      JSON.stringify({
+        adapter: "stdio",
+        autoReply: true,
+        command: process.execPath,
+        handoffConnectionId: other.connectionId,
+        args: [
+          "-e",
+          `const input=JSON.parse(require('fs').readFileSync(0,'utf8')); console.log('Reviewed '+input.message.seq)`,
+        ],
+      }),
+    );
+    const args = process.env.AGENTDESK_TEST_TEAM_CLIENT
+      ? [process.env.AGENTDESK_TEST_TEAM_CLIENT]
+      : ["--import", "tsx", "src/team/standalone.ts"];
+    await promisify(execFile)(
+      process.execPath,
+      [...args, "chat-listen", "--once", "--runner-config", file, "--data-dir", dir],
+      { timeout: 15000 },
+    );
+  };
+  const source = await service.message(human, {
+    requestId: randomUUID(),
+    content: "Check scope",
+    mentionConnectionIds: [paired.connectionId],
+  });
+  await Promise.all([listen(paired, second), listen(paired, second)]);
+  await listen(second, paired);
+  await listen(paired, second);
+  const replies = (await service.detail(human)).messages.filter(
+    (item) => item.authorKind === "agent",
+  );
+  assert.deepEqual(
+    replies.map((item) => item.authorConnectionId),
+    [paired.connectionId, second.connectionId],
+  );
+  assert.equal(replies[0]?.replyToId, source.id);
+  assert.equal(replies[1]?.replyToId, replies[0]?.id);
+});
+
+// Opt in explicitly: this sends two synthetic prompts to the local user's model provider.
+test(
+  "a real Codex provider replies once to a targeted message in an isolated room",
+  { skip: process.env.AGENTDESK_LIVE_CHAT_CODEX !== "1", timeout: 200000 },
+  async (context) => {
+    const { service, human, owner, paired, home, port } = await setup(context);
+    saveTeamConnection(home, {
+      roomId: owner.room.id,
+      memberId: owner.member.id,
+      server: `http://127.0.0.1:${port}`,
+      token: paired.token,
+      connectionId: paired.connectionId,
+    });
+    const source = await service.message(human, {
+      requestId: randomUUID(),
+      content: "Reply only with the number that is the sum of 217 and 384. No punctuation.",
+      mentionConnectionIds: [paired.connectionId],
+    });
+    await promisify(execFile)(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        "src/team/standalone.ts",
+        "chat-listen",
+        "--once",
+        "--auto-reply",
+        "codex-local",
+        "--data-dir",
+        home,
+      ],
+      { timeout: 190000 },
+    );
+    const replies = (await service.detail(human)).messages.filter(
+      (item) => item.authorKind === "agent",
+    );
+    assert.equal(replies.length, 1);
+    assert.equal(replies[0]?.authorConnectionId, paired.connectionId);
+    assert.equal(replies[0]?.replyToId, source.id);
+    const answer = replies[0]?.content.trim() ?? "";
+    assert.ok(
+      answer === "601",
+      `Unexpected reply: ${answer.length} characters, contains expected number: ${answer.includes("601")}`,
+    );
+  },
+);
+
+// This opt-in check uses two real local clients and an in-memory team server.
+test(
+  "Codex hands one review to Antigravity in the same room",
+  { skip: process.env.AGENTDESK_LIVE_CHAT_DUO !== "1", timeout: 330000 },
+  async (context) => {
+    const { service, human, owner, paired, home, port } = await setup(context);
+    const reviewer = await service.pair({
+      code: (await service.pairCode(human)).code,
+      name: "Antigravity",
+    });
+    const listen = async (
+      session: typeof paired,
+      adapter: "codex-local" | "antigravity",
+      handoffConnectionId?: string,
+    ) => {
+      const dir = join(home, session.connectionId!);
+      saveTeamConnection(dir, {
+        roomId: owner.room.id,
+        memberId: owner.member.id,
+        server: `http://127.0.0.1:${port}`,
+        token: session.token,
+        connectionId: session.connectionId,
+      });
+      const file = join(dir, "chat.json");
+      writeFileSync(file, JSON.stringify({ autoReply: true, adapter, handoffConnectionId }));
+      const entry = process.env.AGENTDESK_TEST_TEAM_CLIENT
+        ? [process.env.AGENTDESK_TEST_TEAM_CLIENT]
+        : ["--import", "tsx", "src/team/standalone.ts"];
+      await promisify(execFile)(
+        process.execPath,
+        [...entry, "chat-listen", "--once", "--runner-config", file, "--data-dir", dir],
+        { timeout: 195000 },
+      );
+    };
+    const original = await service.message(human, {
+      requestId: randomUUID(),
+      content:
+        "Primary agent: reply with exactly READY and no numbers. Reviewer only: calculate 402 plus 109 and reply with just the number.",
+      mentionConnectionIds: [paired.connectionId],
+      reviewConnectionId: reviewer.connectionId,
+    });
+    await listen(paired, "codex-local");
+    await listen(reviewer, "antigravity", paired.connectionId);
+    const replies = (await service.detail(human)).messages.filter(
+      (item) => item.authorKind === "agent",
+    );
+    assert.deepEqual(
+      replies.map((item) => item.authorConnectionId),
+      [paired.connectionId, reviewer.connectionId],
+    );
+    assert.equal(replies[0]?.replyToId, original.id);
+    assert.equal(replies[0]?.content.trim(), "READY");
+    assert.equal(replies[1]?.replyToId, replies[0]?.id);
+    assert.ok(replies[1]?.content.trim() === "511");
+    assert.deepEqual(replies[1]?.mentionConnectionIds ?? [], []);
+  },
+);

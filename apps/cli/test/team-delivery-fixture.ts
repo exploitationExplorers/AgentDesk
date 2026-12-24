@@ -36,15 +36,19 @@ const contents =
 const checkScript =
   name === "api"
     ? `require('node:assert/strict').equal(require('./api.cjs').postalCode, '00123')`
-    : `require('node:assert/strict').equal(require('./web.cjs')({ postalCode: '00123' }), '00123')`;
+    : `if (require('./web.cjs')({ postalCode: '00123' }) !== '00123') process.exit(1)`;
+const repairHint = "Preserve leading zeroes in postal codes";
 const script = `
     const assert = require('node:assert/strict');
     const git = (...args) => require('node:child_process').execFileSync('git', args);
     if ('${name}' === 'web') assert.ok(process.argv[1].includes('contract:v2:postalCode'));
-    require('node:fs').writeFileSync('${filename}', ${JSON.stringify(contents)});
+    const repair = process.argv[1].includes('${repairHint}');
+    const implementation = '${name}' === 'web' && !repair ? 'module.exports = order => Number(order.postalCode);' : ${JSON.stringify(contents)};
+    require('node:fs').writeFileSync('${filename}', implementation);
     git('add', '${filename}');
-    git('commit', '-m', 'feat(${name}): preserve postal codes');`;
+    git('commit', '-m', repair ? 'fix(web): preserve leading zeroes' : 'feat(${name}): support postal codes');`;
 const approvals: string[] = [];
+const stages: string[] = [];
 const delivery = await executeTeamTask({
   claim,
   repo,
@@ -52,16 +56,17 @@ const delivery = await executeTeamTask({
     executor: "custom",
     command: process.execPath,
     args: ["-e", script],
-    checks: [{ name: check, command: process.execPath, args: ["-e", checkScript] }],
+    checks: [{ name: check, repairHint, command: process.execPath, args: ["-e", checkScript] }],
   }),
   signal: AbortSignal.timeout(30_000),
   confirm: async (prompt) => {
     approvals.push(prompt);
     return true;
   },
-  progress: () => undefined,
+  renewLease: async () => undefined,
+  progress: (text) => stages.push(text),
   summarize: async () => summary,
 });
 assert.equal(approvals.length, 2);
 assert.ok(approvals[1]?.includes(delivery.revision));
-process.stdout.write(JSON.stringify(delivery));
+process.stdout.write(JSON.stringify({ delivery, stages }));
