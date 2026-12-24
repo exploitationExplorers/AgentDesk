@@ -8,8 +8,9 @@ import {
 } from "@agentdesk/shared";
 import { teamRequest, type TeamConnection } from "./client.js";
 
+type ChatConnection = TeamConnection & { listenerId?: string };
 export async function readMentions(
-  connection: TeamConnection,
+  connection: ChatConnection,
   after: number,
   pendingOnly: boolean,
   signal: AbortSignal,
@@ -21,7 +22,15 @@ export async function readMentions(
       server,
       token,
       "/chat/inbox",
-      { after, pendingOnly, mode, roomId, memberId, connectionId },
+      {
+        listenerId: connection.listenerId,
+        after,
+        pendingOnly,
+        mode,
+        roomId,
+        memberId,
+        connectionId,
+      },
       signal,
     ),
   );
@@ -73,7 +82,7 @@ export async function readMentions(
 }
 
 export async function replyToMention(
-  connection: TeamConnection,
+  connection: ChatConnection,
   messageId: string,
   content: string,
   signal: AbortSignal,
@@ -87,7 +96,16 @@ export async function replyToMention(
       server,
       token,
       "/chat/reply",
-      { roomId, memberId, connectionId, messageId, content, handoffConnectionId, reviewedDiff },
+      {
+        listenerId: connection.listenerId,
+        roomId,
+        memberId,
+        connectionId,
+        messageId,
+        content,
+        handoffConnectionId,
+        reviewedDiff,
+      },
       signal,
     ),
   );
@@ -109,7 +127,7 @@ export async function replyToMention(
 }
 
 export async function reportChatProgress(
-  connection: TeamConnection,
+  connection: ChatConnection,
   messageId: string,
   failed: boolean,
   signal: AbortSignal,
@@ -119,7 +137,7 @@ export async function reportChatProgress(
     server,
     token,
     "/chat/progress",
-    { roomId, memberId, connectionId, messageId, failed },
+    { listenerId: connection.listenerId, roomId, memberId, connectionId, messageId, failed },
     signal,
   );
   return TeamChatProgressResult.parse(result).active;

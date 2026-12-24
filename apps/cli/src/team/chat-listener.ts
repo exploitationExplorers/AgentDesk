@@ -1,8 +1,12 @@
 import { once as nextEvent } from "node:events";
-import { TeamLocalListenerStart, type TeamChatTimeouts } from "@agentdesk/shared";
+import {
+  TeamChatListenerResult,
+  TeamLocalListenerStart,
+  type TeamChatTimeouts,
+} from "@agentdesk/shared";
 import { setTimeout as delay } from "node:timers/promises";
 import { cliTranslation } from "../i18n/i18n.js";
-import { TeamRequestError, type TeamConnection } from "./client.js";
+import { teamRequest, TeamRequestError, type TeamConnection } from "./client.js";
 import { listenerFailure, reportListener } from "./chat-diagnostics.js";
 import { createChatWakeup } from "./chat-events.js";
 import {
@@ -17,7 +21,7 @@ const LIVE_RECONCILE_MS = 15_000;
 const FALLBACK_POLL_MS = 3_000;
 
 const permanent = (error: unknown) =>
-  error instanceof TeamRequestError && [400, 401, 403, 404].includes(error.status);
+  error instanceof TeamRequestError && [400, 401, 403, 404, 409].includes(error.status);
 
 async function dispatch(
   connection: TeamConnection,
@@ -66,8 +70,7 @@ async function dispatch(
     try {
       await replyToMention(connection, message.id, content, active, handoff);
     } catch (error) {
-      if (permanent(error) || (error instanceof TeamRequestError && error.status === 409))
-        throw error;
+      if (permanent(error)) throw error;
       // Retry the receipt, not the provider invocation.
       await delay(1000, undefined, { signal: active });
       await replyToMention(connection, message.id, content, active, handoff);
@@ -103,6 +106,7 @@ export async function listenTeamChat(
   path: string | undefined,
   once: boolean,
   preset?: string,
+  prepared?: TeamChatAdapter,
 ) {
   const { catalog } = cliTranslation("team-command");
   const managed = process.env.AGENTDESK_MANAGED_LISTENER === "1";
@@ -111,27 +115,38 @@ export async function listenTeamChat(
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   if (managed) process.once("disconnect", stop);
+  let listenerId: string | undefined;
+  const lifecycle = async (action: "start" | "stop", signal: AbortSignal) => {
+    const { roomId, memberId, connectionId, server, token } = connection;
+    const response = await teamRequest<unknown>(
+      server,
+      token,
+      "/chat/listener",
+      { roomId, memberId, connectionId, action, listenerId },
+      signal,
+    );
+    return TeamChatListenerResult.parse(response).listenerId;
+  };
   let revoked: TeamRequestError | undefined;
   let interval = FALLBACK_POLL_MS;
   let wakeup: ReturnType<typeof createChatWakeup> | undefined;
   try {
     if (managed && (!process.connected || !connection.connectionId))
       throw new Error("CHAT_MANAGED_IPC");
-    const adapter = localChatAdapter(path, preset);
+    const adapter = prepared ?? localChatAdapter(path, preset);
     if (adapter.handoffConnectionId && adapter.handoffConnectionId === connection.connectionId)
       throw new Error(catalog.chatConfig);
     await adapter.prepare(shutdown.signal);
+    if (!once && connection.connectionId) {
+      try {
+        listenerId = await lifecycle("start", shutdown.signal);
+      } catch (error) {
+        if (managed || !(error instanceof TeamRequestError && error.status === 404)) throw error;
+      }
+    }
+    const scoped = { ...connection, listenerId };
     let timeouts: TeamChatTimeouts | undefined;
     if (managed && connection.connectionId) {
-      // Authenticate without reserving any queued message before announcing readiness.
-      const page = await readMentions(
-        connection,
-        Number.MAX_SAFE_INTEGER,
-        true,
-        shutdown.signal,
-        "listen",
-      );
-      if (!page.supportsProgress) throw new Error("CHAT_PROGRESS_REQUIRED");
       shutdown.signal.throwIfAborted();
       // Wait for the parent to commit local metadata before claiming any work.
       const start = nextEvent(process, "message", {
@@ -153,7 +168,7 @@ export async function listenTeamChat(
     while (!shutdown.signal.aborted) {
       let handled = false;
       try {
-        handled = await dispatch(connection, adapter, shutdown.signal, timeouts);
+        handled = await dispatch(scoped, adapter, shutdown.signal, timeouts);
         interval = FALLBACK_POLL_MS;
       } catch (error) {
         if (shutdown.signal.aborted) break;
@@ -179,6 +194,7 @@ export async function listenTeamChat(
     }
   } finally {
     wakeup?.stop();
+    if (listenerId) await lifecycle("stop", AbortSignal.timeout(800)).catch(() => undefined);
     if (managed) process.off("disconnect", stop);
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);

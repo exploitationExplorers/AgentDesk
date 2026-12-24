@@ -32,6 +32,8 @@ export function providerFailure(text: string): TeamLocalAgentErrorCode {
 
 export function listenerFailure(error: unknown): TeamLocalAgentErrorCode {
   if (error instanceof ChatProbeError) return error.code;
+  // A newer listener or an expired lease ends this process without revoking the pairing.
+  if (error instanceof TeamRequestError && error.status === 409) return "listener_exited";
   if (error instanceof TeamRequestError && [401, 403].includes(error.status)) return "revoked";
   if (error instanceof Error && error.name === "TimeoutError") return "probe_timeout";
   if (error instanceof TypeError && error.message === "fetch failed") return "network_error";
