@@ -19,7 +19,7 @@
   "imageProposalArguments": "team propose-image 需要记录 ID、图片 HTTPS 地址，以及联调任务 ID 或 --source-message-id。",
   "imageSearchName": "team find-image 需要记录名称。",
   "imageRestoreId": "team propose-image-restore 需要原操作 ID。",
-  "chatPreset": "请选择 codex-local、codex 或 antigravity。--auto-reply 仅用于 chat-probe、chat-listen 或 chat-connect，不能同时指定 --runner-config。",
+  "chatPreset": "请选择 codex-local、codex、antigravity、claude-code 或 gemini-cli。--auto-reply 仅用于 chat-probe、chat-listen 或 chat-connect，不能同时指定 --runner-config。",
   "extraTeamArguments": "此 team 命令不接受额外参数",
   "proposedGoal": "team propose-goal 需要新的项目目标。",
   "connectActions": "connect 需要 pair、start、status、revoke、install 或 uninstall。",

@@ -1,11 +1,25 @@
+import { checkIsolated, type IsolatedProvider } from "./chat-isolated-provider.js";
+import { isolatedInvocation } from "./chat-isolated-reply.js";
 import { existsSync } from "node:fs";
 import { z } from "zod";
 import { cliTranslation } from "../i18n/i18n.js";
 import { finalCodexReply } from "./chat-codex.js";
-import { localAntigravityCommand, localCodexCommand } from "./chat-desktop.js";
+import { localAntigravityCommand, localCodexCommand, namedCommand } from "./chat-desktop.js";
 import { runProcess } from "./chat-process.js";
 
-export type ChatProvider = "codex" | "antigravity";
+export type ChatProvider = "codex" | "antigravity" | IsolatedProvider;
+export function providerCommand(provider: ChatProvider) {
+  switch (provider) {
+    case "codex":
+      return localCodexCommand();
+    case "antigravity":
+      return localAntigravityCommand();
+    case "claude-code":
+      return namedCommand("claude");
+    case "gemini-cli":
+      return namedCommand("gemini");
+  }
+}
 
 const agySettings = JSON.stringify({
   toolPermission: "strict",
@@ -96,6 +110,8 @@ export function providerInvocation(
   model?: string,
   localOptions?: string[],
 ) {
+  if (provider === "claude-code" || provider === "gemini-cli")
+    return isolatedInvocation(provider, prompt, model);
   const selection = model ? ["--model", model] : [];
   if (provider === "codex")
     return {
@@ -131,6 +147,8 @@ export function providerInvocation(
 export async function checkProvider(provider: ChatProvider, command: string, signal: AbortSignal) {
   const active = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
   try {
+    if (provider === "claude-code" || provider === "gemini-cli")
+      return await checkIsolated(provider, command, active);
     const args = provider === "codex" ? [...codexArguments, "--help"] : ["--help"];
     const help = await runProcess(command, args, "", active, 131072, undefined, {
       captureHelp: true,
@@ -154,7 +172,8 @@ export async function checkProvider(provider: ChatProvider, command: string, sig
 }
 
 async function desktopState(provider: ChatProvider) {
-  if (process.platform !== "darwin") return "unknown";
+  if (provider === "claude-code" || provider === "gemini-cli" || process.platform !== "darwin")
+    return "unknown";
   const names = provider === "codex" ? ["Codex", "ChatGPT"] : ["Antigravity"];
   const installed = names.some((name) => existsSync(`/Applications/${name}.app`));
   try {
@@ -173,8 +192,8 @@ async function desktopState(provider: ChatProvider) {
 
 export async function diagnoseTeamChat() {
   const { catalog, translate } = cliTranslation("team-command");
-  for (const provider of ["codex", "antigravity"] as const) {
-    const command = provider === "codex" ? localCodexCommand() : localAntigravityCommand();
+  for (const provider of ["codex", "antigravity", "claude-code", "gemini-cli"] as const) {
+    const command = providerCommand(provider);
     const [desktop, cli] = await Promise.all([
       desktopState(provider),
       command
@@ -187,6 +206,7 @@ export async function diagnoseTeamChat() {
       unknown: catalog.chatUnknown,
     };
     const statusCopy = {
+      configured: catalog.chatConfigured,
       authenticated: catalog.chatAuthenticated,
       signedOut: catalog.chatSignedOut,
       unsupported: catalog.chatUnsupported,
@@ -194,9 +214,19 @@ export async function diagnoseTeamChat() {
     };
     console.info(
       translate("chatDiagnosis", {
-        provider: provider === "codex" ? "Codex / ChatGPT" : "Antigravity",
+        provider: {
+          codex: "Codex / ChatGPT",
+          antigravity: "Antigravity",
+          "claude-code": "Claude Code",
+          "gemini-cli": "Gemini CLI",
+        }[provider],
         desktop: desktopCopy[desktop],
-        command: provider === "codex" ? "codex" : "agy",
+        command: {
+          codex: "codex",
+          antigravity: "agy",
+          "claude-code": "claude",
+          "gemini-cli": "gemini",
+        }[provider],
         status:
           provider === "codex" && cli === "signedOut"
             ? catalog.chatCodexLoginUnknown

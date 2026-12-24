@@ -19,7 +19,7 @@
   "imageProposalArguments": "team propose-image requires a record ID, an HTTPS image URL, and a handoff task ID or --source-message-id.",
   "imageSearchName": "team find-image requires a record name.",
   "imageRestoreId": "team propose-image-restore requires an operation ID.",
-  "chatPreset": "Choose codex-local, codex or antigravity with --auto-reply for chat-probe, chat-listen or chat-connect only. Do not combine with --runner-config.",
+  "chatPreset": "Choose codex-local, codex, antigravity, claude-code or gemini-cli with --auto-reply for chat-probe, chat-listen or chat-connect only. Do not combine with --runner-config.",
   "extraTeamArguments": "This team command does not accept extra arguments.",
   "proposedGoal": "team propose-goal requires a new project goal.",
   "connectActions": "connect requires pair, start, status, revoke, install, or uninstall.",

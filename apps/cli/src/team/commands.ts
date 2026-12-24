@@ -59,11 +59,16 @@ export async function teamCommand(
       throw new Error(catalog.chatDirectoryUsed);
     if (values.server) teamOrigin(values.server);
     // Verify the local adapter before asking for a single-use pairing code.
-    await localChatAdapter(values["runner-config"], values["auto-reply"]).prepare(
-      new AbortController().signal,
-    );
+    const adapter = localChatAdapter(values["runner-config"], values["auto-reply"]);
+    await adapter.prepare(new AbortController().signal);
     const connection = await pairTeamConnection(home, values);
-    return listenTeamChat(connection, values["runner-config"], !!values.once, values["auto-reply"]);
+    return listenTeamChat(
+      connection,
+      values["runner-config"],
+      !!values.once,
+      values["auto-reply"],
+      adapter,
+    );
   }
   const connection = readTeamConnection(home);
   if (action === "review-diff")

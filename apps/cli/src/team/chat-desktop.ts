@@ -30,13 +30,20 @@ export function macCodexCommand(searchPath: string, roots: string[]) {
 
 export function localAntigravityCommand(searchPath = process.env.PATH ?? "", home = homedir()) {
   if (process.platform === "win32") return "agy";
+  return namedCommand("agy", searchPath, home);
+}
+export function namedCommand(
+  name: "agy" | "claude" | "gemini",
+  searchPath = process.env.PATH ?? "",
+  home = homedir(),
+) {
   return [
     ...searchPath.split(delimiter).filter(isAbsolute),
     join(home, ".local", "bin"),
     "/opt/homebrew/bin",
     "/usr/local/bin",
   ]
-    .map((dir) => join(dir, "agy"))
+    .map((dir) => join(dir, name))
     .find(executable);
 }
 

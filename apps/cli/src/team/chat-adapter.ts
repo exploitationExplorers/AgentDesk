@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { z } from "zod";
 import {
+  TeamLocalChatPreset,
   TeamChatDefaultTimeoutMs,
   TeamChatTimeoutMs,
   TeamChatTimeouts,
@@ -13,9 +14,14 @@ import { cliTranslation } from "../i18n/i18n.js";
 import { isolatedAntigravity } from "./chat-antigravity.js";
 import { ChatProbeError, listenerFailure } from "./chat-diagnostics.js";
 import { localCodexOptions } from "./chat-codex.js";
-import { localAntigravityCommand, localCodexCommand } from "./chat-desktop.js";
+import { isolatedTarget } from "./chat-isolated-provider.js";
 import { runProcess } from "./chat-process.js";
-import { checkProvider, providerInvocation, type ChatProvider } from "./chat-provider.js";
+import {
+  providerCommand,
+  checkProvider,
+  providerInvocation,
+  type ChatProvider,
+} from "./chat-provider.js";
 
 const executable = z
   .string()
@@ -37,7 +43,7 @@ const ChatConfig = z.discriminatedUnion("adapter", [
   }),
   z.strictObject({
     ...common,
-    adapter: z.enum(["codex", "codex-local", "antigravity"]),
+    adapter: TeamLocalChatPreset,
     command: executable.optional(),
     model: z
       .string()
@@ -79,10 +85,11 @@ export function localChatAdapter(
   const { catalog } = cliTranslation("team-command");
   const provider: ChatProvider | undefined =
     "args" in config ? undefined : config.adapter === "codex-local" ? "codex" : config.adapter;
-  const command =
-    config.command ?? (provider === "codex" ? localCodexCommand() : localAntigravityCommand());
-  const unavailable =
-    provider === "antigravity"
+  const command = config.command ?? (provider && providerCommand(provider));
+  const isolated = provider === "claude-code" || provider === "gemini-cli";
+  const unavailable = isolated
+    ? catalog.chatIsolatedUnavailable
+    : provider === "antigravity"
       ? catalog.chatAntigravityUnavailable
       : catalog.chatProviderUnavailable;
   if (!command) throw new ChatProbeError("cli_missing", unavailable);
@@ -100,13 +107,14 @@ export function localChatAdapter(
         "args" in config
           ? { args: config.args, input: prompt, decode: (output: string) => output, limit: 16384 }
           : providerInvocation(
-              config.adapter === "antigravity" ? "antigravity" : "codex",
+              config.adapter === "codex-local" ? "codex" : config.adapter,
               prompt,
               config.model,
               localOptions,
             );
-      const target =
-        provider === "antigravity"
+      const target: { command: string; args: string[]; env?: NodeJS.ProcessEnv } = isolated
+        ? isolatedTarget(provider, command, cwd, invocation.args)
+        : provider === "antigravity"
           ? wrapAntigravity(command, invocation.args)
           : { command, args: invocation.args };
       const result = await runProcess(
@@ -118,12 +126,20 @@ export function localChatAdapter(
         cwd,
         {
           classifyFailure: !!provider,
-          isolatedHome: provider === "antigravity" && process.platform !== "darwin",
+          isolatedHome: isolated || (provider === "antigravity" && process.platform !== "darwin"),
+          providerEnv: target.env,
         },
       );
       if (result.code !== 0)
         throw new ChatProbeError(result.failure ?? "probe_failed", "CHAT_PROVIDER_EXECUTION");
       const reply = invocation.decode(result.output).trim();
+      const secret =
+        provider === "claude-code"
+          ? process.env.ANTHROPIC_API_KEY
+          : provider === "gemini-cli"
+            ? process.env.GEMINI_API_KEY
+            : undefined;
+      if (secret?.trim() && reply.includes(secret.trim())) throw new Error("CHAT_CONTENT");
       if (!reply || reply.length > 4000 || teamExecutionText(reply) !== reply)
         throw new Error("CHAT_CONTENT");
       return reply;
@@ -141,7 +157,7 @@ export function localChatAdapter(
       if (!provider || ready) return;
       if (config.adapter !== "codex-local") {
         const status = await checkProvider(provider, command, signal);
-        if (status !== "authenticated")
+        if (status !== "authenticated" && status !== "configured")
           throw new ChatProbeError(
             status === "signedOut"
               ? "auth_required"
@@ -151,7 +167,7 @@ export function localChatAdapter(
             unavailable,
           );
       }
-      if (config.adapter === "codex-local" || preset) {
+      if (isolated || config.adapter === "codex-local" || preset) {
         try {
           const answer = await invoke(
             "Reply with exactly AGENTDESK_OK and nothing else. Do not use tools.",
@@ -165,12 +181,13 @@ export function localChatAdapter(
       }
       ready = true;
     },
-    review: provider
-      ? async (input, signal) => {
-          if (!ready) throw new Error(unavailable);
-          return invoke(`${catalog.diffPrompt}\n${input}`, signal, config.timeouts?.reviewMs);
-        }
-      : undefined,
+    review:
+      provider && !isolated
+        ? async (input, signal) => {
+            if (!ready) throw new Error(unavailable);
+            return invoke(`${catalog.diffPrompt}\n${input}`, signal, config.timeouts?.reviewMs);
+          }
+        : undefined,
     async respond(message, signal, timeouts = config.timeouts) {
       if (provider && !ready) throw new Error(unavailable);
       const input = JSON.stringify({

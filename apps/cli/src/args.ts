@@ -1,3 +1,4 @@
+import { TeamLocalChatPreset } from "@agentdesk/shared";
 import { parseArgs } from "node:util";
 import { cliTranslation } from "./i18n/i18n.js";
 import { THEME_PALETTES, type ThemePalette } from "./preferences.js";
@@ -131,7 +132,7 @@ function validateTeamAction(positionals: string[], values: CliValues, copy: Argu
     (preset !== undefined &&
       (!["chat-probe", "chat-listen", "chat-connect"].includes(action) ||
         values["runner-config"] !== undefined ||
-        !["codex-local", "codex", "antigravity"].includes(preset)))
+        !TeamLocalChatPreset.safeParse(preset).success))
   )
     throw new Error(catalog.chatPreset);
   validateTeamPositionals(positionals, values, copy);

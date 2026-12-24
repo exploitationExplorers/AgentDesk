@@ -10,7 +10,12 @@ export function runProcess(
   signal: AbortSignal,
   limit = 16_384,
   cwd = tmpdir(),
-  options: { captureHelp?: boolean; classifyFailure?: boolean; isolatedHome?: boolean } = {},
+  options: {
+    captureHelp?: boolean;
+    classifyFailure?: boolean;
+    isolatedHome?: boolean;
+    providerEnv?: NodeJS.ProcessEnv;
+  } = {},
 ): Promise<{ code: number | null; output: string; failure?: ReturnType<typeof providerFailure> }> {
   signal.throwIfAborted();
   return new Promise((resolve, reject) => {
@@ -27,6 +32,7 @@ export function runProcess(
       env.XDG_CONFIG_HOME = cwd;
       env.APPDATA = cwd;
       env.LOCALAPPDATA = cwd;
+      Object.assign(env, options.providerEnv);
     }
     const child = spawn(command, args, {
       cwd,
