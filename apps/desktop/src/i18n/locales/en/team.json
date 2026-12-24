@@ -1294,6 +1294,29 @@
       "replyingTo": "Replying to {{name}} #{{seq}}"
     }
   },
+  "collab": {
+    "enable": "Draft → Review → Revise",
+    "hint": "The reviewer receives the request and draft. The original Agent gets the review for one revision. Up to 3 replies in 15 minutes may use model quota. Both clients must support this workflow.",
+    "stop": "Stop collaboration",
+    "title": "Agent collaboration",
+    "draft": "Draft",
+    "review": "Review",
+    "revise": "Revise",
+    "active": "In progress",
+    "completed": "Completed",
+    "cancelled": "Cancelled",
+    "failed": "Failed",
+    "expired": "Expired",
+    "tooLong": "Message exceeds the 4000-character limit.",
+    "jump": "Jump to {{stage}}",
+    "reason": {
+      "stopped": "Stopped by a team member.",
+      "revoked": "A participant lost access.",
+      "deadline": "The 15-minute limit was reached.",
+      "provider_failed": "An Agent could not finish its reply.",
+      "room_full": "The room reached its message limit."
+    }
+  },
   "review": {
     "selector": "Review with",
     "none": "No review",

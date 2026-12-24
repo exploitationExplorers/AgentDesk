@@ -47,7 +47,11 @@ export function TeamChatDeliveries({
   const canRepeat =
     canManage && !message.deliveryReview && message.authorKind === "human" && options.length > 0;
   const canCorrect =
-    canManage && message.authorKind === "human" && !message.taskId && !message.deliveryReview;
+    canManage &&
+    message.authorKind === "human" &&
+    !message.taskId &&
+    !message.deliveryReview &&
+    !message.workflow;
   const originalId = message.supersedesMessageId;
 
   return (
@@ -170,18 +174,22 @@ export function TeamChatDeliveries({
               </button>
             ) : null}
 
-            {canManage && status !== "replied" && status !== "cancelled" && (
-              <button
-                type="button"
-                disabled={discussion.cancelling}
-                className="inline-flex items-center gap-1 border-l border-border pl-2 font-medium text-danger hover:underline disabled:opacity-50"
-                aria-label={t("delivery.stopName", { name: label })}
-                onClick={() => discussion.cancel({ messageId: message.id, connectionId })}
-              >
-                <Square size={10} fill="currentColor" aria-hidden="true" />
-                {t("delivery.stop")}
-              </button>
-            )}
+            {canManage &&
+              !message.workflow &&
+              !message.workflowId &&
+              status !== "replied" &&
+              status !== "cancelled" && (
+                <button
+                  type="button"
+                  disabled={discussion.cancelling}
+                  className="inline-flex items-center gap-1 border-l border-border pl-2 font-medium text-danger hover:underline disabled:opacity-50"
+                  aria-label={t("delivery.stopName", { name: label })}
+                  onClick={() => discussion.cancel({ messageId: message.id, connectionId })}
+                >
+                  <Square size={10} fill="currentColor" aria-hidden="true" />
+                  {t("delivery.stop")}
+                </button>
+              )}
           </div>
         );
       })}

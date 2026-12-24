@@ -7,6 +7,7 @@ import {
   type TeamChatGraph,
 } from "./team-chat-graph";
 import { TeamChatReviewer } from "./TeamChatReviewer";
+import { TeamChatCollaborationOption } from "./TeamChatCollaboration";
 import type { useTeamDiscussion } from "./use-team-discussion";
 
 interface TeamChatComposerProps {
@@ -155,6 +156,18 @@ export function TeamChatComposer({ data, graph, discussion }: TeamChatComposerPr
                 disabled={sending}
               />
             )}
+            {discussion.canReview && discussion.reviewConnectionId && (
+              <TeamChatCollaborationOption
+                enabled={discussion.collaboration}
+                setEnabled={discussion.setCollaboration}
+                sending={sending}
+              />
+            )}
+            {discussion.tooLong && (
+              <span role="alert" className="text-xs text-danger">
+                {t("collab.tooLong")}
+              </span>
+            )}
             <button
               type="button"
               aria-pressed={broadcastAgents}
@@ -213,7 +226,7 @@ export function TeamChatComposer({ data, graph, discussion }: TeamChatComposerPr
             type="submit"
             aria-label={t("page.sendMessage")}
             title={t("chat.composer.shortcutHint")}
-            disabled={sending || !draft.trim()}
+            disabled={sending || !draft.trim() || discussion.tooLong}
             className="motion-safe:transition-transform motion-safe:hover:scale-105"
           >
             <ArrowUp size={19} aria-hidden="true" />

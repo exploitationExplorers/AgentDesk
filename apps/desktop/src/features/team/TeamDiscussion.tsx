@@ -75,6 +75,8 @@ export function TeamDiscussion({
     (messageId: string) => {
       const target = graph.messagesById.get(messageId);
       if (!target) return false;
+      if (target.workflowId)
+        return owner || graph.messagesById.get(target.workflowId)?.authorId === data.me.id;
       const targetTrail = graph.trailByMessageId.get(messageId);
       return (
         (target.authorId === data.me.id && target.authorKind === "human") ||

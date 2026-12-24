@@ -1,4 +1,8 @@
-import type { TeamDetail, TeamMessageInput } from "@agentdesk/shared";
+import {
+  TeamChatWorkflowContentLimit,
+  type TeamDetail,
+  type TeamMessageInput,
+} from "@agentdesk/shared";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { teamRequest } from "./team-api";
@@ -14,7 +18,13 @@ export function useTeamDiscussion(
   const [mentions, changeMentions] = useState<string[]>([]);
   const [mentionConnectionIds, changeConnections] = useState<string[]>([]);
   const [broadcastAgents, changeBroadcast] = useState(false);
-  const [reviewConnectionId, setReviewConnectionId] = useState("");
+  const [reviewConnectionId, changeReviewer] = useState("");
+  const [collaboration, setCollaboration] = useState(false);
+  const workflowRetry = useRef<{ key: string; requestId: string } | undefined>(undefined);
+  function setReviewConnectionId(value: string) {
+    changeReviewer(value);
+    setCollaboration(false);
+  }
   useEffect(() => {
     if (
       reviewConnectionId &&
@@ -29,6 +39,8 @@ export function useTeamDiscussion(
   }, [members, reviewConnectionId]);
   const canReview =
     !reply && !broadcastAgents && !mentions.length && mentionConnectionIds.length === 1;
+  const workflowEnabled = Boolean(canReview && reviewConnectionId && collaboration);
+  const tooLong = workflowEnabled && draft.trim().length > TeamChatWorkflowContentLimit;
   // Changing the audience invalidates consent to share the original with a reviewer.
   function resetReviewOnChange<Value>(update: (value: Value) => void) {
     return (value: Value) => {
@@ -42,6 +54,8 @@ export function useTeamDiscussion(
   const setBroadcastAgents = resetReviewOnChange<boolean>(changeBroadcast);
   const bottom = useRef<HTMLDivElement>(null);
   const send = useMutation({
+    retry: false,
+    networkMode: workflowEnabled ? "always" : "online",
     mutationFn: ({ content, requestId }: { content: string; requestId: string }) =>
       teamRequest("/messages", sessionToken, {
         content,
@@ -50,9 +64,11 @@ export function useTeamDiscussion(
         mentionIds: mentions,
         ...(mentionConnectionIds.length ? { mentionConnectionIds } : {}),
         ...(canReview && reviewConnectionId ? { reviewConnectionId } : {}),
+        ...(workflowEnabled ? { workflowTemplate: "draft-review-revise" } : {}),
         ...(broadcastAgents ? { broadcastAgents: true } : {}),
       }),
     onSuccess: () => {
+      workflowRetry.current = undefined;
       setDraft("");
       setReply(undefined);
       setMentions([]);
@@ -92,8 +108,14 @@ export function useTeamDiscussion(
   };
   const submitDraft = () => {
     const content = draft.trim();
-    if (!content || send.isPending) return;
-    send.mutate({ content, requestId: crypto.randomUUID() });
+    if (!content || send.isPending || tooLong) return;
+    const key = JSON.stringify([content, mentionConnectionIds, reviewConnectionId]);
+    const requestId =
+      workflowEnabled && workflowRetry.current?.key === key
+        ? workflowRetry.current.requestId
+        : crypto.randomUUID();
+    workflowRetry.current = workflowEnabled ? { key, requestId } : undefined;
+    send.mutate({ content, requestId });
   };
 
   return {
@@ -110,6 +132,9 @@ export function useTeamDiscussion(
     canReview,
     reviewConnectionId,
     setReviewConnectionId,
+    collaboration,
+    setCollaboration,
+    tooLong,
     bottom,
     sending: send.isPending,
     error: send.error ?? cancel.error,

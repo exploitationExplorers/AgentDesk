@@ -6,6 +6,7 @@ import { TeamAgentIcon } from "./command/TeamAgentIcon";
 import { ImportReceipt } from "./imports/ImportReceipt";
 import { TeamChatCompareCard } from "./TeamChatCompareCard";
 import { TeamChatDeliveries } from "./TeamChatDeliveries";
+import { TeamChatCollaboration } from "./TeamChatCollaboration";
 import { TeamChatQuotePreview } from "./TeamChatQuotePreview";
 import { TeamChatHandoffTrail } from "./TeamChatTrail";
 import { TeamChatWorkstream, type WorkstreamMemoryStatus } from "./TeamChatWorkstream";
@@ -283,6 +284,20 @@ export function TeamChatMessageItem({
             onOpenTask={onOpenTask}
             memoryByTask={memoryByTask}
             onOpenMemory={onOpenMemory}
+          />
+        )}
+        {message.workflow && (
+          <TeamChatCollaboration
+            workflow={message.workflow}
+            canManage={canManage}
+            jump={onJumpToMessage}
+            cancel={() =>
+              discussion.cancel({
+                messageId: message.id,
+                connectionId: message.workflow!.steps[0]!.connectionId,
+              })
+            }
+            cancelling={discussion.cancelling}
           />
         )}
         <TeamChatDeliveries

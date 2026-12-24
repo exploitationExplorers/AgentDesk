@@ -1294,6 +1294,29 @@
       "replyingTo": "回复 {{name}} #{{seq}}"
     }
   },
+  "collab": {
+    "enable": "起草 → 复核 → 修订",
+    "hint": "复核方收到原始需求和初稿，复核意见返回起草方修订一次。15 分钟内最多 3 条回复，可能消耗模型额度。双方客户端均需支持此流程。",
+    "stop": "中止协作",
+    "title": "Agent 协作",
+    "draft": "起草",
+    "review": "复核",
+    "revise": "修订",
+    "active": "进行中",
+    "completed": "已完成",
+    "cancelled": "已取消",
+    "failed": "失败",
+    "expired": "已过期",
+    "tooLong": "内容不能超过 4000 字。",
+    "jump": "跳转到{{stage}}",
+    "reason": {
+      "stopped": "成员已中止协作。",
+      "revoked": "参与者的授权已失效。",
+      "deadline": "已达到 15 分钟时限。",
+      "provider_failed": "Agent 未能完成回复。",
+      "room_full": "群消息数量已达上限。"
+    }
+  },
   "review": {
     "selector": "复核 Agent",
     "none": "不复核",
