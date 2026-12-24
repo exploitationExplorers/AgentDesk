@@ -17,6 +17,7 @@ import type { TeamCommandPlanner } from "../../services/team-command-planner";
 import type { TeamService, TeamActor } from "../../services/team";
 import { teamOperationRoutes } from "./team-operations";
 import { teamKnowledgeRoutes } from "./team-knowledge";
+import { teamChatRoutes } from "./team-chat";
 import { streamTeamExecution } from "../team-execution-sse";
 
 const executionCursor = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -181,7 +182,13 @@ export function teamRoutes(
   );
   app.post("/invites", async (c) => c.json(await service.invite(c.get("actor")), 201));
   app.post("/invites/revoke", async (c) => c.json(await service.revokeInvites(c.get("actor"))));
-  app.post("/pairing-code", async (c) => c.json(await service.pairCode(c.get("actor")), 201));
+  app.post("/pairing-code", async (c) => {
+    const body = await c.req.text();
+    return c.json(await service.pairCode(c.get("actor"), body ? JSON.parse(body) : {}), 201);
+  });
+  app.post("/connections/:id/revoke", async (c) =>
+    c.json(await service.connections.revoke(c.get("actor"), z.uuid().parse(c.req.param("id")))),
+  );
   app.post("/members/:id/revoke", async (c) => {
     const input = z
       .strictObject({ connectionOnly: z.boolean().default(false) })
@@ -215,9 +222,7 @@ export function teamRoutes(
       await options.planner.propose(c.get("actor"), await c.req.json(), c.req.raw.signal),
     );
   });
-  app.post("/messages", async (c) =>
-    c.json(await service.message(c.get("actor"), await c.req.json()), 201),
-  );
+  app.route("/", teamChatRoutes(service));
   app.post("/repositories", async (c) =>
     c.json(await service.addRepository(c.get("actor"), await c.req.json()), 201),
   );

@@ -1,4 +1,5 @@
 import {
+  teamWorkerCandidates,
   repositoryCapabilities,
   repositoryWorkerAvailable,
   TeamCapability,
@@ -22,14 +23,16 @@ Return exactly one JSON object. For a direct answer or clarification use {"kind"
 export function runnerSnapshot({ room, members, tasks }: TeamDetail) {
   const now = Date.now();
   const repositories = teamRepositories(room);
-  const connected = members.filter(
-    (member) =>
-      member.connectedAt &&
-      member.executor &&
-      member.mount?.active !== false &&
-      (!member.mount || member.mount.surface === "code") &&
-      teamCan(room, member, "runner"),
-  );
+  const connected = members
+    .flatMap((member) => teamWorkerCandidates(member, now))
+    .filter(
+      (member) =>
+        member.connectedAt &&
+        member.executor &&
+        member.mount?.active !== false &&
+        (!member.mount || member.mount.surface === "code") &&
+        teamCan(room, member, "runner"),
+    );
   const online = connected.filter((member) => {
     const age = member.workerSeenAt ? now - Date.parse(member.workerSeenAt) : Infinity;
     return age >= 0 && age < 15_000;
@@ -51,6 +54,8 @@ export function runnerSnapshot({ room, members, tasks }: TeamDetail) {
               openTasks: tasks.filter(
                 (task) =>
                   task.assigneeId === member.id &&
+                  (!task.assignedConnectionId ||
+                    task.assignedConnectionId === member.assignedConnectionId) &&
                   (task.status === "running" || task.status === "queued"),
               ).length,
             },

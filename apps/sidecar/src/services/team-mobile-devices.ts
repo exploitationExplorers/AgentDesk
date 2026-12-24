@@ -14,6 +14,8 @@ export interface TeamCredential {
   id: string;
   roomId: string;
   memberId?: string;
+  connectionId?: string;
+  replaceConnectionId?: string;
   kind: "invite" | "pair" | "human" | "agent" | "mobile-pair" | "mobile";
   expiresAt: number;
   device?: TeamMobileDevice;

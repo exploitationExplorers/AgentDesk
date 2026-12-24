@@ -16,6 +16,8 @@ export type RoomRecord = {
   messages: TeamMessage[];
   tasks: LeasedTask[];
   receipts: Record<string, { fingerprint: string; messageId: string }>;
+  chatRecipients?: Record<string, string[]>;
+  chatDispatches?: Record<string, string[]>;
   planReceipts?: Record<string, { fingerprint: string; taskIds: string[] }>;
 };
 export type TeamActor = {
@@ -23,5 +25,6 @@ export type TeamActor = {
   memberId: string;
   kind: "human" | "agent";
   credentialId?: string;
+  connectionId?: string;
   deviceId?: string;
 };

@@ -176,3 +176,110 @@ it("binds checks to the right checkout and gates downstream work on a reviewed d
     database.close();
   }
 });
+
+it("pins parallel work to individual connections through retries, revocation and reassignment", async () => {
+  const database = openDatabase(":memory:");
+  try {
+    const service = new TeamService(database.db);
+    const session = await service.create({
+      ownerName: "Lead",
+      name: "Shop",
+      goal: "Checkout",
+      repository: "https://example.test/web.git",
+      baseRevision: "a".repeat(40),
+    });
+    const owner = await service.authenticate(session.token);
+    async function connect(name: string) {
+      const { code } = await service.pairCode(owner);
+      return service.authenticate((await service.pair({ code, name })).token);
+    }
+    const api = await connect("Codex");
+    const web = await connect("Gemini");
+    const heartbeat = (tool: string) => ({
+      capabilities: { runnerVersion: "1", executorKind: "custom", tools: [tool, "unit"] },
+    });
+    await service.claim(api, heartbeat("api"));
+    await service.claim(web, heartbeat("web"));
+    const source = await service.message(owner, {
+      requestId: randomUUID(),
+      content: "Align checkout",
+    });
+    const detail = await service.detail(owner);
+    const [repository] = teamRepositories(detail.room);
+    const matches = matchTeamSteps(
+      [repository!, repository!],
+      detail.members,
+      [],
+      Date.now(),
+      (position) => ({ requiredTool: position ? "unit" : "api" }),
+    );
+    expect(matches.get(0)?.assignedConnectionId).toBe(api.connectionId);
+    expect(matches.get(1)?.assignedConnectionId).toBe(web.connectionId);
+    const assignments = [0, 1].map((position) => ({
+      assigneeId: owner.memberId,
+      title: `Part ${position}`,
+      instructions: source.content,
+      acceptance: ["Pass"],
+      requiredCheck: "unit",
+      matchedExecutor: matches.get(position)?.executor,
+      assignedConnectionId: matches.get(position)?.assignedConnectionId,
+    }));
+    const plan = { requestId: randomUUID(), sourceMessageId: source.id, assignments };
+    const notifications: number[] = [];
+    const unsubscribe = service.chat.subscribe(owner.roomId, () => notifications.push(1));
+    await expect(
+      service.confirmTaskPlan(owner, {
+        ...plan,
+        assignments: [
+          assignments[0],
+          { ...assignments[1], assignedConnectionId: api.connectionId },
+        ],
+      }),
+    ).rejects.toThrow("TEAM_WORKER_CHANGED");
+    expect(notifications).toHaveLength(0);
+    const [first, second] = await service.confirmTaskPlan(owner, plan);
+    await service.confirmTaskPlan(owner, plan);
+    expect(notifications).toHaveLength(1);
+    unsubscribe();
+    for (const task of [first!, second!])
+      await service.control(owner, task.id, { action: "accept" });
+    const frontend = await service.claim(web, heartbeat("web"));
+    expect(frontend?.task.id).toBe(second!.id);
+    expect(frontend?.task).not.toHaveProperty("assignedConnectionId");
+    const backend = await service.claim(api, heartbeat("api"));
+    expect(backend?.task.id).toBe(first!.id);
+    await service.submit(web, second!.id, {
+      lease: frontend!.lease,
+      delivery: {
+        revision: "c".repeat(40),
+        summary: "Layout",
+        checks: [{ name: "unit", exitCode: 0 }],
+      },
+    });
+    await service.review(owner, second!.id, { action: "revise", note: "Improve layout" });
+    await service.control(owner, second!.id, { action: "accept" });
+    await service.connections.revoke(owner, web.connectionId!);
+    const replacement = await connect("Gemini");
+    expect(await service.claim(replacement, heartbeat("web"))).toBeNull();
+    expect((await service.detail(owner)).tasks[1]?.status).toBe("blocked");
+    await expect(service.control(owner, second!.id, { action: "retry" })).rejects.toThrow(
+      "TEAM_WORKER_CHANGED",
+    );
+    await expect(
+      service.reassignTask(owner, second!.id, {
+        assigneeId: owner.memberId,
+        assignedConnectionId: web.connectionId,
+      }),
+    ).rejects.toThrow("TEAM_WORKER_CHANGED");
+    const rerouted = await service.reassignTask(owner, second!.id, {
+      assigneeId: owner.memberId,
+      assignedConnectionId: replacement.connectionId,
+    });
+    expect(rerouted.assignedConnectionId).toBe(replacement.connectionId);
+    expect(await service.claim(replacement, heartbeat("web"))).toBeNull();
+    await service.control(owner, second!.id, { action: "accept" });
+    expect((await service.claim(replacement, heartbeat("web")))?.task.attempt).toBe(2);
+  } finally {
+    database.close();
+  }
+});

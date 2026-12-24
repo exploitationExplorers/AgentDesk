@@ -22,9 +22,10 @@ export function teamMemoryRoutes(service: TeamService) {
   app.post("/memory/reminders/decisions", async (c) =>
     c.json(await service.knowledge.decideReminder(c.get("actor"), await c.req.json())),
   );
-  app.get("/memory/experience", async (c) =>
-    c.json(await service.knowledge.experienceQueue(c.get("actor"))),
-  );
+  app.get("/memory/experience", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await service.knowledge.experienceQueue(c.get("actor"), c.req.query()));
+  });
   app.post("/memory/experience/preview", async (c) =>
     c.json(await service.knowledge.previewExperience(c.get("actor"), await c.req.json())),
   );

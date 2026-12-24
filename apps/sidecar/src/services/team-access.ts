@@ -3,6 +3,7 @@ import {
   ErrorCode,
   positiveTeamGrant,
   teamCan,
+  teamCanRunCode,
   type TeamAccessChange,
   type TeamSurfaceCheck,
   type TeamCapability,
@@ -12,6 +13,7 @@ import {
   type TeamOperationInput,
   type TeamMessage,
 } from "@agentdesk/shared";
+import { cancelDiffReviews } from "./team-chat-deliveries";
 import { appendTeamMessage } from "./team-discussion";
 import { blockAssignedTasks, type LeasedTask } from "./team-task-lease";
 
@@ -39,7 +41,10 @@ export function operationCapability(input: TeamOperation | TeamOperationInput): 
   if (!environment) throw new AppError(ErrorCode.Forbidden, "TEAM_ENVIRONMENT_REQUIRED");
   return orderCapability(environment);
 }
-export function changeTeamAccess(record: AccessRecord, change: TeamAccessChange) {
+export function changeTeamAccess(
+  record: AccessRecord & { messages: TeamMessage[] },
+  change: TeamAccessChange,
+) {
   const policy = (record.room.access ??= { revision: 0, rules: [] });
   if (policy.revision !== change.revision)
     throw new AppError(ErrorCode.Conflict, "TEAM_POLICY_CHANGED");
@@ -70,17 +75,16 @@ export function changeTeamAccess(record: AccessRecord, change: TeamAccessChange)
       member.mount = change.mount;
     }
   }
+  const disabledConnections = new Set<string>();
   for (const member of record.members) {
-    if (
-      teamCan(record.room, member, "runner") &&
-      (!member.mount || (member.mount.active && member.mount.surface === "code"))
-    )
-      continue;
+    if (teamCanRunCode(record.room, member)) continue;
+    for (const connection of member.connections ?? []) disabledConnections.add(connection.id);
     blockAssignedTasks(record.tasks, member.id, "TEAM_RUNNER_DISABLED");
     for (const task of record.tasks)
       if (task.assigneeId === member.id && task.status === "queued")
         task.executionRequestedAt = undefined;
   }
+  cancelDiffReviews(record.messages, disabledConnections);
   return ++policy.revision;
 }
 

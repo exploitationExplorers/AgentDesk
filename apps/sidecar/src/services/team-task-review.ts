@@ -2,6 +2,8 @@ import {
   AppError,
   ErrorCode,
   teamDeliveryChecksPassed,
+  teamRevisionEvidence,
+  type TeamMessage,
   type TeamReviewInput,
   type TeamTask,
 } from "@agentdesk/shared";
@@ -13,8 +15,18 @@ export function applyTeamTaskReview(
   task: ReviewableTask,
   input: TeamReviewInput,
   tasks: readonly TeamTask[],
+  messages: readonly TeamMessage[],
 ): void {
   assertExpectedDelivery(task, input.expectedDelivery);
+  if (
+    input.evidenceMessageId &&
+    (input.action !== "revise" ||
+      !input.expectedDelivery ||
+      !teamRevisionEvidence(task, messages).some(
+        (message) => message.id === input.evidenceMessageId,
+      ))
+  )
+    throw new AppError(ErrorCode.Conflict, "TEAM_REVIEW_EVIDENCE_UNAVAILABLE");
   if (task.status === "approved" || task.status === "cancelled")
     throw new AppError(ErrorCode.Conflict, "已结束的任务不能修改，请创建后续任务");
   if (input.operationsHandoff && (input.action !== "approve" || task.kind !== "integrate"))

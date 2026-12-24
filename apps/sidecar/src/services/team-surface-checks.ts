@@ -89,6 +89,8 @@ export class TeamSurfaceChecks {
     const surface = member.mount?.surface;
     if (
       actor.kind !== "agent" ||
+      !actor.connectionId ||
+      member.connections?.[0]?.id !== actor.connectionId ||
       !surface ||
       surface === "code" ||
       !member.mount?.active ||

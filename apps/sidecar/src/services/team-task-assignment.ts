@@ -5,6 +5,7 @@ import {
   PrimaryTeamRepositoryId,
   TeamTaskInput,
   teamRepositories,
+  teamWorkerCandidates,
   teamCan,
   repositoryWorkerAvailable,
   type TeamMember,
@@ -26,8 +27,13 @@ type TaskAssignmentRecord = {
   planReceipts?: Record<string, PlanReceipt>;
 };
 
-export function assignTeamTask(record: TaskAssignmentRecord, input: TeamTaskInput): TeamTask {
-  if (!record.members.some((member) => member.id === input.assigneeId && !member.revoked)) {
+export function assignTeamTask(
+  record: TaskAssignmentRecord,
+  input: TeamTaskInput,
+  matchedExecutor?: string,
+): TeamTask {
+  const member = record.members.find((item) => item.id === input.assigneeId && !item.revoked);
+  if (!member) {
     throw new AppError(ErrorCode.BadRequest, messages.assigneeOutsideProject);
   }
   if (record.tasks.length >= 200) {
@@ -45,6 +51,22 @@ export function assignTeamTask(record: TaskAssignmentRecord, input: TeamTaskInpu
   const repository = teamRepositories(record.room).find((binding) => binding.id === repositoryId);
   if (!repository) throw new AppError(ErrorCode.BadRequest, messages.repositoryOutsideProject);
 
+  let assignedConnectionId = input.assignedConnectionId;
+  if (assignedConnectionId || matchedExecutor) {
+    const now = Date.now();
+    const matches = teamWorkerCandidates(member, now).filter(
+      (candidate) =>
+        (!assignedConnectionId || candidate.assignedConnectionId === assignedConnectionId) &&
+        (!matchedExecutor || candidate.executor === matchedExecutor) &&
+        repositoryWorkerAvailable(candidate, repositoryId, now, {
+          requiredTool: input.requiredCheck,
+        }),
+    );
+    // Legacy plans carry only a label. Never guess between two identically named workers.
+    if (!teamCan(record.room, member, "runner") || matches.length !== 1)
+      throw new AppError(ErrorCode.Conflict, "TEAM_WORKER_CHANGED");
+    assignedConnectionId = matches[0]?.assignedConnectionId;
+  }
   const dependsOn = [...new Set(input.dependsOn)];
   const dependencies = dependsOn.map((id) => {
     const dependency = record.tasks.find((task) => task.id === id);
@@ -57,6 +79,7 @@ export function assignTeamTask(record: TaskAssignmentRecord, input: TeamTaskInpu
   const createdAt = new Date().toISOString();
   const task: TeamTask = {
     ...input,
+    assignedConnectionId,
     dependsOn,
     id,
     roomId: record.id,
@@ -102,21 +125,6 @@ export function assignTeamTaskPlan(record: TaskAssignmentRecord, plan: TeamTaskP
   // The caller holds the room transaction and only persists after every assignment succeeds.
   const tasks: TeamTask[] = [];
   for (const { prerequisitePositions, matchedExecutor, ...assignment } of plan.assignments) {
-    // A replay reads its receipt even after the worker has gone offline.
-    if (matchedExecutor) {
-      const member = record.members.find((candidate) => candidate.id === assignment.assigneeId);
-      const repositoryId = assignment.repositoryId ?? PrimaryTeamRepositoryId;
-      if (
-        !member ||
-        !teamCan(record.room, member, "runner") ||
-        member.executor !== matchedExecutor ||
-        !repositoryWorkerAvailable(member, repositoryId, Date.now(), {
-          requiredTool: assignment.requiredCheck,
-        })
-      ) {
-        throw new AppError(ErrorCode.Conflict, "TEAM_WORKER_CHANGED");
-      }
-    }
     const prerequisites = prerequisitePositions.map((position) => {
       const prerequisite = tasks[position];
       if (!prerequisite) {
@@ -130,7 +138,7 @@ export function assignTeamTaskPlan(record: TaskAssignmentRecord, plan: TeamTaskP
       sourceMessageId: plan.sourceMessageId,
       dependsOn,
     });
-    tasks.push(assignTeamTask(record, input));
+    tasks.push(assignTeamTask(record, input, matchedExecutor));
   }
   (record.planReceipts ??= {})[plan.requestId] = {
     fingerprint,

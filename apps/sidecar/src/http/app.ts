@@ -24,6 +24,8 @@ import {
   type TeamPlannerConfigRecord,
 } from "../services/team-planner-config";
 import { teamRoutes } from "./routes/team";
+import { teamLocalAgentRoutes } from "./routes/team-local-agents";
+import { TeamLocalAgentManager } from "../services/team-local-agent-manager";
 import { cliMonitorRoutes } from "./routes/cli-monitor";
 import { deployRoutes } from "./routes/deploy";
 import { feedRoutes } from "./routes/feed";
@@ -152,6 +154,8 @@ export function createApp(container: Container, options: { webRoot?: string } = 
   app.post("/api/team/rooms", async (c) =>
     c.json(await container.team.create(await c.req.json(), c.req.raw.signal), 201),
   );
+  const teamLocalAgents = new TeamLocalAgentManager(config.dataDir, container.shutdownSignal);
+  app.route("/api/team/local-agents", teamLocalAgentRoutes(teamLocalAgents));
   app.route("/api", sessionHubRoutes(container));
   app.route("/api", sessionWorkbenchRoutes(container));
   app.route("/api", autoloopRoutes(container));

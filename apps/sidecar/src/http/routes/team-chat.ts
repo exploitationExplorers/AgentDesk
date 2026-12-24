@@ -1,0 +1,39 @@
+import { Hono } from "hono";
+import { z } from "zod";
+import type { TeamService, TeamActor } from "../../services/team";
+import { streamTeamChat } from "../team-chat-sse";
+
+export function teamChatRoutes(service: TeamService) {
+  const app = new Hono<{ Variables: { actor: TeamActor } }>();
+  app.get("/chat/events", (c) => streamTeamChat(c, service, c.get("actor")));
+  app.post("/chat/cancel", async (c) =>
+    c.json(await service.chat.cancel(c.get("actor"), await c.req.json())),
+  );
+  app.post("/chat/progress", async (c) =>
+    c.json(await service.chat.progress(c.get("actor"), await c.req.json())),
+  );
+  app.post("/chat/review-diff", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await service.chat.reviewDiff(c.get("actor"), await c.req.json()));
+  });
+  app.post("/chat/inbox", async (c) =>
+    c.json(await service.chat.read(c.get("actor"), await c.req.json())),
+  );
+  app.post("/chat/reply", async (c) =>
+    c.json(await service.chat.reply(c.get("actor"), await c.req.json())),
+  );
+  app.post("/messages", async (c) =>
+    c.json(await service.message(c.get("actor"), await c.req.json()), 201),
+  );
+  app.post("/tasks/:id/opinions", async (c) =>
+    c.json(
+      await service.chat.requestOpinion(
+        c.get("actor"),
+        z.uuid().parse(c.req.param("id")),
+        await c.req.json(),
+      ),
+      201,
+    ),
+  );
+  return app;
+}

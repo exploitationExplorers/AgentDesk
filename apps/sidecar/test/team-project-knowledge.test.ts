@@ -1,9 +1,13 @@
+import { randomUUID } from "node:crypto";
+import { Collection } from "../src/db/collection";
+import type { RoomRecord } from "../src/services/team-room-record";
 import {
   TeamMobileSession,
   TeamMemoryBrief,
   TeamMemoryGraph,
   TeamExperienceReceipt,
   TeamExperienceQueue,
+  TeamExperienceIndex,
   TeamExperienceComparison,
   ProjectKnowledgeEntry,
   type ProjectKnowledgeConflictRecord,
@@ -661,6 +665,57 @@ it("reconstructs conflicts against historical versions and withholds later decis
     expect((await replay(3)).edges).toEqual([]);
   } finally {
     vi.useRealTimers();
+    fixture.close();
+  }
+});
+
+it("retrieves old experience by version without sending review text to the chat index", async () => {
+  const fixture = teamKnowledgeFixture();
+  try {
+    const { request } = fixture;
+    const { owner, runner, identity, queue } = await deliverExperience(fixture);
+    const rooms = new Collection<RoomRecord>(fixture.database, "team_rooms");
+    const room = rooms.get(owner.room.id)!;
+    const accepted = room.tasks[0]!;
+    const newer = Array.from({ length: 24 }, (_, offset) => ({
+      ...accepted,
+      id: randomUUID(),
+      updatedAt: new Date(Date.now() + 1000 + offset).toISOString(),
+    }));
+    room.tasks.push(...newer);
+    rooms.put(room);
+    const focused = async () =>
+      TeamExperienceQueue.parse(
+        await (await request(`${queuePath}?taskId=${identity.taskId}`, owner.token)).json(),
+      );
+    const indexPath = `${queuePath}?view=status`;
+    const index = async () =>
+      TeamExperienceIndex.parse(await (await request(indexPath, owner.token)).json());
+    expect((await request(indexPath, runner.token)).status).toBe(403);
+    expect((await request(`${indexPath}&taskId=${identity.taskId}`, owner.token)).status).toBe(400);
+    expect((await queue()).drafts.map((item) => item.taskId)).not.toContain(identity.taskId);
+    expect((await focused()).drafts.at(-1)).toMatchObject(identity);
+    const pending = await index();
+    expect(pending.entries).toHaveLength(25);
+    expect(pending.entries).toContainEqual({ ...identity, status: "pending" });
+    expect(JSON.stringify(pending)).not.toContain(summary);
+    for (const task of [accepted, ...newer.slice(0, 12)]) {
+      const response = await request(`${queuePath}/review`, owner.token, {
+        ...identity,
+        taskId: task.id,
+        action: "dismiss",
+      });
+      expect(response.status).toBe(200);
+    }
+    expect((await queue()).recent.map((item) => item.taskId)).not.toContain(identity.taskId);
+    expect((await focused()).recent.at(-1)).toMatchObject({ ...identity, action: "dismiss" });
+    expect((await index()).entries).toContainEqual({ ...identity, status: "dismissed" });
+    const other = await fixture.prepareProject("Independent project");
+    expect(await (await request(indexPath, other.owner.token)).json()).toEqual({
+      roomId: other.owner.room.id,
+      entries: [],
+    });
+  } finally {
     fixture.close();
   }
 });

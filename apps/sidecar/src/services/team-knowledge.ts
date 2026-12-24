@@ -1,5 +1,6 @@
 import {
   approvedTeamSkills,
+  TeamExperienceQuery,
   ProjectKnowledgeInput,
   ProjectKnowledgeUpdate,
   teamExperienceSourcePrefix,
@@ -124,8 +125,8 @@ export class TeamKnowledge {
     return this.reminders(actor, (service) => service.decide(input));
   }
 
-  experienceQueue(actor: TeamActor) {
-    return this.experience(actor, (service) => service.queue());
+  experienceQueue(actor: TeamActor, input: unknown = {}) {
+    return this.experience(actor, (service) => service.queue(TeamExperienceQuery.parse(input)));
   }
 
   previewExperience(actor: TeamActor, input: unknown) {

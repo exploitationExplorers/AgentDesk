@@ -3,11 +3,14 @@ import {
   AppError,
   ErrorCode,
   type TeamMember,
+  type TeamDeliveryOpinionInput,
   type TeamMessage,
   type TeamMessageInput,
   type TeamTask,
+  type TeamReviewedDiff,
 } from "@agentdesk/shared";
 import type { TeamActor } from "./team";
+import { deliveryFor, initializeDeliveries, updateDelivery } from "./team-chat-deliveries";
 import legacyErrors from "./team-discussion-legacy-errors.json";
 
 interface DiscussionRecord {
@@ -15,6 +18,7 @@ interface DiscussionRecord {
   messages: TeamMessage[];
   members: TeamMember[];
   tasks: TeamTask[];
+  chatRecipients?: Record<string, string[]>;
   receipts: Record<string, { fingerprint: string; messageId: string }>;
 }
 
@@ -46,13 +50,24 @@ export function postTeamMessage(
   actor: TeamActor,
   input: TeamMessageInput,
   taskId?: string,
+  reviewedDiff?: TeamReviewedDiff,
 ): { message: TeamMessage; created: boolean } {
   if (taskId && !record.tasks.some((task) => task.id === taskId)) {
     throw new AppError(ErrorCode.NotFound, "Task not found");
   }
-  const key = `${actor.memberId}:${actor.kind}:${input.requestId}`;
+  const author =
+    actor.kind === "agent"
+      ? record.members
+          .find((member) => member.id === actor.memberId)
+          ?.connections?.find((entry) => entry.id === actor.connectionId)
+      : undefined;
+  if (actor.kind === "agent" && !author)
+    throw new AppError(ErrorCode.Forbidden, "TEAM_CONNECTION_REQUIRED");
+  // Preserve receipts for the legacy connection, whose UUID is the member UUID.
+  const identity = author && author.id !== actor.memberId ? `agent:${author.id}` : actor.kind;
+  const key = `${actor.memberId}:${identity}:${input.requestId}`;
   // Preserve the serialized input for receipts created before task follow-ups were added.
-  const payload = taskId ? { ...input, taskId } : input;
+  const payload = reviewedDiff ? { ...input, reviewedDiff } : taskId ? { ...input, taskId } : input;
   const fingerprint = createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   const receipt = record.receipts[key];
   if (receipt) {
@@ -73,14 +88,157 @@ export function postTeamMessage(
   ) {
     throw new AppError(ErrorCode.BadRequest, legacyErrors.foreignMention);
   }
+  const parent =
+    author && input.replyToId
+      ? record.messages.find((entry) => entry.id === input.replyToId)
+      : undefined;
+  if (Boolean(parent?.deliveryReview?.reviewDiff) !== Boolean(reviewedDiff))
+    throw new AppError(ErrorCode.Forbidden, "TEAM_CHAT_REVIEW_DENIED");
+  const delivery = parent && author ? deliveryFor(parent, author.id) : undefined;
+  // Both the manual message endpoint and the automatic listener must respect a stop.
+  if (delivery?.status === "cancelled") throw new AppError(ErrorCode.Conflict, "TEAM_CHAT_STOPPED");
+  const routed = routeReview(record, actor, input, parent);
+  const recipients = resolveRecipients(record, actor, routed);
   // Apply the quota only to discussion posts so system audit entries can still be recorded.
   if (record.messages.length >= 2000) {
     throw new AppError(ErrorCode.Conflict, legacyErrors.messageLimit);
   }
   const message = appendTeamMessage(record, actor.kind, actor.memberId, input.content, {
-    ...input,
+    ...routed,
     taskId,
   });
+  if (reviewedDiff) message.reviewedDiff = reviewedDiff;
+  if (author) {
+    message.authorConnectionId = author.id;
+    message.authorConnectionName = author.name;
+  }
+  if (input.broadcastAgents) message.broadcastAgents = true;
+  if (input.reviewConnectionId) message.reviewConnectionId = input.reviewConnectionId;
+  if (routed.mentionConnectionIds?.length)
+    message.mentionConnectionIds = routed.mentionConnectionIds;
+  initializeDeliveries(message, record.members, recipients);
+  if (delivery) updateDelivery(delivery, "replied");
+  (record.chatRecipients ??= {})[message.id] = recipients;
   record.receipts[key] = { fingerprint, messageId: message.id };
   return { message, created: true };
+}
+
+function routeReview(
+  record: DiscussionRecord,
+  actor: TeamActor,
+  input: TeamMessageInput,
+  parent?: TeamMessage,
+): TeamMessageInput {
+  // An independent review is addressed to one connection, even if it has a default handoff.
+  if (parent?.deliveryReview) {
+    if (!actor.connectionId || !deliveryFor(parent, actor.connectionId))
+      throw new AppError(ErrorCode.Forbidden, "TEAM_CHAT_REVIEW_DENIED");
+    if (deliveryFor(parent, actor.connectionId)?.status === "replied")
+      throw new AppError(ErrorCode.Conflict, "TEAM_CHAT_ALREADY_REPLIED");
+    return { ...input, mentionIds: [], mentionConnectionIds: [] };
+  }
+  const reviewer = input.reviewConnectionId ?? parent?.reviewConnectionId;
+  if (!reviewer) return input;
+  const available = record.members.some(
+    (member) => !member.revoked && member.connections?.some((entry) => entry.id === reviewer),
+  );
+  if (input.reviewConnectionId) {
+    if (
+      actor.kind !== "human" ||
+      input.broadcastAgents ||
+      input.replyToId ||
+      input.mentionIds.length ||
+      input.mentionConnectionIds?.length !== 1 ||
+      input.mentionConnectionIds[0] === reviewer ||
+      !available
+    )
+      throw new AppError(ErrorCode.BadRequest, "TEAM_CHAT_INVALID_REVIEW");
+    return input;
+  }
+  // The sender's selection overrides local forwarding defaults. Never substitute a new pairing.
+  const primary = actor.connectionId;
+  if (
+    !primary ||
+    !parent ||
+    parent.authorKind !== "human" ||
+    parent.mentionConnectionIds?.[0] !== primary ||
+    !deliveryFor(parent, primary)
+  )
+    throw new AppError(ErrorCode.Forbidden, "TEAM_CHAT_REVIEW_DENIED");
+  if (deliveryFor(parent, primary)?.status === "replied")
+    throw new AppError(ErrorCode.Conflict, "TEAM_CHAT_ALREADY_REPLIED");
+  return { ...input, mentionIds: [], mentionConnectionIds: available ? [reviewer] : [] };
+}
+
+// Freeze delivery at send time: pairing a new assistant must not replay old broadcasts.
+function resolveRecipients(record: DiscussionRecord, actor: TeamActor, input: TeamMessageInput) {
+  const targets = new Set(input.mentionConnectionIds);
+  const parent = record.messages.find((message) => message.id === input.replyToId);
+  const recipients: string[] = [];
+  if (actor.kind === "agent" && input.broadcastAgents)
+    throw new AppError(ErrorCode.Forbidden, "TEAM_BROADCAST_REQUIRES_HUMAN");
+  for (const member of record.members) {
+    if (member.revoked) continue;
+    for (const connection of member.connections ?? []) {
+      const direct = targets.delete(connection.id);
+      if (connection.id === actor.connectionId) continue;
+      const quoted =
+        actor.kind === "human" &&
+        parent?.authorKind === "agent" &&
+        (parent.authorConnectionId ?? parent.authorId) === connection.id;
+      if (input.broadcastAgents || direct || input.mentionIds.includes(member.id) || quoted)
+        recipients.push(connection.id);
+    }
+  }
+  if (targets.size) throw new AppError(ErrorCode.BadRequest, legacyErrors.foreignMention);
+  // One explicit handoff after a human post. Plain agent replies never bounce back.
+  if (actor.kind === "agent" && parent && parent.authorKind !== "human") return [];
+  return recipients;
+}
+
+// The room transaction commits the message, recipient snapshot and version pin together.
+export function postDeliveryOpinion(
+  record: DiscussionRecord,
+  actor: TeamActor,
+  taskId: string,
+  { requestId, connectionId, content, attempt, revision, reviewDiff }: TeamDeliveryOpinionInput,
+) {
+  const task = record.tasks.find((item) => item.id === taskId);
+  if (
+    !task ||
+    task.status !== "submitted" ||
+    task.attempt !== attempt ||
+    task.delivery?.revision !== revision ||
+    !task.runnerConnectionId ||
+    task.runnerConnectionId === connectionId
+  )
+    throw new AppError(ErrorCode.Conflict, "TEAM_DELIVERY_REVIEW_UNAVAILABLE");
+  const { message, created } = postTeamMessage(
+    record,
+    actor,
+    {
+      requestId,
+      content,
+      mentionIds: [],
+      mentionConnectionIds: [connectionId],
+    },
+    taskId,
+  );
+  if (!created) {
+    if (
+      message.deliveryReview?.attempt !== attempt ||
+      message.deliveryReview.revision !== revision ||
+      message.deliveryReview.reviewDiff !== reviewDiff
+    )
+      throw new AppError(ErrorCode.Conflict, "TEAM_DELIVERY_REVIEW_UNAVAILABLE");
+    return { message, created };
+  }
+  const pending = record.messages.some((item) => {
+    if (item.taskId !== taskId || item.deliveryReview?.attempt !== attempt) return false;
+    const status = deliveryFor(item, connectionId)?.status;
+    return status === "queued" || status === "running";
+  });
+  if (pending) throw new AppError(ErrorCode.Conflict, "TEAM_DELIVERY_REVIEW_PENDING");
+  message.deliveryReview = { attempt, revision, ...(reviewDiff && { reviewDiff }) };
+  return { message, created };
 }

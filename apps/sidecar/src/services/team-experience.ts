@@ -5,6 +5,8 @@ import {
   teamDeliveryChecksPassed,
   teamExperienceSourcePrefix,
   TeamExperienceQueue,
+  TeamExperienceIndex,
+  type TeamExperienceQuery,
   TeamExperienceReceipt,
   TeamExperiencePreview,
   TeamExperienceReview,
@@ -121,6 +123,14 @@ function compareText(content: string, existing: string) {
   } as const;
 }
 
+// Keep the default queue bounded while allowing a deep link to an older decision.
+function queueWindow<T extends { taskId: string }>(items: T[], limit: number, taskId?: string) {
+  const page = items.slice(0, limit);
+  if (!taskId || page.some((item) => item.taskId === taskId)) return page;
+  const target = items.find((item) => item.taskId === taskId);
+  return target ? [...page.slice(0, limit - 1), target] : page;
+}
+
 export class TeamExperience {
   constructor(
     private readonly record: RoomRecord,
@@ -128,7 +138,7 @@ export class TeamExperience {
     private readonly decisions: AsyncDocumentRepository<StoredDecision>,
   ) {}
 
-  async queue() {
+  async queue(query: TeamExperienceQuery = {}) {
     const decisions = (await this.decisions.list()).filter(
       ({ receipt }) => receipt.roomId === this.record.id,
     );
@@ -143,10 +153,30 @@ export class TeamExperience {
     const recent = decisions
       .map((item) => item.receipt)
       .sort((left, right) => right.reviewedAt.localeCompare(left.reviewedAt));
+    // Chat only needs version pins and decisions, never draft contents or reviewer notes.
+    if (query.view === "status") {
+      return TeamExperienceIndex.parse({
+        roomId: this.record.id,
+        entries: [
+          ...pending.map(({ taskId, attempt, revision }) => ({
+            taskId,
+            attempt,
+            revision,
+            status: "pending",
+          })),
+          ...recent.map(({ taskId, attempt, revision, action }) => ({
+            taskId,
+            attempt,
+            revision,
+            status: action === "approve" ? "approved" : "dismissed",
+          })),
+        ],
+      });
+    }
     return TeamExperienceQueue.parse({
       total: pending.length,
-      drafts: pending.slice(0, 20),
-      recent: recent.slice(0, 10),
+      drafts: queueWindow(pending, 20, query.taskId),
+      recent: queueWindow(recent, 10, query.taskId),
     });
   }
 

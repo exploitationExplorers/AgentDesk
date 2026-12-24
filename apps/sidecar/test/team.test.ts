@@ -514,7 +514,7 @@ it("断线租约过期后不自动重跑，旧进度与旧交付不能污染重�
 it("撤销/重新配对立即使旧凭证失效，已经认证的在途请求也不能再领取", async () => {
   const { root, friend, human, bot, agent } = await fixture();
   await task(root, friend.member.id);
-  const code = await service.pairCode(human);
+  const code = await service.pairCode(human, { replaceConnectionId: bot.connectionId });
   await service.pair({ code: code.code, name: "新 Agent" });
   await expect(service.authenticate(agent.token)).rejects.toThrow("失效");
   await expect(service.claim(bot)).rejects.toThrow("撤销或过期");
@@ -584,9 +584,10 @@ it("拒绝针对旧执行次数或不同提交的验收，即使更新后的交�
 
   expect((await approve({ attempt: first.attempt, revision })).status).toBe(409);
   expect((await approve({ attempt: second.attempt, revision: "c".repeat(40) })).status).toBe(409);
-  expect((await service.detail(root)).tasks.find((item) => item.id === assignedTask.id)).toEqual(
-    second,
-  );
+  expect((await service.detail(root)).tasks.find((item) => item.id === assignedTask.id)).toEqual({
+    ...second,
+    runnerConnectionId: bot.connectionId,
+  });
   expect((await approve({ attempt: second.attempt, revision })).status).toBe(200);
   expect(
     (await service.detail(root)).tasks.find((item) => item.id === assignedTask.id)?.status,
@@ -701,7 +702,7 @@ it("只刷新匹配仓库的执行器心跳，重新配对或撤权后清除仓�
     [binding.id]: now(),
   });
 
-  const ticket = await service.pairCode(human);
+  const ticket = await service.pairCode(human, { replaceConnectionId: bot.connectionId });
   const replacement = await service.pair({ code: ticket.code, name: "新执行器" });
   await expect(service.claim(bot, checkout)).rejects.toThrow("撤销");
   expect((await readMember()).workerRepositorySeenAt).toBeUndefined();

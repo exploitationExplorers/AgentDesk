@@ -98,7 +98,7 @@ export class TeamExecutionHistory {
   /** The caller holds the room transaction and has validated the active worker lease. */
   async append(
     roomId: string,
-    task: { id: string; attempt: number },
+    task: { id: string; attempt: number; runnerConnectionId?: string },
     entries: readonly TeamExecutionInput[],
   ): Promise<number> {
     const history: TeamExecutionRecord = (await this.load(roomId, task.id)) ?? {
@@ -115,6 +115,7 @@ export class TeamExecutionHistory {
       recordedIds.add(entry.id);
       history.entries.push({
         ...entry,
+        ...(task.runnerConnectionId && { connectionId: task.runnerConnectionId }),
         text,
         seq: ++history.sequence,
         attempt: task.attempt,

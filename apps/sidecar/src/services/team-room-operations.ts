@@ -1,3 +1,4 @@
+import { currentConnection, refreshMember } from "./team-agent-connections";
 import legacy from "./team-operation-legacy-messages.json";
 import { randomUUID } from "node:crypto";
 import { AppError, ErrorCode, type TeamMember } from "@agentdesk/shared";
@@ -72,7 +73,8 @@ export function createRoomOperations({
       heartbeat: async (actor) => {
         const { record, me } = await access(actor);
         // Observers do not advertise a code repository or claim development work.
-        me.workerSeenAt = new Date().toISOString();
+        currentConnection(me, actor).workerSeenAt = new Date().toISOString();
+        refreshMember(me);
         await put(record);
       },
       receipt: async (actor, operation, sourceId, check) => {
