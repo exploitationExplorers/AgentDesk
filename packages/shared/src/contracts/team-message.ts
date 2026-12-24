@@ -1,6 +1,8 @@
 import { TeamReviewedDiff } from "./team-diff-review";
 import { z } from "zod";
 import { TeamChatDelivery } from "./team-agent";
+import { TeamChatKnowledgeMode } from "./team-chat-knowledge";
+export * from "./team-chat-knowledge";
 import {
   TeamChatWorkflow,
   TeamChatWorkflowStage,
@@ -20,6 +22,7 @@ export const TeamMessageInput = z.strictObject({
   broadcastAgents: z.literal(true).optional(),
   reviewConnectionId: z.uuid().optional(),
   workflowTemplate: TeamChatWorkflowTemplate.optional(),
+  knowledgeMode: TeamChatKnowledgeMode.optional(),
   mentionIds: z.array(Id).max(30).default([]),
 });
 export type TeamMessageInput = z.infer<typeof TeamMessageInput>;
