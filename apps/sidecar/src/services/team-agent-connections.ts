@@ -4,6 +4,7 @@ import {
   AppError,
   ErrorCode,
   TeamCredentialInput,
+  teamChatListening,
   TeamPairOptions,
   type TeamAgentConnection,
   type TeamMember,
@@ -59,6 +60,7 @@ function disconnect(record: RoomRecord, member: TeamMember, connectionId: string
     );
   }
   member.connections = member.connections?.filter((entry) => entry.id !== connectionId);
+  delete record.chatListeners?.[connectionId];
   disconnectDeliveries(record, connectionId);
   blockAssignedTasks(record.tasks, member.id, "TEAM_CONNECTION_REVOKED", connectionId);
   refreshMember(member);
@@ -107,6 +109,10 @@ export class TeamAgentConnections {
       for (const connection of member.connections ?? [])
         if (Date.parse(connection.expiresAt) <= Date.now())
           disconnect(record, member, connection.id);
+        else if (connection.chatMode === "listen" && !teamChatListening(connection)) {
+          delete connection.chatMode;
+          delete connection.listenerExpiresAt;
+        }
     }
   }
 

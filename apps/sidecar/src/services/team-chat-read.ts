@@ -5,6 +5,7 @@ import {
   type TeamInboxMessage,
   type TeamMember,
 } from "@agentdesk/shared";
+import { touchListener } from "./team-chat-presence";
 import type { RoomRecord, TeamActor } from "./team-room-record";
 import { currentConnection } from "./team-agent-connections";
 import {
@@ -42,6 +43,8 @@ export async function readTeamInbox(
   const connection = currentConnection(member, actor);
   const { messages, answered, own } = addressed(record, connection.id);
   const listen = input.mode === "listen";
+  if (input.listenerId && !listen) throw new AppError(ErrorCode.BadRequest, "TEAM_LISTENER_MODE");
+  const touched = touchListener(record, connection, input.listenerId);
   const dispatched = new Set(record.chatDispatches?.[connection.id]);
   const matches = messages.filter((message) => {
     if (message.knowledgeMode) {
@@ -101,18 +104,19 @@ export async function readTeamInbox(
     dispatched.add(page[0].id);
     (record.chatDispatches ??= {})[connection.id] = [...dispatched];
   }
-  const changed =
-    cancelled ||
-    !!(listen && page.length) ||
-    connection.chatMode !== input.mode ||
-    !connection.chatSeenAt ||
-    Date.now() - Date.parse(connection.chatSeenAt) >= 5_000;
-  if (changed) {
+  const mcp =
+    !listen &&
+    !(connection.listenerExpiresAt && Date.parse(connection.listenerExpiresAt) > Date.now()) &&
+    (connection.chatMode !== "mcp" ||
+      !connection.chatSeenAt ||
+      Date.now() - Date.parse(connection.chatSeenAt) >= 5000);
+  if (mcp) {
+    connection.chatMode = "mcp";
     connection.chatSeenAt = new Date().toISOString();
-    connection.chatMode = input.mode;
   }
   return {
-    changed,
+    changed: cancelled || !!(listen && page.length) || touched || mcp,
+    claimed: listen && page.length > 0,
     cancelled,
     page: {
       roomId: record.id,

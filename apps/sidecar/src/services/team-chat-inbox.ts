@@ -1,9 +1,11 @@
+import { changeListener, requireListener, touchListener } from "./team-chat-presence";
 import type { BusinessDatabase } from "../db/business-database";
 import {
   AppError,
   ErrorCode,
   TeamDiffReviewRequest,
   TeamChatControl,
+  TeamChatListenerInput,
   TeamDeliveryOpinionInput,
   TeamChatProgress,
   TeamInboxReplyInput,
@@ -32,6 +34,7 @@ function replyTeamInbox(record: RoomRecord, member: TeamMember, actor: TeamActor
   checkScope(actor, input);
   const { messageId, content, handoffConnectionId } = input;
   const connection = currentConnection(member, actor);
+  requireListener(record, connection, input.listenerId);
   // A cancelled delivery disappears from the inbox but still has a precise conflict reason.
   const source = record.messages.find((item) => item.id === messageId);
   if (source) requireCurrentDelivery(deliveryFor(source, connection.id));
@@ -152,6 +155,22 @@ export class TeamChatInbox {
     this.notify(actor.roomId);
     return result;
   }
+  async listener(actor: TeamActor, raw: unknown) {
+    const input = TeamChatListenerInput.parse(raw);
+    checkScope(actor, input);
+    return this.business
+      .transaction(async () => {
+        const { record, me } = await this.access(actor);
+        const result = changeListener(
+          record,
+          currentConnection(me, actor),
+          input.action === "stop" ? input.listenerId : undefined,
+        );
+        await this.save(record);
+        return result;
+      })
+      .immediate();
+  }
   async progress(actor: TeamActor, raw: unknown) {
     const input = TeamChatProgress.parse(raw);
     checkScope(actor, input);
@@ -159,6 +178,7 @@ export class TeamChatInbox {
       .transaction(async () => {
         const { record, me } = await this.access(actor);
         const connection = currentConnection(me, actor);
+        requireListener(record, connection, input.listenerId);
         const message = record.messages.find((item) => item.id === input.messageId);
         if (!message || !record.chatDispatches?.[connection.id]?.includes(message.id))
           throw new AppError(ErrorCode.Forbidden, "TEAM_CHAT_NOT_CLAIMED");
@@ -176,10 +196,10 @@ export class TeamChatInbox {
         }
         if (message.deliveryReview?.reviewDiff && !input.failed)
           diffReviewContext(record, connection.id, message.id, "running");
-        if (input.failed || Date.now() - Date.parse(delivery.updatedAt) >= 5000) {
+        const touched = !input.failed && touchListener(record, connection, input.listenerId);
+        if (touched || input.failed || Date.now() - Date.parse(delivery.updatedAt) >= 5000) {
           if (input.failed) failWorkflow(record, message);
           updateDelivery(delivery, input.failed ? "failed" : "running");
-          connection.chatSeenAt = delivery.updatedAt;
           await this.save(record);
         }
         return { active: !input.failed };
@@ -192,7 +212,7 @@ export class TeamChatInbox {
     const result = await this.business
       .transaction(async () => {
         const { record, me } = await this.access(actor);
-        const { changed, page, cancelled } = await readTeamInbox(
+        const { changed, page, cancelled, claimed } = await readTeamInbox(
           record,
           me,
           actor,
@@ -203,9 +223,7 @@ export class TeamChatInbox {
         if (changed) await this.save(record);
         return {
           page,
-          claimed:
-            cancelled ||
-            (page.messages.length > 0 && currentConnection(me, actor).chatMode === "listen"),
+          claimed: cancelled || claimed,
         };
       })
       .immediate();

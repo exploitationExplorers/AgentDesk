@@ -10,6 +10,9 @@ export function teamChatRoutes(service: TeamService) {
   app.post("/chat/cancel", async (c) =>
     c.json(await service.chat.cancel(c.get("actor"), await c.req.json())),
   );
+  app.post("/chat/listener", async (c) =>
+    c.json(await service.chat.listener(c.get("actor"), await c.req.json())),
+  );
   app.post("/chat/progress", async (c) =>
     c.json(await service.chat.progress(c.get("actor"), await c.req.json())),
   );
