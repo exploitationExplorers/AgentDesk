@@ -1294,6 +1294,19 @@
       "replyingTo": "Replying to {{name}} #{{seq}}"
     }
   },
+  "chatKnowledge": {
+    "label": "Attach approved knowledge",
+    "off": "Off",
+    "index": "Titles and versions",
+    "summary": "Short excerpts",
+    "denied": "Access denied or revoked. Both you and the Agent’s owner need project knowledge access.",
+    "title": "Share project knowledge?",
+    "target": "Send to {{name}}",
+    "warning": "This Agent’s model will receive up to 3 approved entries for this message only. Excerpts are limited to 480 characters each. The reply is visible to the entire room. The attachment won’t be forwarded.",
+    "cancel": "Cancel",
+    "confirm": "Share and send",
+    "failed": "Could not attach knowledge. Check permissions and matching approved entries, or select Off to send only your message."
+  },
   "collab": {
     "enable": "Draft → Review → Revise",
     "hint": "The reviewer receives the request and draft. The original Agent gets the review for one revision. Up to 3 replies in 15 minutes may use model quota. Both clients must support this workflow.",

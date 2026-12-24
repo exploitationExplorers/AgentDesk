@@ -6,6 +6,7 @@ import {
   truncateMessageExcerpt,
   type TeamChatGraph,
 } from "./team-chat-graph";
+import { TeamChatKnowledgeOption } from "./TeamChatKnowledgeOption";
 import { TeamChatReviewer } from "./TeamChatReviewer";
 import { TeamChatCollaborationOption } from "./TeamChatCollaboration";
 import type { useTeamDiscussion } from "./use-team-discussion";
@@ -163,6 +164,13 @@ export function TeamChatComposer({ data, graph, discussion }: TeamChatComposerPr
                 sending={sending}
               />
             )}
+            {discussion.knowledgeVisible && (
+              <TeamChatKnowledgeOption
+                {...discussion.knowledgeOption}
+                target={graph.recipients.find((o) => o.id === mentionConnectionIds[0])?.label ?? ""}
+                sending={sending}
+              />
+            )}
             {discussion.tooLong && (
               <span role="alert" className="text-xs text-danger">
                 {t("collab.tooLong")}
@@ -226,7 +234,7 @@ export function TeamChatComposer({ data, graph, discussion }: TeamChatComposerPr
             type="submit"
             aria-label={t("page.sendMessage")}
             title={t("chat.composer.shortcutHint")}
-            disabled={sending || !draft.trim() || discussion.tooLong}
+            disabled={sending || !draft.trim() || discussion.tooLong || discussion.invalidKnowledge}
             className="motion-safe:transition-transform motion-safe:hover:scale-105"
           >
             <ArrowUp size={19} aria-hidden="true" />

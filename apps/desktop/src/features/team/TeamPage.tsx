@@ -90,7 +90,7 @@ function TeamWorkspace({
     setShared({ kind, roomId: session.room.id, memberId: session.member.id });
     setModal("share");
   };
-  const discussion = useTeamDiscussion(session?.token, detail.refetch, detail.data?.members);
+  const discussion = useTeamDiscussion(session?.token, detail.refetch, detail.data);
   const data = detail.data;
   const taskSource = data?.messages.find((message) => message.id === taskSourceId);
   const owner = data?.me.role === "owner";

@@ -1,17 +1,20 @@
 import {
   TeamChatWorkflowContentLimit,
+  teamCan,
+  type TeamChatKnowledgeMode,
   type TeamDetail,
   type TeamMessageInput,
 } from "@agentdesk/shared";
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { teamRequest } from "./team-api";
 
 export function useTeamDiscussion(
   sessionToken: string | undefined,
   refreshRoom: () => Promise<unknown>,
-  members: TeamDetail["members"] | undefined,
+  room: TeamDetail | undefined,
 ) {
+  const members = room?.members;
   // Keep the draft in the room page lifecycle while its discussion tab is hidden.
   const [draft, setDraft] = useState("");
   const [reply, changeReply] = useState<string>();
@@ -20,11 +23,21 @@ export function useTeamDiscussion(
   const [broadcastAgents, changeBroadcast] = useState(false);
   const [reviewConnectionId, changeReviewer] = useState("");
   const [collaboration, setCollaboration] = useState(false);
-  const workflowRetry = useRef<{ key: string; requestId: string } | undefined>(undefined);
-  function setReviewConnectionId(value: string) {
-    changeReviewer(value);
-    setCollaboration(false);
-  }
+  const [knowledgeMode, selectKnowledge] = useState<TeamChatKnowledgeMode | "">("");
+  const [confirmation, setConfirmation] = useState<{ key: string; revoked?: boolean }>();
+  const changeKnowledge = useCallback((value: TeamChatKnowledgeMode | "") => {
+    selectKnowledge(value);
+    setConfirmation(undefined);
+  }, []);
+  const sendRetry = useRef<{ key: string; requestId: string } | undefined>(undefined);
+  const setReviewConnectionId = useCallback(
+    (value: string) => {
+      changeKnowledge("");
+      changeReviewer(value);
+      setCollaboration(false);
+    },
+    [changeKnowledge],
+  );
   useEffect(() => {
     if (
       reviewConnectionId &&
@@ -36,11 +49,33 @@ export function useTeamDiscussion(
       )
     )
       setReviewConnectionId("");
-  }, [members, reviewConnectionId]);
+  }, [members, reviewConnectionId, setReviewConnectionId]);
   const canReview =
     !reply && !broadcastAgents && !mentions.length && mentionConnectionIds.length === 1;
   const workflowEnabled = Boolean(canReview && reviewConnectionId && collaboration);
-  const tooLong = workflowEnabled && draft.trim().length > TeamChatWorkflowContentLimit;
+  const knowledgeVisible = canReview && !reviewConnectionId;
+  const target = members?.find((m) => m.connections?.some((c) => c.id === mentionConnectionIds[0]));
+  const allowed = Boolean(
+    knowledgeVisible &&
+    room &&
+    target &&
+    teamCan(room.room, room.me, "knowledge") &&
+    teamCan(room.room, target, "knowledge"),
+  );
+  const key = JSON.stringify([
+    draft.trim(),
+    mentionConnectionIds,
+    reviewConnectionId,
+    knowledgeMode,
+  ]);
+  const invalidKnowledge = !!knowledgeMode && (!allowed || !!confirmation?.revoked);
+  useEffect(() => {
+    if (!invalidKnowledge || confirmation?.revoked) return;
+    if (confirmation?.key === key) setConfirmation({ key, revoked: true });
+    else changeKnowledge("");
+  }, [invalidKnowledge, confirmation, key, changeKnowledge]);
+  const tooLong =
+    (workflowEnabled || !!knowledgeMode) && draft.trim().length > TeamChatWorkflowContentLimit;
   // Changing the audience invalidates consent to share the original with a reviewer.
   function resetReviewOnChange<Value>(update: (value: Value) => void) {
     return (value: Value) => {
@@ -55,20 +90,10 @@ export function useTeamDiscussion(
   const bottom = useRef<HTMLDivElement>(null);
   const send = useMutation({
     retry: false,
-    networkMode: workflowEnabled ? "always" : "online",
-    mutationFn: ({ content, requestId }: { content: string; requestId: string }) =>
-      teamRequest("/messages", sessionToken, {
-        content,
-        requestId,
-        replyToId: reply,
-        mentionIds: mentions,
-        ...(mentionConnectionIds.length ? { mentionConnectionIds } : {}),
-        ...(canReview && reviewConnectionId ? { reviewConnectionId } : {}),
-        ...(workflowEnabled ? { workflowTemplate: "draft-review-revise" } : {}),
-        ...(broadcastAgents ? { broadcastAgents: true } : {}),
-      }),
+    networkMode: workflowEnabled || knowledgeMode ? "always" : "online",
+    mutationFn: (input: TeamMessageInput) => teamRequest("/messages", sessionToken, input),
     onSuccess: () => {
-      workflowRetry.current = undefined;
+      sendRetry.current = undefined;
       setDraft("");
       setReply(undefined);
       setMentions([]);
@@ -106,16 +131,31 @@ export function useTeamDiscussion(
     setMentionConnectionIds([connectionId]);
     document.getElementById("team-draft")?.focus();
   };
-  const submitDraft = () => {
+  const submitDraft = (confirmed = false) => {
     const content = draft.trim();
-    if (!content || send.isPending || tooLong) return;
-    const key = JSON.stringify([content, mentionConnectionIds, reviewConnectionId]);
+    if (!content || send.isPending || tooLong || invalidKnowledge) return;
+    if (confirmed && (!knowledgeMode || confirmation?.key !== key)) return;
+    if (knowledgeMode && !confirmed) {
+      setConfirmation({ key });
+      return;
+    }
+    setConfirmation(undefined);
     const requestId =
-      workflowEnabled && workflowRetry.current?.key === key
-        ? workflowRetry.current.requestId
+      (workflowEnabled || knowledgeMode) && sendRetry.current?.key === key
+        ? sendRetry.current.requestId
         : crypto.randomUUID();
-    workflowRetry.current = workflowEnabled ? { key, requestId } : undefined;
-    send.mutate({ content, requestId });
+    sendRetry.current = workflowEnabled || knowledgeMode ? { key, requestId } : undefined;
+    send.mutate({
+      content,
+      requestId,
+      replyToId: reply,
+      mentionIds: mentions,
+      ...(mentionConnectionIds.length ? { mentionConnectionIds } : {}),
+      ...(canReview && reviewConnectionId ? { reviewConnectionId } : {}),
+      ...(knowledgeMode ? { knowledgeMode } : {}),
+      ...(workflowEnabled ? { workflowTemplate: "draft-review-revise" } : {}),
+      ...(broadcastAgents ? { broadcastAgents: true } : {}),
+    });
   };
 
   return {
@@ -134,10 +174,25 @@ export function useTeamDiscussion(
     setReviewConnectionId,
     collaboration,
     setCollaboration,
+    knowledgeVisible,
+    invalidKnowledge,
+    knowledgeOption: {
+      mode: knowledgeMode,
+      change: changeKnowledge,
+      allowed: allowed && !confirmation?.revoked,
+      confirming: !!knowledgeMode && confirmation?.key === key,
+      cancel: () => (invalidKnowledge ? changeKnowledge("") : setConfirmation(undefined)),
+      confirm: () => submitDraft(true),
+      failed:
+        send.isError &&
+        !!knowledgeMode &&
+        send.variables?.knowledgeMode === knowledgeMode &&
+        sendRetry.current?.key === key,
+    },
     tooLong,
     bottom,
     sending: send.isPending,
-    error: send.error ?? cancel.error,
+    error: (send.variables?.knowledgeMode ? undefined : send.error) ?? cancel.error,
     correct,
     cancel: cancel.mutate,
     cancelling: cancel.isPending,
