@@ -1,3 +1,4 @@
+import { teamChatListening } from "@agentdesk/shared";
 import { Search, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { TeamAgentIcon } from "./command/TeamAgentIcon";
@@ -39,14 +40,13 @@ export function TeamChatPresenceBar({
     >
       <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {connections.map(({ connection, member }) => {
-          const busy = busyIds.has(connection.id);
+          const busy = teamChatListening(connection) && busyIds.has(connection.id);
           const selected = selectedIds.has(connection.id);
-          const modeKey =
-            connection.chatMode === "listen"
-              ? "live"
-              : connection.chatMode === "mcp"
-                ? "mcp"
-                : "paired";
+          const modeKey = teamChatListening(connection)
+            ? "live"
+            : connection.chatMode === "mcp"
+              ? "mcp"
+              : "paired";
           const dotClass = busy
             ? "bg-brand motion-safe:animate-pulse"
             : modeKey === "live"

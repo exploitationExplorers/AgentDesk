@@ -1,3 +1,4 @@
+import { teamChatListening } from "@agentdesk/shared";
 import { ClipboardList, CornerUpLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TeamDetail, TeamMessage } from "@agentdesk/shared";
@@ -151,7 +152,13 @@ export function TeamChatMessageItem({
           ) : null}
           {isAgent && authorConnection?.chatMode ? (
             <span className="rounded-md border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-muted">
-              {t(authorConnection.chatMode === "listen" ? "chat.reach.live" : "chat.reach.mcp")}
+              {t(
+                teamChatListening(authorConnection)
+                  ? "chat.reach.live"
+                  : authorConnection.chatMode === "mcp"
+                    ? "chat.reach.mcp"
+                    : "chat.reach.paired",
+              )}
             </span>
           ) : null}
           {!isSystem ? (

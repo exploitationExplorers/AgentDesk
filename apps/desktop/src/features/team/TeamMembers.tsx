@@ -1,3 +1,4 @@
+import { teamChatListening } from "@agentdesk/shared";
 import type { TeamDetail, TeamRepositoryInput } from "@agentdesk/shared";
 import { useTranslation } from "react-i18next";
 import { isTeamHost } from "./team-api";
@@ -80,7 +81,7 @@ export function TeamMembers({
                         date: new Date(connection.connectedAt).toLocaleString(i18n.language),
                       }),
                     ];
-                    if (connection.chatMode === "listen") {
+                    if (teamChatListening(connection)) {
                       statusParts.push(t("page.chatModeListen"));
                     } else if (connection.chatMode === "mcp") {
                       statusParts.push(t("page.chatModeMcp"));
