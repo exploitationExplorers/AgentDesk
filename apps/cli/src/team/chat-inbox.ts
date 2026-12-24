@@ -2,6 +2,7 @@ import {
   TeamChatProgressResult,
   type TeamReviewedDiff,
   TeamInboxPage,
+  TeamInboxKnowledge,
   TeamMessage,
   teamExecutionText,
 } from "@agentdesk/shared";
@@ -33,6 +34,16 @@ export async function readMentions(
   const messages = page.messages.map((message) => ({
     ...message,
     content: teamExecutionText(message.content, [token]),
+    ...(message.knowledge && {
+      knowledge: TeamInboxKnowledge.parse({
+        mode: message.knowledge.mode,
+        items: message.knowledge.items.map((item) => ({
+          ...item,
+          title: teamExecutionText(item.title, [token]),
+          ...("excerpt" in item && { excerpt: teamExecutionText(item.excerpt, [token]) }),
+        })),
+      }),
+    }),
     ...(message.workflow?.stage === "revise" && {
       workflow: {
         stage: "revise" as const,

@@ -60,7 +60,9 @@ async function dispatch(
     await stopHeartbeat();
     active.throwIfAborted();
     const handoff =
-      message.authorKind === "human" && !message.workflow ? adapter.handoffConnectionId : undefined;
+      message.authorKind === "human" && !message.workflow && !message.knowledge
+        ? adapter.handoffConnectionId
+        : undefined;
     try {
       await replyToMention(connection, message.id, content, active, handoff);
     } catch (error) {
@@ -74,7 +76,15 @@ async function dispatch(
     return true;
   } catch (error) {
     // The replacement may already be queued even when the SSE notification was lost.
-    if (stopped || (error instanceof TeamRequestError && error.replyConflict)) return true;
+    if (stopped) return true;
+    if (error instanceof TeamRequestError && error.replyConflict) {
+      // Approval may change between the last heartbeat and posting the receipt.
+      if (error.replyConflict === "TEAM_CHAT_KNOWLEDGE_CLOSED" && page.supportsProgress)
+        await reportChatProgress(connection, message.id, true, AbortSignal.timeout(1200)).catch(
+          () => undefined,
+        );
+      return true;
+    }
     if (permanent(heartbeatError)) throw heartbeatError;
     if (page.supportsProgress) {
       await reportChatProgress(connection, message.id, true, AbortSignal.timeout(1200)).catch(

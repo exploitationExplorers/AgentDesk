@@ -12,7 +12,7 @@ import { localChatAdapter } from "../src/team/chat-adapter.js";
 import type { TeamInboxMessage } from "@agentdesk/shared";
 
 import { providerInvocation } from "../src/team/chat-provider.js";
-import { startChatHeartbeat } from "../src/team/chat-inbox.js";
+import { readMentions, startChatHeartbeat } from "../src/team/chat-inbox.js";
 import { listenTeamChat } from "../src/team/chat-listener.js";
 
 function fixture(t: TestContext, provider: "codex" | "antigravity", signedIn = true) {
@@ -64,6 +64,37 @@ const message: TeamInboxMessage = {
   answered: false,
   truncated: false,
 };
+
+test("filters the local connection credential from knowledge titles and excerpts", async (t) => {
+  const scope = { memberId: randomUUID(), roomId: randomUUID(), connectionId: randomUUID() };
+  const token = randomUUID();
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      ...scope,
+      after: 1,
+      more: false,
+      messages: [
+        {
+          ...message,
+          knowledge: {
+            mode: "summary",
+            items: [
+              { title: "Plan " + token, version: 1, excerpt: "Monday " + token, truncated: false },
+            ],
+          },
+        },
+      ],
+    }),
+  );
+  const result = await readMentions(
+    { ...scope, token, server: "http://localhost" },
+    0,
+    true,
+    new AbortController().signal,
+  );
+  assert.ok(!JSON.stringify(result).includes(token));
+  assert.ok(JSON.stringify(result).includes("Monday"));
+});
 
 for (const provider of ["codex", "antigravity"] as const) {
   const options = { skip: process.platform === "win32" };

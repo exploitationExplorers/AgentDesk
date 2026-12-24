@@ -11,7 +11,7 @@ import { test, type TestContext } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { z } from "zod";
-import { TeamChatWorkflowHeader } from "@agentdesk/shared";
+import { TeamChatWorkflowHeader, TeamChatKnowledgeHeader } from "@agentdesk/shared";
 import { openDatabase } from "../../sidecar/src/db/client";
 import { TeamService } from "../../sidecar/src/services/team";
 import { createTeamApp } from "../../sidecar/src/team-app";
@@ -40,6 +40,9 @@ async function setup(context: TestContext, beforeReply?: () => Promise<void>) {
       method: request.method,
       headers: {
         Authorization: request.headers.authorization ?? "",
+        ...(request.headers[TeamChatKnowledgeHeader.toLowerCase()] === "1" && {
+          [TeamChatKnowledgeHeader]: "1",
+        }),
         ...(request.headers[TeamChatWorkflowHeader.toLowerCase()] === "1" && {
           [TeamChatWorkflowHeader]: "1",
         }),
@@ -119,6 +122,36 @@ const read = (client: Client, args: Record<string, unknown> = {}) =>
   client.callTool({ name: "read_team_mentions", arguments: args });
 const reply = (client: Client, messageId: string, content: string) =>
   client.callTool({ name: "reply_team_message", arguments: { messageId, content } });
+
+test("MCP negotiates approved knowledge without sources or automatic replay", async (context) => {
+  const { service, human, paired, connect, send } = await setup(context);
+  const entry = await service.knowledge.create(human, {
+    title: "Launch",
+    source: "private-notes.md",
+    content: "Launch on Monday",
+  });
+  await service.knowledge.approve(human, entry.id, {
+    version: 1,
+    expectedLatestVersion: 1,
+    expectedReviewCount: 0,
+  });
+  const root = await service.message(human, {
+    requestId: randomUUID(),
+    content: "Launch",
+    knowledgeMode: "summary",
+    mentionConnectionIds: [paired.connectionId],
+  });
+  const client = await connect();
+  const page = JSON.stringify(body(await read(client)));
+  assert.ok(!page.includes(paired.token));
+  assert.ok(page.includes("Launch on Monday"));
+  assert.ok(!page.includes("private-notes.md"));
+  body(await reply(client, root.id, "Monday"));
+  await send("Next");
+  const next = JSON.stringify(body(await read(client, { pendingOnly: false })));
+  assert.ok(next.includes("Next"));
+  assert.doesNotMatch(next, /Monday|knowledge|Launch/);
+});
 
 test("a workflow-capable MCP client resumes only the final revision after handoff", async (context) => {
   const { service, human, paired, connect } = await setup(context);

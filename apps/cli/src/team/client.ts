@@ -10,7 +10,11 @@ import {
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { TeamChatReplyConflict, TeamChatWorkflowHeader } from "@agentdesk/shared";
+import {
+  TeamChatReplyConflict,
+  TeamChatWorkflowHeader,
+  TeamChatKnowledgeHeader,
+} from "@agentdesk/shared";
 import { z } from "zod";
 import { cliTranslation } from "../i18n/i18n.js";
 
@@ -57,7 +61,10 @@ export async function teamRequest<T>(
     redirect: "error",
     headers: {
       "Content-Type": "application/json",
-      ...(path === "/chat/inbox" && { [TeamChatWorkflowHeader]: "1" }),
+      ...(path === "/chat/inbox" && {
+        [TeamChatWorkflowHeader]: "1",
+        [TeamChatKnowledgeHeader]: "1",
+      }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: data === undefined ? undefined : JSON.stringify(data),
