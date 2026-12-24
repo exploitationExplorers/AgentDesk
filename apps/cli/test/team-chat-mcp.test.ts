@@ -11,6 +11,7 @@ import { test, type TestContext } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { z } from "zod";
+import { TeamChatWorkflowHeader } from "@agentdesk/shared";
 import { openDatabase } from "../../sidecar/src/db/client";
 import { TeamService } from "../../sidecar/src/services/team";
 import { createTeamApp } from "../../sidecar/src/team-app";
@@ -39,6 +40,9 @@ async function setup(context: TestContext, beforeReply?: () => Promise<void>) {
       method: request.method,
       headers: {
         Authorization: request.headers.authorization ?? "",
+        ...(request.headers[TeamChatWorkflowHeader.toLowerCase()] === "1" && {
+          [TeamChatWorkflowHeader]: "1",
+        }),
         "Content-Type": "application/json",
       },
       body: chunks.length ? Buffer.concat(chunks) : undefined,
@@ -115,6 +119,44 @@ const read = (client: Client, args: Record<string, unknown> = {}) =>
   client.callTool({ name: "read_team_mentions", arguments: args });
 const reply = (client: Client, messageId: string, content: string) =>
   client.callTool({ name: "reply_team_message", arguments: { messageId, content } });
+
+test("a workflow-capable MCP client resumes only the final revision after handoff", async (context) => {
+  const { service, human, paired, connect } = await setup(context);
+  const reviewer = await service.pair({
+    code: (await service.pairCode(human)).code,
+    name: "Reviewer",
+  });
+  const root = await service.message(human, {
+    requestId: randomUUID(),
+    content: "Write a plan",
+    mentionConnectionIds: [paired.connectionId],
+    reviewConnectionId: reviewer.connectionId,
+    workflowTemplate: "draft-review-revise",
+  });
+  const client = await connect();
+  const page = z.object({
+    messages: z.tuple([
+      z.object({ id: z.uuid(), workflow: z.unknown(), context: z.undefined().optional() }),
+    ]),
+  });
+  const [first] = page.parse(body(await read(client))).messages;
+  assert.deepEqual(first.workflow, { stage: "draft" });
+  const draft = z.object({ id: z.uuid() }).parse(body(await reply(client, root.id, "Initial")));
+  const feedback = await service.chat.reply(await service.authenticate(reviewer.token), {
+    roomId: human.roomId,
+    memberId: human.memberId,
+    connectionId: reviewer.connectionId,
+    messageId: draft.id,
+    content: "Shorten",
+  });
+  const resumed = await connect();
+  const [revision] = page.parse(body(await read(resumed))).messages;
+  assert.equal(revision.id, feedback.id);
+  assert.deepEqual(revision.workflow, { stage: "revise", draft: "Initial", request: root.content });
+  const result = body(await reply(resumed, feedback.id, "Final"));
+  assert.deepEqual(body(await reply(client, feedback.id, "Final")), result);
+  z.object({ messages: z.tuple([]) }).parse(body(await read(client)));
+});
 
 test("a reconnected MCP client sees only the replacement and rejects the old request ID", async (context) => {
   const { connect, send, service, human, paired } = await setup(context);

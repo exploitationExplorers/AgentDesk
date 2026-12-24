@@ -33,6 +33,13 @@ export async function readMentions(
   const messages = page.messages.map((message) => ({
     ...message,
     content: teamExecutionText(message.content, [token]),
+    ...(message.workflow?.stage === "revise" && {
+      workflow: {
+        stage: "revise" as const,
+        request: teamExecutionText(message.workflow.request, [token]),
+        draft: teamExecutionText(message.workflow.draft, [token]),
+      },
+    }),
     ...(message.originalRequest && {
       originalRequest: {
         ...message.originalRequest,

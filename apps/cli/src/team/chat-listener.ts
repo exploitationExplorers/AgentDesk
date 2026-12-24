@@ -59,7 +59,8 @@ async function dispatch(
     const content = await adapter.respond(message, active, timeouts);
     await stopHeartbeat();
     active.throwIfAborted();
-    const handoff = message.authorKind === "human" ? adapter.handoffConnectionId : undefined;
+    const handoff =
+      message.authorKind === "human" && !message.workflow ? adapter.handoffConnectionId : undefined;
     try {
       await replyToMention(connection, message.id, content, active, handoff);
     } catch (error) {

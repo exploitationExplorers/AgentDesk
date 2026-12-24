@@ -108,6 +108,18 @@ for (const provider of ["codex", "antigravity"] as const) {
       assert.ok(call.input.includes(originalRequest.content));
       assert.ok(!call.input.includes(message.id));
       assert.notEqual(call.cwd, process.cwd());
+      const workflow = { stage: "revise" as const, draft: "First draft", request: "Short plan" };
+      await adapter.respond(
+        { ...message, authorKind: "agent", content: "Shorten", workflow },
+        signal,
+      );
+      const revision = calls().at(-1)!;
+      assert.match(revision.input, /message\.workflow\.draft/);
+      const prompt: string =
+        provider === "codex" ? revision.input : JSON.parse(revision.input).message.content;
+      assert.ok(prompt.includes(JSON.stringify(workflow)));
+      assert.ok(!revision.input.includes(message.id));
+      assert.ok(!revision.args.join(" ").includes(workflow.draft));
       if (provider === "codex") {
         assert.deepEqual(call.args.slice(0, 5), [
           "--ask-for-approval",
@@ -199,9 +211,17 @@ test("routes deadlines by the scoped review envelope and keeps them outside prov
   assert.equal(await adapter.respond({ ...message, authorKind: "agent" }, signal), "OK");
   assert.equal(await adapter.respond(review, signal), "OK");
   assert.equal(await adapter.respond(review, signal, { replyMs: 2000, reviewMs: 190000 }), "OK");
+  await adapter.respond(
+    {
+      ...message,
+      authorKind: "agent",
+      workflow: { stage: "revise", request: "Plan", draft: "Draft" },
+    },
+    signal,
+  );
   assert.deepEqual(
     timers.mock.calls.map((call) => call.arguments[0]),
-    [240000, 240000, 120000, 190000],
+    [240000, 240000, 120000, 190000, 240000],
   );
 });
 
