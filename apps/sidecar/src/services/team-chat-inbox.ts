@@ -27,6 +27,7 @@ import { postDeliveryOpinion, postTeamMessage } from "./team-discussion";
 import { ChatKnowledge } from "./team-chat-knowledge";
 import type { TeamKnowledge } from "./team-knowledge";
 import { checkScope, readTeamInbox } from "./team-chat-read";
+import { failRule } from "./team-chat-rule";
 import { failWorkflow } from "./team-chat-workflow";
 
 function replyTeamInbox(record: RoomRecord, member: TeamMember, actor: TeamActor, raw: unknown) {
@@ -198,7 +199,10 @@ export class TeamChatInbox {
           diffReviewContext(record, connection.id, message.id, "running");
         const touched = !input.failed && touchListener(record, connection, input.listenerId);
         if (touched || input.failed || Date.now() - Date.parse(delivery.updatedAt) >= 5000) {
-          if (input.failed) failWorkflow(record, message);
+          if (input.failed) {
+            failWorkflow(record, message);
+            failRule(record, message);
+          }
           updateDelivery(delivery, input.failed ? "failed" : "running");
           await this.save(record);
         }
@@ -208,7 +212,14 @@ export class TeamChatInbox {
     if (input.failed) this.notify(actor.roomId);
     return result;
   }
-  async read(actor: TeamActor, raw: unknown, workflows = false, knowledge = false, cursor = false) {
+  async read(
+    actor: TeamActor,
+    raw: unknown,
+    workflows = false,
+    knowledge = false,
+    cursor = false,
+    rules = false,
+  ) {
     const result = await this.business
       .transaction(async () => {
         const { record, me } = await this.access(actor);
@@ -220,6 +231,7 @@ export class TeamChatInbox {
           workflows,
           knowledge ? new ChatKnowledge(record, this.knowledge) : undefined,
           cursor,
+          rules,
         );
         if (changed) await this.save(record);
         return {

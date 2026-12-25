@@ -13,6 +13,7 @@ import {
   type TeamChatControl,
   type TeamInboxMessage,
 } from "@agentdesk/shared";
+import { reconcileRules } from "./team-chat-rule";
 import type { RoomRecord, TeamActor } from "./team-room-record";
 import type { z } from "zod";
 
@@ -60,6 +61,7 @@ function finish(
 
 // Reconcile leases on room access, including after a restart with no in-memory timers.
 export function reconcileWorkflows(record: Room, revokedId?: string) {
+  reconcileRules(record, discussionLimit, revokedId);
   const now = Date.now();
   for (const root of record.messages) {
     const run = root.workflow;

@@ -45,12 +45,17 @@ export function TeamChatDeliveries({
   const { t } = useTranslation("team");
   if (!message.deliveries?.length) return null;
   const canRepeat =
-    canManage && !message.deliveryReview && message.authorKind === "human" && options.length > 0;
+    canManage &&
+    !message.rule &&
+    !message.deliveryReview &&
+    message.authorKind === "human" &&
+    options.length > 0;
   const canCorrect =
     canManage &&
     message.authorKind === "human" &&
     !message.taskId &&
     !message.deliveryReview &&
+    !message.rule &&
     !message.workflow;
   const originalId = message.supersedesMessageId;
 
@@ -178,6 +183,8 @@ export function TeamChatDeliveries({
             {canManage &&
               !message.workflow &&
               !message.workflowId &&
+              !message.rule &&
+              !message.ruleRootId &&
               status !== "replied" &&
               status !== "cancelled" && (
                 <button

@@ -240,7 +240,9 @@ export class TeamService {
             : record.members,
           messages: actor.deviceId
             ? record.messages.filter((message) => message.taskId)
-            : record.messages,
+            : actor.kind === "agent"
+              ? record.messages.filter((message) => !message.rule && !message.ruleRootId)
+              : record.messages,
           tasks: record.tasks.map(
             actor.kind === "agent" || actor.deviceId ? runnerTask : publicTeamTask,
           ),

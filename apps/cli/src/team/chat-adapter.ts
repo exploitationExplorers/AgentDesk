@@ -197,6 +197,7 @@ export function localChatAdapter(
               authorKind: message.authorKind,
               content: message.content,
               ...(message.knowledge && { knowledge: message.knowledge }),
+              ...(message.rule && { rule: message.rule }),
               ...(message.workflow && { workflow: message.workflow }),
               originalRequest: message.originalRequest,
               ...(message.context?.length ? { context: message.context } : {}),
@@ -204,11 +205,13 @@ export function localChatAdapter(
           : message,
       });
       try {
-        const instruction = message.knowledge
-          ? catalog.knowledgePrompt
-          : message.workflow?.stage === "revise"
-            ? catalog.revisionPrompt
-            : catalog.chatPrompt;
+        const instruction = message.rule
+          ? catalog.rulePrompt
+          : message.knowledge
+            ? catalog.knowledgePrompt
+            : message.workflow?.stage === "revise"
+              ? catalog.revisionPrompt
+              : catalog.chatPrompt;
         return await invoke(
           config.adapter === "stdio" ? input : `${instruction}\n${input}`,
           signal,

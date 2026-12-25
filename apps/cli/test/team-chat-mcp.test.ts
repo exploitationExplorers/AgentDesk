@@ -11,7 +11,11 @@ import { test, type TestContext } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { z } from "zod";
-import { TeamChatWorkflowHeader, TeamChatKnowledgeHeader } from "@agentdesk/shared";
+import {
+  TeamChatRuleHeader,
+  TeamChatWorkflowHeader,
+  TeamChatKnowledgeHeader,
+} from "@agentdesk/shared";
 import { openDatabase } from "../../sidecar/src/db/client";
 import { TeamService } from "../../sidecar/src/services/team";
 import { createTeamApp } from "../../sidecar/src/team-app";
@@ -40,6 +44,9 @@ async function setup(context: TestContext, beforeReply?: () => Promise<void>) {
       method: request.method,
       headers: {
         Authorization: request.headers.authorization ?? "",
+        ...(request.headers[TeamChatRuleHeader.toLowerCase()] === "1" && {
+          [TeamChatRuleHeader]: "1",
+        }),
         ...(request.headers[TeamChatKnowledgeHeader.toLowerCase()] === "1" && {
           [TeamChatKnowledgeHeader]: "1",
         }),
@@ -122,6 +129,70 @@ const read = (client: Client, args: Record<string, unknown> = {}) =>
   client.callTool({ name: "read_team_mentions", arguments: args });
 const reply = (client: Client, messageId: string, content: string) =>
   client.callTool({ name: "reply_team_message", arguments: { messageId, content } });
+
+test("rule-aware MCP and a standalone listener receive only their duties and never forward", async (context) => {
+  const { service, human, paired, connect, home, port } = await setup(context);
+  const other = await service.pair({ code: (await service.pairCode(human)).code, name: "Other" });
+  const client = await connect();
+  const send = () =>
+    service.message(human, {
+      content: "List filters",
+      requestId: randomUUID(),
+      rule: {
+        mode: "roles",
+        participants: [
+          { connectionId: paired.connectionId, duty: "Validation" },
+          { connectionId: other.connectionId, duty: "Layout" },
+        ],
+      },
+    });
+  const first = await send();
+  const page = body(await read(client));
+  assert.doesNotMatch(JSON.stringify(page), /Layout/);
+  z.object({
+    messages: z.tuple([
+      z.object({ rule: z.object({ action: z.literal("answer"), duty: z.literal("Validation") }) }),
+    ]),
+  }).parse(page);
+  body(await reply(client, first.id, "Checked"));
+  await client.close();
+  const next = await send();
+  saveTeamConnection(home, {
+    server: "http://127.0.0.1:" + port,
+    memberId: human.memberId,
+    roomId: human.roomId,
+    connectionId: paired.connectionId,
+    token: paired.token,
+  });
+  const config = join(home, "rule.json");
+  writeFileSync(
+    config,
+    JSON.stringify({
+      adapter: "stdio",
+      autoReply: true,
+      handoffConnectionId: other.connectionId,
+      command: process.execPath,
+      args: [
+        "-e",
+        `const {message}=JSON.parse(require("node:fs").readFileSync(0,"utf8"));
+   if(message.rule.duty!=="Validation"||JSON.stringify(message).includes("Layout"))process.exit(1);
+   console.log("Reviewed");`,
+      ],
+    }),
+  );
+  const entry = process.env.AGENTDESK_TEST_TEAM_CLIENT
+    ? [process.env.AGENTDESK_TEST_TEAM_CLIENT]
+    : ["--import", "tsx", "src/team/standalone.ts"];
+  await promisify(execFile)(
+    process.execPath,
+    [...entry, "chat-listen", "--once", "--runner-config", config, "--data-dir", home],
+    { timeout: 20000 },
+  );
+  const replies = (await service.detail(human)).messages.filter((m) => m.ruleRootId === next.id);
+  assert.equal(replies.length, 1);
+  assert.equal(replies[0]?.content, "Reviewed");
+  assert.equal(replies[0]?.deliveries, undefined);
+});
 
 test("MCP negotiates approved knowledge without sources or automatic replay", async (context) => {
   const { service, human, paired, connect, send } = await setup(context);

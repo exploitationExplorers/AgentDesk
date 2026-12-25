@@ -50,6 +50,7 @@ export interface TeamChatGraph {
   taskTitles: Map<string, string>;
   tasksBySource: Map<string, TeamDetail["tasks"]>;
   activeConnections: ConnectionDirectoryEntry[];
+  ruleReplyCounts: Map<string, number>;
   recipients: { id: string; label: string }[];
   trailByMessageId: Map<string, MessageTrailInfo>;
   workflowSteps: WorkflowStep[];
@@ -127,9 +128,12 @@ export function buildTeamChatGraph(data: TeamDetail, systemLabel: string): TeamC
   }));
 
   // The server assigns increasing sequence numbers and only accepts existing parents.
+  const ruleReplyCounts = new Map<string, number>();
   const rootById = new Map<string, string>();
   const repliesByParentId = new Map<string, Map<string, TeamMessage>>();
   for (const message of data.messages) {
+    if (message.ruleRootId)
+      ruleReplyCounts.set(message.ruleRootId, (ruleReplyCounts.get(message.ruleRootId) ?? 0) + 1);
     const parentRoot = message.replyToId && rootById.get(message.replyToId);
     rootById.set(message.id, parentRoot || message.id);
     if (message.authorKind !== "agent" || !message.replyToId) continue;
@@ -258,6 +262,7 @@ export function buildTeamChatGraph(data: TeamDetail, systemLabel: string): TeamC
     taskTitles,
     tasksBySource,
     activeConnections,
+    ruleReplyCounts,
     recipients,
     trailByMessageId,
     workflowSteps: workflowSteps.length >= 2 ? workflowSteps.slice(-10) : [],

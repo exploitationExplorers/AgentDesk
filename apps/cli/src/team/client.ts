@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import {
   TeamChatCursorHeader,
   TeamChatReplyConflict,
+  TeamChatRuleHeader,
   TeamChatWorkflowHeader,
   TeamChatKnowledgeHeader,
 } from "@agentdesk/shared";
@@ -65,6 +66,7 @@ export async function teamRequest<T>(
       "Content-Type": "application/json",
       ...(path === "/chat/inbox" && {
         ...(cursor && { [TeamChatCursorHeader]: "1" }),
+        [TeamChatRuleHeader]: "1",
         [TeamChatWorkflowHeader]: "1",
         [TeamChatKnowledgeHeader]: "1",
       }),

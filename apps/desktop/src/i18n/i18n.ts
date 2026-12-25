@@ -4,6 +4,8 @@ import englishApprovals from "./locales/en/approvals.json";
 import englishCode from "./locales/en/code.json";
 import englishProjects from "./locales/en/projects.json";
 import englishSettings from "./locales/en/settings.json";
+import englishRules from "./locales/en/team-rules.json";
+import chineseRules from "./locales/zh-CN/team-rules.json";
 import englishConnect from "./locales/en/team-connect.json";
 import englishTeam from "./locales/en/team.json";
 import englishWelcome from "./locales/en/welcome.json";
@@ -31,7 +33,7 @@ export const desktopResources = {
     code: englishCode,
     projects: englishProjects,
     settings: englishSettings,
-    team: { ...englishTeam, connect: englishConnect },
+    team: { ...englishTeam, rules: englishRules, connect: englishConnect },
     welcome: englishWelcome,
     workbench: englishWorkbench,
   },
@@ -40,8 +42,8 @@ export const desktopResources = {
     code: chineseCode satisfies CatalogShape<typeof englishCode>,
     projects: chineseProjects satisfies CatalogShape<typeof englishProjects>,
     settings: chineseSettings satisfies CatalogShape<typeof englishSettings>,
-    team: { ...chineseTeam, connect: chineseConnect } satisfies CatalogShape<
-      typeof englishTeam & { connect: typeof englishConnect }
+    team: { ...chineseTeam, rules: chineseRules, connect: chineseConnect } satisfies CatalogShape<
+      typeof englishTeam & { rules: typeof englishRules; connect: typeof englishConnect }
     >,
     welcome: chineseWelcome satisfies CatalogShape<typeof englishWelcome>,
     workbench: chineseWorkbench satisfies CatalogShape<typeof englishWorkbench>,

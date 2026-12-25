@@ -5,6 +5,7 @@ import type { TeamDetail, TeamMessage } from "@agentdesk/shared";
 import { Markdown } from "../../components/Markdown";
 import { TeamAgentIcon } from "./command/TeamAgentIcon";
 import { ImportReceipt } from "./imports/ImportReceipt";
+import { TeamChatRuleStatus } from "./TeamChatRuleStatus";
 import { TeamChatCompareCard } from "./TeamChatCompareCard";
 import { TeamChatDeliveries } from "./TeamChatDeliveries";
 import { TeamChatCollaboration } from "./TeamChatCollaboration";
@@ -291,6 +292,14 @@ export function TeamChatMessageItem({
             onOpenTask={onOpenTask}
             memoryByTask={memoryByTask}
             onOpenMemory={onOpenMemory}
+          />
+        )}
+        {message.rule && message.ruleRun && (
+          <TeamChatRuleStatus
+            message={message}
+            graph={graph}
+            canManage={canManage}
+            discussion={discussion}
           />
         )}
         {message.workflow && (

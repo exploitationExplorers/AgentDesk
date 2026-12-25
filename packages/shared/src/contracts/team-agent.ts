@@ -1,3 +1,4 @@
+import { TeamInboxRule } from "./team-chat-rule";
 import { TeamReviewedDiff } from "./team-diff-review";
 import { TeamInboxWorkflow } from "./team-chat-workflow";
 import { TeamInboxKnowledge } from "./team-chat-knowledge";
@@ -70,6 +71,7 @@ export const TeamInboxContextItem = z.object({
 });
 export type TeamInboxContextItem = z.infer<typeof TeamInboxContextItem>;
 export const TeamInboxMessage = z.object({
+  rule: TeamInboxRule.optional(),
   knowledge: TeamInboxKnowledge.optional(),
   workflow: TeamInboxWorkflow.optional(),
   id: z.uuid(),

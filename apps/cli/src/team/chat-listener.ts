@@ -79,7 +79,7 @@ async function dispatch(
     await stopHeartbeat();
     active.throwIfAborted();
     const handoff =
-      message.authorKind === "human" && !message.workflow && !message.knowledge
+      message.authorKind === "human" && !message.rule && !message.workflow && !message.knowledge
         ? adapter.handoffConnectionId
         : undefined;
     // Keep the same answer in memory through a short outage. Every retry rechecks

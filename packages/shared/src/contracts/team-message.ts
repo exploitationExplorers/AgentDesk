@@ -1,3 +1,5 @@
+import { TeamChatRule, TeamChatRuleRun } from "./team-chat-rule";
+export * from "./team-chat-rule";
 import { TeamReviewedDiff } from "./team-diff-review";
 import { z } from "zod";
 import { TeamChatDelivery } from "./team-agent";
@@ -21,6 +23,7 @@ export const TeamMessageInput = z.strictObject({
   mentionConnectionIds: z.uuid().array().max(30).optional(),
   broadcastAgents: z.literal(true).optional(),
   reviewConnectionId: z.uuid().optional(),
+  rule: TeamChatRule.optional(),
   workflowTemplate: TeamChatWorkflowTemplate.optional(),
   knowledgeMode: TeamChatKnowledgeMode.optional(),
   mentionIds: z.array(Id).max(30).default([]),
@@ -40,6 +43,8 @@ export const TeamDeliveryOpinionInput = deliveryReview.extend({
 });
 export type TeamDeliveryOpinionInput = z.infer<typeof TeamDeliveryOpinionInput>;
 export const TeamMessage = TeamMessageInput.omit({ requestId: true }).extend({
+  ruleRootId: z.uuid().optional(),
+  ruleRun: TeamChatRuleRun.optional(),
   workflow: TeamChatWorkflow.optional(),
   workflowId: z.uuid().optional(),
   workflowStage: TeamChatWorkflowStage.optional(),

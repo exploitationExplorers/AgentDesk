@@ -7,6 +7,7 @@ import {
   truncateMessageExcerpt,
   type TeamChatGraph,
 } from "./team-chat-graph";
+import { TeamChatRules } from "./TeamChatRules";
 import { TeamChatDraft } from "./TeamChatDraft";
 import { TeamChatKnowledgeOption } from "./TeamChatKnowledgeOption";
 import { TeamChatReviewer } from "./TeamChatReviewer";
@@ -84,6 +85,9 @@ export function TeamChatComposer({ data, graph, discussion }: TeamChatComposerPr
 
         <div className="team-compose-bottom flex-wrap max-xl:grid! max-xl:grid-cols-[minmax(0,1fr)_auto]! max-xl:items-center! max-xl:gap-x-2! max-xl:gap-y-1.5! max-xl:[&>button]:col-start-2! max-xl:[&>button]:row-start-1! max-xl:[&>button]:self-start!">
           <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-xl:col-start-1! max-xl:row-start-1!">
+            {!!graph.recipients.length && discussion.canUseRule && (
+              <TeamChatRules discussion={discussion} graph={graph} messages={data.messages} />
+            )}
             <select
               aria-label={t("page.mentionMember")}
               value=""

@@ -82,6 +82,8 @@ export function TeamDiscussion({
     (messageId: string) => {
       const target = graph.messagesById.get(messageId);
       if (!target) return false;
+      if (target.ruleRootId)
+        return owner || graph.messagesById.get(target.ruleRootId)?.authorId === data.me.id;
       if (target.workflowId)
         return owner || graph.messagesById.get(target.workflowId)?.authorId === data.me.id;
       const targetTrail = graph.trailByMessageId.get(messageId);
@@ -218,7 +220,10 @@ export function TeamDiscussion({
         entries={graph.activeDeliveries}
         onJumpToMessage={jumpToMessage}
         onCancel={discussion.cancel}
-        canCancel={(entry) => canManageMessage(entry.messageId)}
+        canCancel={(entry) => {
+          const message = graph.messagesById.get(entry.messageId);
+          return !message?.rule && !message?.ruleRootId && canManageMessage(entry.messageId);
+        }}
         cancelling={discussion.cancelling}
       />
 

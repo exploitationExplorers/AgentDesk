@@ -15,6 +15,7 @@ import {
   reviewContext,
 } from "./team-chat-context";
 import { deliveryFor, updateDelivery } from "./team-chat-deliveries";
+import { ruleEnvelope } from "./team-chat-rule";
 import { workflowEnvelope } from "./team-chat-workflow";
 import type { ChatKnowledge } from "./team-chat-knowledge";
 
@@ -38,6 +39,7 @@ export async function readTeamInbox(
   workflows: boolean,
   knowledge?: ChatKnowledge,
   cursor = false,
+  rules = false,
 ) {
   const input = TeamInboxInput.parse(raw);
   checkScope(actor, input);
@@ -60,6 +62,10 @@ export async function readTeamInbox(
       const status = deliveryFor(message, connection.id)?.status;
       if (status && status !== "running") return false;
     }
+    if (message.rule || message.ruleRootId) {
+      const status = deliveryFor(message, connection.id)?.status;
+      if (!rules || (status !== "queued" && status !== "running")) return false;
+    }
     if (message.knowledgeMode) {
       const status = deliveryFor(message, connection.id)?.status;
       if (!knowledge || (status !== "queued" && status !== "running")) return false;
@@ -78,8 +84,27 @@ export async function readTeamInbox(
   let cancelled = false;
   const page: TeamInboxMessage[] = [];
   let scanned = 0;
+  let waiting = false;
   for (const message of matches) {
     if (page.length >= (listen ? 1 : 10)) break;
+    if (message.rule || message.ruleRootId) {
+      // Preserve the cursor until this reviewer has submitted an independent answer.
+      if (
+        message.ruleRootId &&
+        !answered.has(message.ruleRootId) &&
+        record.messages.find((m) => m.id === message.ruleRootId)?.rule?.peerReview
+      ) {
+        waiting = true;
+        break;
+      }
+      const { rule, original, history } = ruleEnvelope(record, message, connection.id);
+      const context = history
+        ? buildAuthorizedChatContext(record, message, own, messages).slice(-history)
+        : undefined;
+      page.push({ ...envelope(message, false, original, context), rule });
+      scanned++;
+      continue;
+    }
     scanned++;
     if (message.knowledgeMode) {
       const payload = await knowledge?.context(message, connection.id);
@@ -140,7 +165,7 @@ export async function readTeamInbox(
       supportsProgress: true as const,
       ...(lease && { cursorAccepted: true as const }),
       after: page.at(-1)?.seq ?? retry?.seq ?? input.after,
-      more: matches.length > scanned,
+      more: !waiting && matches.length > scanned,
     },
   };
 }

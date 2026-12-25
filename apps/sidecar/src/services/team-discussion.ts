@@ -11,6 +11,7 @@ import {
 } from "@agentdesk/shared";
 import type { TeamActor } from "./team";
 import { discussionLimit, planWorkflow } from "./team-chat-workflow";
+import { planRule } from "./team-chat-rule";
 import { validateKnowledgePost } from "./team-chat-knowledge";
 import {
   deliveryFor,
@@ -107,7 +108,8 @@ export function postTeamMessage(
   requireCurrentDelivery(delivery);
   validateKnowledgePost(actor, input, parent);
   const replaced = replacementTargets(record, actor, input);
-  const workflow = planWorkflow(record, actor, input, parent);
+  const rule = planRule(record, actor, input, discussionLimit, parent);
+  const workflow = rule ?? planWorkflow(record, actor, input, parent);
   const routed = workflow?.targets
     ? { ...input, mentionConnectionIds: workflow.targets }
     : routeReview(record, actor, input, parent);
@@ -138,8 +140,8 @@ export function postTeamMessage(
   if (routed.mentionConnectionIds?.length)
     message.mentionConnectionIds = routed.mentionConnectionIds;
   initializeDeliveries(message, record.members, recipients);
-  workflow?.commit(message);
   if (delivery) updateDelivery(delivery, "replied");
+  workflow?.commit(message);
   (record.chatRecipients ??= {})[message.id] = recipients;
   record.receipts[key] = { fingerprint, messageId: message.id };
   return { message, created: true };

@@ -128,6 +128,8 @@ export function buildAuthorizedChatContext(
       candidate.authorKind === "system" ||
       candidate.knowledgeMode ||
       (candidate.replyToId && protectedRequests.has(candidate.replyToId)) ||
+      candidate.rule ||
+      candidate.ruleRootId ||
       candidate.workflow ||
       candidate.workflowId ||
       candidate.deliveryReview?.reviewDiff

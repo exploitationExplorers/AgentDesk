@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import {
   TeamChatCursorHeader,
+  TeamChatRuleHeader,
   TeamChatWorkflowHeader,
   TeamChatKnowledgeHeader,
 } from "@agentdesk/shared";
@@ -32,6 +33,7 @@ export function teamChatRoutes(service: TeamService) {
         c.req.header(TeamChatWorkflowHeader) === "1",
         c.req.header(TeamChatKnowledgeHeader) === "1",
         c.req.header(TeamChatCursorHeader) === "1",
+        c.req.header(TeamChatRuleHeader) === "1",
       ),
     ),
   );

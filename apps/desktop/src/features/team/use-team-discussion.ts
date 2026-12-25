@@ -2,6 +2,7 @@ import {
   TeamChatWorkflowContentLimit,
   teamCan,
   type TeamChatKnowledgeMode,
+  type TeamChatRule,
   type TeamDetail,
   type TeamMessageInput,
 } from "@agentdesk/shared";
@@ -30,7 +31,9 @@ export function useTeamDiscussion(
     selectKnowledge(value);
     setConfirmation(undefined);
   }, []);
-  const sendRetry = useRef<{ key: string; requestId: string } | undefined>(undefined);
+  const sendRetry = useRef<{ key: string; draftKey: string; requestId: string } | undefined>(
+    undefined,
+  );
   const setReviewConnectionId = useCallback(
     (value: string) => {
       changeKnowledge("");
@@ -105,7 +108,7 @@ export function useTeamDiscussion(
     mutationFn: (input: TeamMessageInput) =>
       teamRequest("/messages", sessionToken, input, AbortSignal.timeout(15000)),
     onSuccess: () => {
-      const unchanged = sendRetry.current?.key === currentKey.current;
+      const unchanged = sendRetry.current?.draftKey === currentKey.current;
       sendRetry.current = undefined;
       if (unchanged) {
         setDraft("");
@@ -152,7 +155,15 @@ export function useTeamDiscussion(
     setMentionConnectionIds([connectionId]);
     document.getElementById("team-draft")?.focus();
   };
-  const submitDraft = (confirmed = false) => {
+  const canUseRule =
+    !reply &&
+    !broadcastAgents &&
+    !mentions.length &&
+    !mentionConnectionIds.length &&
+    !reviewConnectionId &&
+    !knowledgeMode;
+  const submitDraft = (confirmed = false, rule?: TeamChatRule, onSent?: () => void) => {
+    if (rule && (!canUseRule || draft.trim().length > TeamChatWorkflowContentLimit)) return;
     const content = draft.trim();
     if (
       !writable ||
@@ -170,21 +181,26 @@ export function useTeamDiscussion(
       return;
     }
     setConfirmation(undefined);
+    const retryKey = rule ? JSON.stringify([key, rule]) : key;
     const requestId =
-      sendRetry.current?.key === key ? sendRetry.current.requestId : crypto.randomUUID();
-    sendRetry.current = { key, requestId };
+      sendRetry.current?.key === retryKey ? sendRetry.current.requestId : crypto.randomUUID();
+    sendRetry.current = { key: retryKey, draftKey: key, requestId };
     inFlight.current = true;
-    send.mutate({
-      content,
-      requestId,
-      replyToId: reply,
-      mentionIds: mentions,
-      ...(mentionConnectionIds.length ? { mentionConnectionIds } : {}),
-      ...(canReview && reviewConnectionId ? { reviewConnectionId } : {}),
-      ...(knowledgeMode ? { knowledgeMode } : {}),
-      ...(workflowEnabled ? { workflowTemplate: "draft-review-revise" } : {}),
-      ...(broadcastAgents ? { broadcastAgents: true } : {}),
-    });
+    send.mutate(
+      {
+        content,
+        requestId,
+        replyToId: reply,
+        mentionIds: mentions,
+        ...(mentionConnectionIds.length ? { mentionConnectionIds } : {}),
+        ...(canReview && reviewConnectionId ? { reviewConnectionId } : {}),
+        ...(knowledgeMode ? { knowledgeMode } : {}),
+        ...(workflowEnabled ? { workflowTemplate: "draft-review-revise" } : {}),
+        ...(broadcastAgents ? { broadcastAgents: true } : {}),
+        ...(rule && { rule }),
+      },
+      { onSuccess: onSent },
+    );
   };
 
   return {
@@ -234,6 +250,8 @@ export function useTeamDiscussion(
       !mentionConnectionIds.length &&
       !send.isPending,
     redraft,
+    canUseRule,
+    sendRule: (rule: TeamChatRule, onSent: () => void) => submitDraft(false, rule, onSent),
     submitDraft,
   };
 }

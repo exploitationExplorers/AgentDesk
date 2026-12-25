@@ -53,6 +53,9 @@ export async function readMentions(
   const messages = page.messages.map((message) => ({
     ...message,
     content: teamExecutionText(message.content, [token]),
+    ...(message.rule?.duty && {
+      rule: { ...message.rule, duty: teamExecutionText(message.rule.duty, [token]) },
+    }),
     ...(message.knowledge && {
       knowledge: TeamInboxKnowledge.parse({
         mode: message.knowledge.mode,
