@@ -131,10 +131,27 @@ test("accepted work becomes development memory only after owner comparison and r
   await button("验收通过").click();
   await expect(page.getByTestId("team-task").getByRole("status")).toHaveText("已验收");
   await pause();
+  await button("成员与连接").click();
+  const target = page
+    .getByRole("listitem")
+    .filter({ hasText: "Local runner" })
+    .filter({ hasText: "研发经验召回" });
+  const toggle = (name: string) => target.getByRole("button", { name, exact: true });
+  await expect(target.getByText("未开启", { exact: true })).toBeVisible();
+  await toggle("开启召回").click();
+  await toggle("取消").click();
+  await toggle("开启召回").click();
+  await toggle("确认").click();
+  await expect(toggle("撤销召回")).toBeVisible();
   const next = await claim("验证订单同步重试策略");
+  expect(next.recallRevision).toBe(1);
   const readMemory = async () =>
     TeamTaskMemory.parse(
-      await post(`/tasks/${next.task.id}/memory`, { lease: next.lease }, runner.token),
+      await post(
+        `/tasks/${next.task.id}/memory`,
+        { lease: next.lease, recallRevision: next.recallRevision },
+        runner.token,
+      ),
     );
   expect((await readMemory()).knowledge?.references.map((ref) => ref.entryId)).toEqual([
     existing.id,
@@ -198,5 +215,19 @@ test("accepted work becomes development memory only after owner comparison and r
   await page.getByRole("searchbox", { name: "输入业务关键词或任务名称" }).fill("订单同步");
   await button("查找").click();
   await expect(page.getByText(`${source} · v1`, { exact: true })).toBeVisible();
+  await button("成员与连接").click();
+  const chip = target.getByText(/来源 .{8} · v1/);
+  await expect(chip).toBeVisible();
+  await expect(target).not.toContainText(lesson);
+  await toggle("撤销召回").click();
+  await target.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("recall.png") });
+  await toggle("确认").click();
+  await expect(target.getByText("已撤权", { exact: true })).toBeVisible();
+  await expect(chip).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await target.scrollIntoViewIfNeeded();
+  expect(await target.evaluate((item) => item.scrollWidth <= item.clientWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("revoked.png") });
   await pause();
 });
