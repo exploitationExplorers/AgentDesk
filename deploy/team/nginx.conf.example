@@ -8,6 +8,21 @@ location / {
     proxy_read_timeout 30s;
 }
 
+# Flush SSE events and heartbeats even when the site ignores X-Accel-Buffering.
+location ~ ^/team-api/v1/(?:chat/events|tasks/[^/]+/events/stream)$ {
+    proxy_pass http://127.0.0.1:17895;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Connection "";
+    proxy_set_header Accept-Encoding "";
+    client_max_body_size 64k;
+    proxy_buffering off;
+    proxy_cache off;
+    gzip off;
+    proxy_read_timeout 60s;
+}
+
 # Invite and setup URLs contain single-use codes. Keep their query out of access logs.
 location ~ ^/(?:team/?)?$ {
     access_log off;
