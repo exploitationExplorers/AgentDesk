@@ -13,7 +13,13 @@ const dist = process.env.AGENTDESK_CLI_BUILD_DIR
   : join(root, "dist");
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
-copyAutoloopRuntime(join(dist, "autoloop"));
+const hostTarget = `${process.platform}-${process.arch}`;
+const autoloopTargets = process.env.AGENTDESK_CLI_AUTOLOOP_TARGETS
+  ? process.env.AGENTDESK_CLI_AUTOLOOP_TARGETS.split(",")
+      .map((target) => target.trim())
+      .filter(Boolean)
+  : [...new Set([hostTarget, "win32-x64"])];
+await copyAutoloopRuntime(join(dist, "autoloop"), { targets: autoloopTargets });
 
 const options: BuildOptions = {
   bundle: true,

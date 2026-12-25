@@ -18,5 +18,10 @@
       "archiveRoot": "node-v24.11.1-darwin-arm64",
       "sha256": "4255a388254ca4319e2f95f1da375d5deaddf25baf9c7c85070b67f9543b15d0"
     }
+  },
+  "windowsSupervisor": {
+    "url": "https://registry.npmjs.org/chuxin-agentdesk/-/chuxin-agentdesk-0.1.3.tgz",
+    "archivePath": "package/dist/autoloop/agentdesk-supervisor.exe",
+    "sha256": "baf249126a59f839542557659092af86846af1c469366727b3004d16133f0bb6"
   }
 }

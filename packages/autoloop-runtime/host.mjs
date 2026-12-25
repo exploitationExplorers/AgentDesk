@@ -65,11 +65,12 @@ async function main() {
   const manifestPath = join(dirname(fileURLToPath(import.meta.url)), "runtime-manifest.json");
   if (existsSync(manifestPath)) {
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    if (
-      manifest.nodeVersion !== process.versions.node ||
-      manifest.arch !== process.arch ||
-      manifest.platform !== process.platform
-    )
+    const runtimeKey = `${process.platform}-${process.arch}`;
+    const supported =
+      Array.isArray(manifest.targets) && manifest.targets.length > 0
+        ? manifest.targets.includes(runtimeKey)
+        : manifest.platform === process.platform && manifest.arch === process.arch;
+    if (manifest.nodeVersion !== process.versions.node || !supported)
       throw new Error("Autoloop Hub 运行时与安装清单不匹配");
     const executable = process.platform === "win32" ? "node.exe" : "node";
     if (

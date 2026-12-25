@@ -123,10 +123,14 @@ mkdirSync(join(dist, "cli"), { recursive: true });
 execFileSync(process.execPath, [tsxCli, join(cli, "scripts/build.ts")], {
   cwd: cli,
   stdio: "inherit",
-  env: { ...process.env, AGENTDESK_CLI_BUILD_DIR: join(dist, "cli/dist") },
+  env: {
+    ...process.env,
+    AGENTDESK_CLI_BUILD_DIR: join(dist, "cli/dist"),
+    AGENTDESK_CLI_AUTOLOOP_TARGETS: `${process.platform}-${process.arch}`,
+  },
 });
 cpSync(join(cli, "package.json"), join(dist, "cli/package.json"));
-const hubRuntime = copyAutoloopRuntime(join(dist, "autoloop"));
+const hubRuntime = await copyAutoloopRuntime(join(dist, "autoloop"));
 const Sqlite = createRequire(import.meta.url)("better-sqlite3") as typeof SqliteDatabase;
 const runtimeProbe = new Sqlite(":memory:");
 let sqliteVersion: string;

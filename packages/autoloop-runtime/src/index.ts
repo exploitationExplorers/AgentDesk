@@ -56,12 +56,12 @@ function runtimePath(host: string, explicit?: string): string {
   // 发布包必须携带独立的固定版本运行时，不能误用 sidecar 的原生模块 ABI。
   if (existsSync(join(dirname(host), "runtime-manifest.json")))
     throw new Error("内置 Autoloop Node 运行时缺失");
-  const development = join(
-    dirname(host),
-    ".runtime",
-    process.platform === "win32" ? "node.exe" : "node",
-  );
-  if (existsSync(development)) return development;
+  const executable = process.platform === "win32" ? "node.exe" : "node";
+  const development = [
+    join(dirname(host), ".runtime", `${process.platform}-${process.arch}`, executable),
+    join(dirname(host), ".runtime", executable),
+  ].find(existsSync);
+  if (development) return development;
   return process.execPath;
 }
 

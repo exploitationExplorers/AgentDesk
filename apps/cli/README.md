@@ -6,7 +6,7 @@
 
 ## 快速开始
 
-需要 **Node.js 22.12+** 和 **Git**。当前随包提供的 Autoloop 自动化运行时面向 **Windows x64**。
+需要 **Node.js 22.12+** 和 **Git**。当前随包提供的 Autoloop 自动化运行时面向 **Windows x64** 与 **macOS Apple Silicon**。
 
 ```powershell
 npm install -g chuxin-agentdesk
@@ -144,6 +144,25 @@ agentdesk team work --repo /path/to/project --runner-config /path/to/runner.json
 
 每位成员先用自己的单次邀请加入网页，再点击「连接我的 Agent」取得配对码，在本机终端隐藏输入。无需把模型凭据交给团队服务，Codex CLI / Claude Code 继续使用本机登录或模型配置。
 
+运行 `agentdesk team chat-doctor` 查看桌面端与 CLI 状态。选择 Codex 中转配置或 Antigravity 自动回复时，为每个连接使用配对时的独立目录，在两个终端分别启动：
+
+```sh
+agentdesk team chat-listen --auto-reply codex-local --data-dir ~/.agentdesk-codex
+agentdesk team chat-listen --auto-reply antigravity --data-dir ~/.agentdesk-antigravity
+```
+
+启动时先用固定提示检查本机模型，可能消耗额度。通过后才会向对应模型发送点名与广播；Ctrl+C 停止。仅需验证模型时用 `agentdesk team chat-probe --auto-reply codex-local`，不会收发群消息。
+
+在「群聊讨论」里单独点名一个 Agent 后，可以选另一个「复核 Agent」。主答完成后，服务端才把首个回复和脱敏后的原始需求交给复核方。广播、引用回复和同时点名多人时不提供此选项。复核只进行一次，发起人或负责人可停止正在进行的复核。两个连接端都需要在线；旧版连接端可能只看到首个回复，请一起更新。
+
+交付后的代码复核需要单独授权。负责人在待验收的任务卡勾选「请求本地 Git 差异复核」，选择不同的执行连接。复核成员从群消息复制命令，例如：
+
+```sh
+agentdesk team review-diff <request-uuid> codex-local --repo /path/to/repo --data-dir /path/to/connection
+```
+
+可以改用 `antigravity`。请使用被点名连接的配对目录，并确保仓库已有基线和交付提交。命令不拉取代码。先核对差异，输入 `yes` 才交给本机配置的模型（可能是远程服务）；再次核对并输入 `yes` 才把结论和版本、文件数等信息发到群里。不会自动验收。详见[部署与重试说明](../../deploy/team/README.md#由另一条连接复核提交差异)。
+
 负责人分派后，执行成员在网页点击「领取任务」，保持本机 `work` 运行接单，并在终端确认执行。网页显示配对和执行器在线状态；成员可以撤回领取、停止执行、确认旧进程退出后重试。停止请求会在执行器下次心跳时生效。检查通过后由本人确认推送及共享摘要，再由负责人验收。
 
 如果 Git 已推送但团队服务的回执丢失，`team work` 会核对同一次执行的交付状态。租约仍有效时可补发一次登记。仍无法确认时，命令会退出并显示分支和提交 SHA，成员可以在项目网页核对执行记录后再决定是否重试。
@@ -194,14 +213,14 @@ agentdesk web
 
 ## 环境说明
 
-- CLI 主进程使用你机器上的 Node；Autoloop 自动化另含经校验的固定运行时（当前发行目标 Windows x64）
+- CLI 主进程使用你机器上的 Node；Autoloop 自动化另含经校验的固定运行时（当前发行目标 Windows x64 与 macOS Apple Silicon）
 - `better-sqlite3`、`playwright-core` 会在安装时拉取；无匹配预编译模块时需要本机构建工具
 - `playwright-core` 不附带浏览器，浏览器类工具需要本机 Chrome 或 Edge
 - 包内不含开发环境配置或私有技能
 
 ## 从源码构建
 
-需要仓库声明的 `pnpm@10.33.3`（pnpm 10+）与[锁定的 Autoloop Node 运行时](https://github.com/exploitationExplorers/AgentDesk/blob/main/packages/autoloop-runtime/README.md)。Apple Silicon 和 Linux x64 可在仓库根目录运行 `pnpm --filter @agentdesk/autoloop-runtime install:runtime` 安装运行时。Windows x64 按运行时文档准备运行时及 Rust 工具链。
+需要仓库声明的 `pnpm@10.33.3`（pnpm 10+）与[锁定的 Autoloop Node 运行时](https://github.com/exploitationExplorers/AgentDesk/blob/main/packages/autoloop-runtime/README.md)。在 **macOS Apple Silicon** 或 Linux x64 上即可发布 npm CLI：构建会下载锁定的官方 Node，并带上 Windows x64 的 `node.exe` 与已锁定的 Supervisor。Windows x64 本机构建仍用 Rust 现场编译 Supervisor。
 
 ```powershell
 pnpm install

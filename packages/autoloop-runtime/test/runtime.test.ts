@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, renameSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -329,13 +329,19 @@ test(
         "const db = new DatabaseSync(process.argv[1], { readOnly: true });",
         "try { console.info(JSON.stringify({ timers: db.prepare(\"SELECT data FROM projections WHERE collection = 'timers'\").all(), facts: db.prepare(\"SELECT fact FROM facts WHERE json_extract(fact, '$.type') = 'cancelSession'\").all() })); } finally { db.close(); }",
       ].join("\n");
+      const executable = process.platform === "win32" ? "node.exe" : "node";
       const node =
         runtimeOptions.nodePath ??
-        resolve(
-          import.meta.dirname,
-          "../.runtime",
-          process.platform === "win32" ? "node.exe" : "node",
-        );
+        [
+          resolve(
+            import.meta.dirname,
+            "../.runtime",
+            `${process.platform}-${process.arch}`,
+            executable,
+          ),
+          resolve(import.meta.dirname, "../.runtime", executable),
+        ].find(existsSync);
+      assert.ok(node, "需要锁定的 Autoloop Node 运行时");
       const stored = JSON.parse(
         execFileSync(
           node,
