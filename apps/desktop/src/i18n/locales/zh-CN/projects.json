@@ -3,6 +3,12 @@
     "close": "关闭"
   },
   "knowledge": {
+    "lessonSources": "群聊复核摘录 · {{count}} 条",
+    "reviewer": "复核连接 · {{id}}",
+    "appendLesson": "补入草稿",
+    "addedLesson": "已补入",
+    "lessonTooLong": "草稿剩余字数不足",
+    "lessonError": "无法读取群聊摘录，如需引用请重试。",
     "title": "{{project}} · 项目知识库",
     "views": "项目知识库视图",
     "documents": "项目资料",

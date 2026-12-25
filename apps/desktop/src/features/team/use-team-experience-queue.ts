@@ -1,6 +1,12 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { TeamExperienceIndex, TeamExperienceQueue, type TeamDetail } from "@agentdesk/shared";
+import {
+  TeamExperienceLessons,
+  type TeamExperienceDraft,
+  TeamExperienceIndex,
+  TeamExperienceQueue,
+  type TeamDetail,
+} from "@agentdesk/shared";
 import { teamRequest } from "./team-api";
 import type { WorkstreamMemoryStatus } from "./TeamChatWorkstream";
 
@@ -29,6 +35,40 @@ export function useTeamExperienceQueue(
         ? `${experiencePath}?taskId=${encodeURIComponent(taskId)}`
         : experiencePath;
       return parseQueue(await teamRequest<unknown>(path, token, undefined, signal), roomId);
+    },
+  });
+}
+
+export function useTeamReviewLessons(draft: TeamExperienceDraft, memberId: string, token: string) {
+  const { roomId, taskId, revision, attempt } = draft;
+  return useQuery({
+    queryKey: [
+      "team",
+      roomId,
+      memberId,
+      "knowledge",
+      "experience",
+      "lessons",
+      taskId,
+      revision,
+      attempt,
+    ],
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    queryFn: async ({ signal }) => {
+      const path = `${experiencePath}?view=lessons&taskId=${encodeURIComponent(taskId)}`;
+      const result = TeamExperienceLessons.parse(
+        await teamRequest<unknown>(path, token, undefined, signal),
+      );
+      if (
+        result.roomId !== roomId ||
+        result.taskId !== taskId ||
+        result.attempt !== attempt ||
+        result.revision !== revision
+      )
+        throw new Error("TEAM_EXPERIENCE_SCOPE");
+      return result.lessons;
     },
   });
 }

@@ -11,7 +11,8 @@ import {
 import { Button } from "@agentdesk/ui";
 import { teamRequest, TeamHttpError } from "./team-api";
 
-import { useTeamExperienceQueue } from "./use-team-experience-queue";
+import { TeamReviewLessons } from "./TeamReviewLessons";
+import { useTeamExperienceQueue, useTeamReviewLessons } from "./use-team-experience-queue";
 
 interface ReviewProps {
   initialTaskId?: string;
@@ -127,7 +128,8 @@ export function TeamExperienceReview({ roomId, memberId, token, initialTaskId }:
             </select>
           )}
           <ExperienceEditor
-            key={active.taskId}
+            key={[roomId, memberId, active.taskId, active.attempt, active.revision].join(":")}
+            memberId={memberId}
             draft={active}
             token={token}
             busy={review.isPending}
@@ -165,6 +167,7 @@ export function TeamExperienceReview({ roomId, memberId, token, initialTaskId }:
 }
 
 interface EditorProps {
+  memberId: string;
   draft: TeamExperienceDraft;
   token: string;
   busy: boolean;
@@ -173,19 +176,31 @@ interface EditorProps {
   reset: () => void;
 }
 
-function ExperienceEditor({ draft, token, busy, error, onReview, reset }: EditorProps) {
+function ExperienceEditor({ draft, memberId, token, busy, error, onReview, reset }: EditorProps) {
   const { t } = useTranslation("team");
   const [content, setContent] = useState(draft.content);
   const [reason, setReason] = useState("");
   const { taskId, revision, attempt } = draft;
   const identity = { taskId, revision, attempt };
+  const { t: projectText } = useTranslation("projects");
+  const sources = useTeamReviewLessons(draft, memberId, token);
+  const lessons = sources.isError ? [] : (sources.data ?? []);
+  const lines = new Set(content.split("\n").map((line) => line.trim()));
+  const ids = lessons.filter((item) => lines.has(item.content)).map((item) => item.messageId);
+  const submission = { ...identity, content, ...(ids.length ? { lessonMessageIds: ids } : {}) };
   const preview = useMutation({
     gcTime: 0,
     mutationFn: async () =>
       TeamExperienceComparison.parse(
-        await teamRequest<unknown>(`${path}/preview`, token, { ...identity, content }),
+        await teamRequest<unknown>(`${path}/preview`, token, submission),
       ),
   });
+  function edit(text: string) {
+    setContent(text);
+    setReason("");
+    preview.reset();
+    reset();
+  }
   const result = preview.data;
   const needsReason = result?.matches.some((item) => item.relation === "conflict");
   const duplicate = result?.matches.some((item) => item.relation === "duplicate");
@@ -216,15 +231,34 @@ function ExperienceEditor({ draft, token, busy, error, onReview, reset }: Editor
             maxLength={2000}
             disabled={busy || preview.isPending}
             value={content}
-            onChange={(event) => {
-              setContent(event.target.value);
-              setReason("");
-              preview.reset();
-              reset();
-            }}
+            onChange={(event) => edit(event.target.value)}
             className="min-w-0 rounded-lg border border-border bg-surface-2 p-3 text-sm leading-6"
           />
         </label>
+        {sources.isError &&
+          !(sources.error instanceof TeamHttpError && sources.error.status === 400) && (
+            <div role="status" className="text-xs text-muted">
+              {projectText("knowledge.lessonError")}{" "}
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy || sources.isFetching}
+                onClick={() => {
+                  preview.reset();
+                  void sources.refetch();
+                }}
+              >
+                {t("experience.retry")}
+              </Button>
+            </div>
+          )}
+        <TeamReviewLessons
+          lessons={lessons}
+          content={content}
+          busy={busy || preview.isPending}
+          conflict={Boolean(needsReason)}
+          onChange={edit}
+        />
       </div>
       <div className="min-w-0 space-y-2 rounded-lg bg-surface-2 p-3 text-xs" aria-live="polite">
         <h4 className="flex items-center gap-2 font-medium">
@@ -279,7 +313,7 @@ function ExperienceEditor({ draft, token, busy, error, onReview, reset }: Editor
         <Button
           size="sm"
           variant="outline"
-          disabled={!content.trim() || busy || preview.isPending}
+          disabled={!content.trim() || busy || preview.isPending || sources.isFetching}
           onClick={() => {
             reset();
             setReason("");
@@ -295,9 +329,8 @@ function ExperienceEditor({ draft, token, busy, error, onReview, reset }: Editor
           onClick={() => {
             if (result)
               onReview({
-                ...identity,
+                ...submission,
                 action: "approve",
-                content,
                 fingerprint: result.fingerprint,
                 reason: reason.trim() || undefined,
               });

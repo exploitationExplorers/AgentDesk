@@ -3,6 +3,12 @@
     "close": "Close"
   },
   "knowledge": {
+    "lessonSources": "Chat review excerpts ({{count}})",
+    "reviewer": "Reviewer · {{id}}",
+    "appendLesson": "Add to draft",
+    "addedLesson": "Added",
+    "lessonTooLong": "Not enough space in draft",
+    "lessonError": "Could not load review excerpts. Retry before using chat evidence.",
     "title": "{{project}} · Project knowledge",
     "views": "Project knowledge views",
     "documents": "Project documents",
