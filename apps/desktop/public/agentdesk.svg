@@ -1,5 +1,75 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="16" fill="#101917"/>
-  <path d="M30 12H22L10.5 32L22 52H31L19.5 32L26.4 20H34.6L30 12Z" fill="#F0F5F1"/>
-  <path d="M34 52H42L53.5 32L42 12H33L44.5 32L37.6 44H29.4L34 52Z" fill="#79E2B0"/>
+<svg xmlns="http://www.w3.org/2000/svg" id="pilot" width="512" height="512" viewBox="0 0 128 128" fill="none">
+  <style>#pilot:target .tile { display: none }</style>
+  <defs>
+    <linearGradient id="blue" x2=".68" y2="1">
+      <stop stop-color="#8cffff"/>
+      <stop offset=".34" stop-color="#3a94ff"/>
+      <stop offset=".71" stop-color="#4a46ee"/>
+      <stop offset="1" stop-color="#8855ff"/>
+    </linearGradient>
+    <radialGradient id="glint" cx=".86" cy=".025" r=".74">
+      <stop stop-color="#f1baff"/>
+      <stop offset=".54" stop-color="#ae85ff" stop-opacity=".37"/>
+      <stop offset="1" stop-color="#9571ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edge" x2=".2" y2="1">
+      <stop stop-color="white"/>
+      <stop offset=".52" stop-color="white" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#f7e8ff" stop-opacity=".63"/>
+    </linearGradient>
+    <linearGradient id="china" x1=".3" y1="0" x2=".45" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".4" stop-color="#f4fbff"/>
+      <stop offset=".8" stop-color="#e6e6ff"/>
+      <stop offset="1" stop-color="#9898ec"/>
+    </linearGradient>
+    <linearGradient id="metal" x2=".15" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".4" stop-color="#afe7ff"/>
+      <stop offset=".73" stop-color="#a1aaff"/>
+      <stop offset="1" stop-color="#5356c7"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".2" y2="1">
+      <stop stop-color="#202962"/>
+      <stop offset=".56" stop-color="#080e31"/>
+      <stop offset="1" stop-color="#282569"/>
+    </linearGradient>
+    <linearGradient id="led" x2="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".36" stop-color="#86ffff"/>
+      <stop offset="1" stop-color="#28cdff"/>
+    </linearGradient>
+    <radialGradient id="ball" cx=".34" cy=".24" r=".74">
+      <stop stop-color="white"/>
+      <stop offset=".45" stop-color="#8cffff"/>
+      <stop offset="1" stop-color="#458eff"/>
+    </radialGradient>
+    <filter id="shadow" x="-.3" y="-.3" width="1.6" height="1.6">
+      <feDropShadow dy="5" stdDeviation="4" flood-color="#15076b" flood-opacity=".55"/>
+    </filter>
+    <filter id="halo" x="-.7" y="-.7" width="2.4" height="2.4">
+      <feDropShadow dy="0" stdDeviation="3" flood-color="#00daff"/>
+    </filter>
+  </defs>
+  <g class="tile">
+    <rect width="128" height="128" rx="31" fill="url(#blue)"/>
+    <rect width="128" height="128" rx="31" fill="url(#glint)"/>
+    <path d="M2 71V32Q2 2 32 2H96Q118 2 124 24Q55 24 2 71" fill="white" opacity=".14"/>
+    <rect x="1" y="1" width="126" height="126" rx="30" stroke="url(#edge)" stroke-width="2"/>
+  </g>
+  <g filter="url(#shadow)">
+    <rect x="61" y="19" width="6" height="21" rx="3" fill="url(#metal)"/>
+    <circle cx="64" cy="19" r="7" fill="url(#ball)" stroke="#e1ffff" stroke-width="2"/>
+    <rect x="9" y="53" width="110" height="34" rx="13" fill="url(#metal)" stroke="url(#edge)" stroke-width="2"/>
+    <rect x="15" y="52" width="98" height="37" rx="10" fill="#3839ab"/>
+    <path d="M18 69C18 39 32 31 64 31S110 39 110 69S96 107 64 107S18 99 18 69Z" fill="url(#china)" stroke="url(#edge)" stroke-width="2.5"/>
+    <rect x="26" y="44" width="76" height="54" rx="24" fill="url(#metal)"/>
+    <rect x="27" y="45" width="74" height="50" rx="23" fill="url(#glass)"/>
+    <path d="M31 68Q33 48 52 48H76Q87 48 93 56Q46 57 31 68" fill="#abcaff" opacity=".2"/>
+    <g filter="url(#halo)">
+      <rect x="42" y="59" width="11" height="19" rx="5.5" fill="url(#led)"/>
+      <rect x="75" y="59" width="11" height="19" rx="5.5" fill="url(#led)"/>
+    </g>
+    <path d="M58 79Q64 86 70 79" stroke="#96ffff" stroke-width="3" stroke-linecap="round"/>
+  </g>
 </svg>
