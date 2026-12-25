@@ -30,8 +30,8 @@
       inset 0 1px 0 var(--lb-highlight),
       inset 0 0 0 1px color-mix(in srgb, var(--lb-highlight) 35%, transparent),
       0 20px 54px -16px var(--lb-shadow);
-    backdrop-filter: blur(var(--ad-glass-blur, 28px)) saturate(190%);
     -webkit-backdrop-filter: blur(var(--ad-glass-blur, 28px)) saturate(190%);
+    backdrop-filter: blur(var(--ad-glass-blur, 28px)) saturate(190%);
   }
   .lb-glass-elevated {
     --lb-panel-start: color-mix(in srgb, var(--ad-elevated) 84%, transparent);
