@@ -18,6 +18,7 @@ test("the team graph follows document approval and clears stale evidence across 
   const owner = TeamSession.parse(await created.json());
   await page.addInitScript((session) => {
     localStorage.setItem("agentdesk-ui-locale", "zh-CN");
+    localStorage.setItem("agentdesk.diskNagUntil", String(Date.now() + 3600000));
     localStorage.setItem("agentdesk.team.sessions", JSON.stringify([session]));
   }, owner);
   await page.goto("/#/team");
