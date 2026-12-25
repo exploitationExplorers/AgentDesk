@@ -23,6 +23,7 @@ export * from "./contracts/team-import";
 export * from "./contracts/team-verification";
 export * from "./contracts/team-command";
 export * from "./contracts/team-memory-graph";
+export * from "./contracts/team-delivery-history";
 export * from "./contracts/team-experience";
 export * from "./contracts/team-mobile-device";
 export * from "./contracts/team-operation";
