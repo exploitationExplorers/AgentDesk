@@ -3,6 +3,7 @@ import {
   TeamCredentialInput,
   ProjectKnowledgeEntry,
   TeamClaim,
+  TeamMessage,
   TeamSession,
   TeamTask,
   TeamTaskMemory,
@@ -78,7 +79,42 @@ test("accepted work becomes development memory only after owner comparison and r
     },
     runner.token,
   );
+  const secondCode = TeamCredentialInput.pick({ code: true })
+    .strip()
+    .parse(await post("/pairing-code", {}));
+  const reviewer = TeamSession.parse(
+    await post("/pair", { ...secondCode, name: "Diff reviewer" }, ""),
+  );
+  const revision = "a82c7f1b34".repeat(4);
+  const opinion = TeamMessage.parse(
+    await post(`/tasks/${first.task.id}/opinions`, {
+      requestId: crypto.randomUUID(),
+      content: "核查重试上限",
+      connectionId: reviewer.connectionId,
+      reviewDiff: true,
+      revision,
+      attempt: 1,
+    }),
+  );
+  const scope = {
+    roomId: owner.room.id,
+    memberId: reviewer.member.id,
+    connectionId: reviewer.connectionId,
+    messageId: opinion.id,
+  };
+  await post("/chat/review-diff", { ...scope, start: true }, reviewer.token);
+  const lesson = "研发环境中，订单同步失败时最多重试 3 次，随后转入人工队列。";
+  await post(
+    "/chat/reply",
+    {
+      ...scope,
+      content: "复核报告正文仅留在群聊。\n经验：" + lesson,
+      reviewedDiff: { revision, baseRevision: "a".repeat(40), attempt: 1, files: 2 },
+    },
+    reviewer.token,
+  );
   await page.addInitScript((session) => {
+    localStorage.setItem("agentdesk.diskNagUntil", String(Date.now() + 3600000));
     localStorage.setItem("agentdesk-ui-locale", "zh-CN");
     localStorage.setItem("agentdesk.team.sessions", JSON.stringify([session]));
   }, owner);
@@ -107,7 +143,15 @@ test("accepted work becomes development memory only after owner comparison and r
   const editor = page.getByLabel("可复用经验");
   await expect(editor).toHaveValue(summary);
   await pause();
-  const lesson = "研发环境中，订单同步失败时最多重试 3 次，随后转入人工队列。";
+  const excerpts = page.getByText("群聊复核摘录 · 1 条", { exact: true });
+  await excerpts.click();
+  await expect(page.getByRole("region", { name: "交付经验" })).not.toContainText("复核报告正文");
+  await button("比对资料").click();
+  await expect(page.getByText("疑似冲突", { exact: true })).toBeVisible();
+  await button("补入草稿").click();
+  await expect(editor).toHaveValue(summary + "\n" + lesson);
+  await expect(button("已补入")).toBeDisabled();
+  await expect(page.getByText("疑似冲突", { exact: true })).toHaveCount(0);
   await editor.fill(lesson);
   await button("比对资料").click();
   await expect(page.getByText("疑似冲突", { exact: true })).toBeVisible();
