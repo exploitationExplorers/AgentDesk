@@ -53,6 +53,8 @@ export function teamChatListening(connection: TeamAgentConnection, now = Date.no
   );
 }
 
+// An opted-in listener acknowledges a reservation by advancing its inbox cursor.
+export const TeamChatCursorHeader = "X-AgentDesk-Chat-Cursor";
 export const TeamInboxInput = z.strictObject({
   ...InboxScope,
   listenerId: z.uuid().optional(),
@@ -89,6 +91,7 @@ export const TeamInboxPage = z.object({
   connectionId: z.uuid(),
   messages: TeamInboxMessage.array().max(10),
   supportsProgress: z.literal(true).optional(),
+  cursorAccepted: z.literal(true).optional(),
   after: z.int().nonnegative(),
   more: z.boolean(),
 });
