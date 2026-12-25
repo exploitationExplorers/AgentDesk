@@ -1,3 +1,4 @@
+import { GlassSurface, LiquidCard, Button } from "@agentdesk/ui";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -8,7 +9,8 @@ import {
   summarizeOpenApiDocument,
   type OpenApiSummaryResult,
 } from "@agentdesk/shared";
-import { BookOpen, CheckCircle2 } from "lucide-react";
+import { TeamCollectionHeader, useTeamCollection } from "./TeamCollection";
+import { BookOpen, CheckCircle2, FileText, ChevronDown, PencilLine } from "lucide-react";
 import { teamRequest, teamErrorMessage } from "./team-api";
 import { TeamExperienceReview } from "./TeamExperienceReview";
 import { TeamMemoryGraph } from "./TeamMemoryGraph";
@@ -102,11 +104,26 @@ export function TeamKnowledgePanel({
   }
   const busy = reading || change.isPending;
   const error = list.error ?? change.error;
-  return (
-    <section
-      className="grid min-h-0 flex-1 content-start gap-5 overflow-auto p-4 text-fg lg:grid-cols-2"
-      aria-label={t("knowledge.title")}
-    >
+  const { filtered, filters, query, setQuery } = useTeamCollection(
+    list.data ?? [],
+    [
+      {
+        name: t("knowledge.approved"),
+        matches: (entry) => entry.approvedVersion === entry.revisions.at(-1)?.version,
+      },
+      {
+        name: t("knowledge.pending"),
+        matches: (entry) => entry.approvedVersion !== entry.revisions.at(-1)?.version,
+      },
+    ],
+    (entry) => {
+      const latest = entry.revisions.at(-1)!;
+      return latest.title + " " + latest.source;
+    },
+  );
+  const queue = (
+    <>
+      {" "}
       <TeamMemoryLookup key={`${roomId}:${memberId}`} roomId={roomId} token={token} />
       <TeamMemoryGraph
         key={`memory-graph:${roomId}:${memberId}`}
@@ -123,145 +140,161 @@ export function TeamKnowledgePanel({
           token={token}
         />
       )}
-      <form
-        className="cc-modal-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const result = ProjectKnowledgeInput.safeParse(draft);
-          if (!result.success || busy) return;
-          change.mutate(
-            editing
-              ? {
-                  path: `/knowledge/${editing.id}/revisions`,
-                  body: { ...result.data, expectedVersion: editing.version },
-                }
-              : { path: "/knowledge", body: result.data },
-          );
-        }}
-      >
-        <h2 className="flex items-center gap-2 font-semibold">
-          <BookOpen size={18} />
-          {t("knowledge.title")}
-        </h2>
-        <p className="text-xs leading-5 text-muted">{t("knowledge.note")}</p>
-        {initialDraft && draft.source === initialDraft.source && !editing && (
-          <p role="status" className="text-xs text-brand">
-            {t("conversation.reviewDraft")}
-          </p>
-        )}
-        <label className="cc-field">
-          {t("knowledge.import")}
-          <input
-            disabled={busy}
-            type="file"
-            accept=".txt,.md,.json"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) void importFile(file);
-            }}
-          />
-        </label>
-        <TeamKnowledgeOpenApiFetch
-          token={token}
+    </>
+  );
+  const editor = (
+    <form
+      className="cc-modal-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const result = ProjectKnowledgeInput.safeParse(draft);
+        if (!result.success || busy) return;
+        change.mutate(
+          editing
+            ? {
+                path: `/knowledge/${editing.id}/revisions`,
+                body: { ...result.data, expectedVersion: editing.version },
+              }
+            : { path: "/knowledge", body: result.data },
+        );
+      }}
+    >
+      <h2 className="flex items-center gap-2 font-semibold">
+        <PencilLine size={18} className="text-brand" />
+        {t("connect.editor")}
+      </h2>
+      <p className="text-xs leading-5 text-muted">{t("knowledge.note")}</p>
+      {initialDraft && draft.source === initialDraft.source && !editing && (
+        <p role="status" className="text-xs text-brand">
+          {t("conversation.reviewDraft")}
+        </p>
+      )}
+      <label className="cc-field">
+        {t("knowledge.import")}
+        <input
           disabled={busy}
-          onFetched={(result) => {
-            setFileError(false);
-            setOpenApiSummary(result);
-            setDraft((previous) => ({
-              title: previous.title || `${result.apiTitle} (${result.apiVersion})`.slice(0, 200),
-              source: result.resolvedUrl,
-              content: result.markdown,
-            }));
+          type="file"
+          accept=".txt,.md,.json"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void importFile(file);
           }}
         />
-        {fileError && (
-          <p role="alert" className="text-danger">
-            {t("knowledge.invalid")}
-          </p>
-        )}
-        {openApiSummary && (
-          <div
-            role="status"
-            className="space-y-1 rounded-lg border border-border bg-surface-2 p-3 text-xs"
-          >
-            <p className="font-medium text-fg">
-              {t("knowledge.openApiParsed", {
-                spec: openApiSummary.specVersion,
-                title: openApiSummary.apiTitle,
-                version: openApiSummary.apiVersion,
-                count: openApiSummary.endpointCount,
-              })}
-            </p>
-            <p className="text-muted">{t("knowledge.openApiReadOnlyNote")}</p>
-          </div>
-        )}
-        <label className="cc-field">
-          {t("knowledge.name")}
-          <input
-            ref={input}
-            required
-            disabled={busy}
-            maxLength={200}
-            value={draft.title}
-            onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-          />
-        </label>
-        <label className="cc-field">
-          {t("knowledge.source")}
-          <input
-            disabled={busy}
-            required
-            readOnly={editing?.fixedSource}
-            maxLength={1000}
-            value={draft.source}
-            onChange={(event) => setDraft({ ...draft, source: event.target.value })}
-          />
-        </label>
-        <label className="cc-field">
-          {t("knowledge.content")}
-          <textarea
-            rows={6}
-            disabled={busy}
-            required
-            maxLength={60000}
-            value={draft.content}
-            onChange={(event) => setDraft({ ...draft, content: event.target.value })}
-          />
-        </label>
-        <button
-          className="cc-primary"
-          disabled={busy || !ProjectKnowledgeInput.safeParse(draft).success}
+      </label>
+      <TeamKnowledgeOpenApiFetch
+        token={token}
+        disabled={busy}
+        onFetched={(result) => {
+          setFileError(false);
+          setOpenApiSummary(result);
+          setDraft((previous) => ({
+            title: previous.title || `${result.apiTitle} (${result.apiVersion})`.slice(0, 200),
+            source: result.resolvedUrl,
+            content: result.markdown,
+          }));
+        }}
+      />
+      {fileError && (
+        <p role="alert" className="text-danger">
+          {t("knowledge.invalid")}
+        </p>
+      )}
+      {openApiSummary && (
+        <div
+          role="status"
+          className="space-y-1 rounded-lg border border-border bg-surface-2 p-3 text-xs"
         >
-          {editing ? t("knowledge.revise") : t("knowledge.save")}
-        </button>
-        {(editing || (initialDraft && draft.source === initialDraft.source)) && (
-          <button disabled={busy} type="button" onClick={reset}>
-            {t("knowledge.discard")}
-          </button>
-        )}
-        {error && (
-          <p className="text-danger" role="alert">
-            {teamErrorMessage(error, t("error"))}
+          <p className="font-medium text-fg">
+            {t("knowledge.openApiParsed", {
+              spec: openApiSummary.specVersion,
+              title: openApiSummary.apiTitle,
+              version: openApiSummary.apiVersion,
+              count: openApiSummary.endpointCount,
+            })}
           </p>
-        )}
-      </form>
-      <div className="min-w-0 space-y-3">
-        {list.isPending && <p role="status">{t("knowledge.loading")}</p>}
-        {list.data?.length === 0 && <p className="text-sm text-muted">{t("knowledge.empty")}</p>}
-        {list.data?.map((entry) => {
-          const latest = entry.revisions.at(-1)!;
-          const approved = entry.approvedVersion === latest.version;
-          return (
-            <details
-              key={`${entry.id}:${latest.version}`}
-              className="rounded-xl border border-border bg-surface p-4 text-sm [overflow-wrap:anywhere]"
-            >
-              <summary className="cursor-pointer font-medium">
-                {latest.title} · {t("knowledge.version", { version: latest.version })} ·{" "}
-                {approved ? t("knowledge.approved") : t("knowledge.pending")}
+          <p className="text-muted">{t("knowledge.openApiReadOnlyNote")}</p>
+        </div>
+      )}
+      <label className="cc-field">
+        {t("knowledge.name")}
+        <input
+          ref={input}
+          required
+          disabled={busy}
+          maxLength={200}
+          value={draft.title}
+          onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+        />
+      </label>
+      <label className="cc-field">
+        {t("knowledge.source")}
+        <input
+          disabled={busy}
+          required
+          readOnly={editing?.fixedSource}
+          maxLength={1000}
+          value={draft.source}
+          onChange={(event) => setDraft({ ...draft, source: event.target.value })}
+        />
+      </label>
+      <label className="cc-field">
+        {t("knowledge.content")}
+        <textarea
+          rows={6}
+          disabled={busy}
+          required
+          maxLength={60000}
+          value={draft.content}
+          onChange={(event) => setDraft({ ...draft, content: event.target.value })}
+        />
+      </label>
+      <button
+        className="cc-primary"
+        disabled={busy || !ProjectKnowledgeInput.safeParse(draft).success}
+      >
+        {editing ? t("knowledge.revise") : t("knowledge.save")}
+      </button>
+      {(editing || (initialDraft && draft.source === initialDraft.source)) && (
+        <button disabled={busy} type="button" onClick={reset}>
+          {t("knowledge.discard")}
+        </button>
+      )}
+      {error && (
+        <p className="text-danger" role="alert">
+          {teamErrorMessage(error, t("error"))}
+        </p>
+      )}
+    </form>
+  );
+  const entries = (
+    <div className="min-w-0 space-y-3">
+      {!!list.data?.length && !filtered.length && (
+        <p role="status" className="text-sm text-muted">
+          {t("connect.noResults")}
+        </p>
+      )}
+      {list.isPending && <p role="status">{t("knowledge.loading")}</p>}
+      {list.data?.length === 0 && <p className="text-sm text-muted">{t("knowledge.empty")}</p>}
+      {filtered.map((entry) => {
+        const latest = entry.revisions.at(-1)!;
+        const approved = entry.approvedVersion === latest.version;
+        return (
+          <GlassSurface asChild key={`${entry.id}:${latest.version}`}>
+            <details className="p-4 text-sm [overflow-wrap:anywhere]">
+              <summary className="studio-doc cursor-pointer" data-approved={approved}>
+                <span className="studio-doc-icon">
+                  <FileText size={20} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">
+                    {latest.title} · {t("knowledge.version", { version: latest.version })} ·{" "}
+                    {approved ? t("knowledge.approved") : t("knowledge.pending")}
+                  </span>
+                  <span className="mt-1 block truncate text-xs text-muted">{latest.source}</span>
+                </span>
+                <ChevronDown size={16} />
               </summary>
-              <p className="my-2 text-xs text-muted">{latest.source}</p>
               <p className="max-h-72 overflow-auto whitespace-pre-wrap">{latest.content}</p>
               <div className="mt-4 flex flex-wrap gap-3">
                 {canApprove && !approved && (
@@ -304,8 +337,48 @@ export function TeamKnowledgePanel({
                 </button>
               </div>
             </details>
-          );
-        })}
+          </GlassSurface>
+        );
+      })}
+    </div>
+  );
+  return (
+    <section
+      aria-label={t("knowledge.title")}
+      className="studio-collection min-h-0 flex-1 overflow-auto"
+    >
+      <div className="mx-auto max-w-7xl">
+        <TeamCollectionHeader
+          title={t("connect.knowledge")}
+          searchLabel={t("connect.searchNotes")}
+          query={query}
+          setQuery={setQuery}
+        >
+          <Button
+            variant="primary"
+            className="cc-primary"
+            disabled={busy}
+            onClick={() => input.current?.focus()}
+          >
+            <PencilLine size={16} />
+            {t("connect.editor")}
+          </Button>
+        </TeamCollectionHeader>
+        {filters}
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <section className="min-w-0 space-y-3">
+            <h2 className="flex items-center gap-2 text-sm font-medium text-muted">
+              <BookOpen size={16} />
+              {t("connect.documents")}
+            </h2>
+            {entries}
+          </section>
+          <LiquidCard className="studio-editor min-w-0 p-5">{editor}</LiquidCard>
+          <section className="min-w-0 space-y-4 lg:col-span-2">
+            <h2 className="font-semibold">{t("connect.queue")}</h2>
+            {queue}
+          </section>
+        </div>
       </div>
     </section>
   );
