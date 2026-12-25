@@ -75,6 +75,10 @@
   padding: 20px 24px;
 }
 
+.team-page .cc-main:has(> .team-portal) {
+  padding: 0;
+}
+
 .team-page .cc-empty-state {
   margin: auto;
   max-width: 440px;
