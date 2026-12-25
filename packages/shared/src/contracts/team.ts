@@ -1,6 +1,7 @@
 import { TeamAgentConnection, TeamWorkerCapabilities, TeamWorkerFields } from "./team-agent";
 export * from "./team-agent";
 export * from "./team-diff-review";
+export * from "./team-recall";
 import { TeamMessage } from "./team-message";
 export * from "./team-message";
 import { TeamAccessPolicy, TeamBusinessRole, TeamMount } from "./team-access";
@@ -215,13 +216,16 @@ export const TeamClaim = z.object({
   dependencies: z.array(TeamTask),
   taskKnowledge: z.literal(true).optional(),
   taskMemory: z.literal(true).optional(),
+  recallRevision: z.int().positive().optional(),
 });
 export type TeamClaim = z.infer<typeof TeamClaim>;
 export const TeamProgressInput = z.strictObject({
   lease: Text.max(256),
   progress: Text.max(1000),
 });
-export const TeamTaskKnowledgeInput = TeamProgressInput.pick({ lease: true });
+export const TeamTaskKnowledgeInput = TeamProgressInput.pick({ lease: true }).extend({
+  recallRevision: z.int().positive().optional(),
+});
 export const TeamTaskKnowledge = z.object({
   text: z.string().max(20_000),
   references: z.array(ProjectKnowledgeReference).min(1),
