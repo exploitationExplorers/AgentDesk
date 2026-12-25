@@ -19,7 +19,8 @@ import { createTeamRequest, teamOrigin, TeamClientError, type TeamFetch } from "
 
 export { teamOrigin, TeamClientError, type TeamIssue } from "./team-http";
 
-const TeamProjectSnapshot = TeamDetail.pick({ room: true, me: true }).extend({
+const TeamProjectSnapshot = TeamDetail.pick({ room: true }).extend({
+  me: TeamDetail.shape.me.omit({ connections: true }),
   members: TeamDetail.shape.members.element
     .pick({ id: true, roomId: true, name: true, executor: true })
     .array()

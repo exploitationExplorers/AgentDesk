@@ -123,7 +123,28 @@ describe("mobile team client", () => {
       status: 200,
       json: async () => ({
         room,
-        me: member,
+        me: {
+          ...member,
+          connections: [
+            {
+              id: task.id,
+              name: "Claude Code",
+              chatMode: "listen",
+              listenerExpiresAt: room.createdAt,
+              chatSeenAt: room.createdAt,
+              connectedAt: room.createdAt,
+              expiresAt: room.createdAt,
+            },
+          ],
+        },
+        members: [
+          {
+            ...member,
+            connections: [
+              { name: "Gemini CLI", chatMode: "listen", listenerExpiresAt: room.createdAt },
+            ],
+          },
+        ],
         messages: [
           { text: "Not used in the mobile project view" },
           {
@@ -149,6 +170,7 @@ describe("mobile team client", () => {
     await expect(createTeamClient(fetchTeam).room(connection)).resolves.toEqual({
       room,
       me: member,
+      members: [{ id: member.id, roomId: member.roomId, name: member.name }],
       messages: [],
       tasks: [task],
     });
