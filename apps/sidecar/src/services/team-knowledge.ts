@@ -4,6 +4,7 @@ import {
   ProjectKnowledgeInput,
   ProjectKnowledgeUpdate,
   teamExperienceSourcePrefix,
+  TeamDeliveryHistoryQuery,
   TeamMemoryGraphQuery,
   type TeamMemoryRecallInput,
   type TeamSkillPin,
@@ -13,6 +14,7 @@ import {
   type TeamTaskKnowledge,
 } from "@agentdesk/shared";
 import type { BusinessDatabase } from "../db/business-database";
+import { TeamDeliveryArchive } from "./team-delivery-history";
 import { historicalTeamMemory } from "./team-memory-history";
 import { projectTeamMemoryGraph } from "./team-memory-graph";
 import { TeamReminders } from "./team-reminders";
@@ -58,6 +60,19 @@ export class TeamKnowledge {
     return (await reviewedMemory(this.forRoom(roomId), roomId)).eligible;
   }
 
+  deliveryArchive(roomId: string) {
+    return new TeamDeliveryArchive(roomId, this.documents(`team_delivery_history:${roomId}`));
+  }
+
+  deliveryHistory(actor: TeamActor, taskId: string, raw: unknown) {
+    const query = TeamDeliveryHistoryQuery.parse(raw);
+    return this.manage(actor, async (_, roomId, record) => {
+      if (!record.tasks.some((t) => t.roomId === roomId && t.id === taskId))
+        throw new AppError(ErrorCode.NotFound, "TEAM_TASK_NOT_FOUND");
+      return this.deliveryArchive(roomId).history(taskId, query);
+    });
+  }
+
   async graph(actor: TeamActor, input: unknown) {
     const query = TeamMemoryGraphQuery.parse(input);
     const snapshot = await this.manage(actor, async (knowledge, roomId, record) => ({
@@ -66,8 +81,15 @@ export class TeamKnowledge {
         ? await historicalTeamMemory(knowledge, roomId, query.environment, query.asOf)
         : await reviewedMemory(knowledge, roomId, query.environment),
       tasks: record.tasks,
+      history: query.asOf ? await this.deliveryArchive(roomId).approved(query) : [],
     }));
-    return projectTeamMemoryGraph(snapshot.roomId, query, snapshot.reviewed, snapshot.tasks);
+    return projectTeamMemoryGraph(
+      snapshot.roomId,
+      query,
+      snapshot.reviewed,
+      snapshot.tasks,
+      snapshot.history,
+    );
   }
 
   async contextForCommand(

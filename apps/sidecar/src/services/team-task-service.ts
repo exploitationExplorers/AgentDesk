@@ -37,6 +37,7 @@ import {
   runnerTask,
   type LeasedTask,
 } from "./team-task-lease";
+import { captureDelivery } from "./team-delivery-history";
 import { applyTeamTaskReview } from "./team-task-review";
 
 const now = () => new Date().toISOString();
@@ -293,7 +294,16 @@ export class TeamTaskService {
         const { record } = await this.deps.access(actor, true);
         const task = record.tasks.find((value) => value.id === id);
         if (!task) fail("任务不存在", ErrorCode.NotFound);
+        const submitted = { ...task };
         applyTeamTaskReview(task, input, record.tasks, record.messages);
+        const snapshot = captureDelivery(
+          submitted,
+          record.messages,
+          input,
+          task.updatedAt,
+          actor.memberId,
+        );
+        if (snapshot) await this.deps.knowledge.deliveryArchive(record.id).append(snapshot);
         closeDeliveryOpinions(record, id);
         await this.deps.audit(
           record,

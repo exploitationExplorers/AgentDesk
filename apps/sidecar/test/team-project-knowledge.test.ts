@@ -333,8 +333,11 @@ it("keeps accepted deliveries separate from reviewed development knowledge and b
     const asOf = new Date().toISOString();
     expect(await graph("development", asOf)).toMatchObject({
       asOf,
-      nodes: [{ kind: "experience", excerpt: content }],
-      edges: [],
+      nodes: [
+        { kind: "delivery", source: identity.taskId, version: identity.revision },
+        { kind: "experience", excerpt: content },
+      ],
+      edges: development.edges,
     });
     expect((await graph("production", asOf)).nodes).toEqual([]);
     expect((await graph("test", asOf)).nodes).toEqual([]);

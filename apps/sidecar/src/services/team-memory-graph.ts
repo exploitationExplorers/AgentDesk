@@ -4,6 +4,7 @@ import {
   currentProjectKnowledgeReview,
   teamDeliveryChecksPassed,
   teamExperienceSourcePrefix,
+  type TeamDeliverySnapshot,
   type TeamMemoryGraphEdge,
   type TeamMemoryGraphNode,
   type TeamMemoryGraphQuery,
@@ -73,9 +74,34 @@ export function projectTeamMemoryGraph(
   { environment, asOf }: TeamMemoryGraphQuery,
   { eligible, decisions }: ReviewedMemory,
   tasks: readonly TeamTask[],
+  history: readonly TeamDeliverySnapshot[] = [],
 ) {
-  // Task records are mutable. Their last update cannot prove what was delivered at a past instant.
-  const deliveries = asOf ? [] : reviewedDeliveries(roomId, tasks, environment);
+  // Never infer earlier approvals from the current task or its mutable last update.
+  const deliveries = asOf
+    ? history
+        .flatMap((task) => {
+          if (
+            !task.preview ||
+            task.roomId !== roomId ||
+            task.environment !== environment ||
+            task.action !== "approve" ||
+            task.decidedAt > asOf
+          )
+            return [];
+          const node: TeamMemoryGraphNode = {
+            id: deliveryId(task.taskId),
+            kind: "delivery",
+            source: task.taskId,
+            version: task.revision,
+            recordedAt: task.decidedAt,
+            ...task.preview,
+          };
+          return [
+            { node, task: { id: task.taskId, attempt: task.attempt, dependsOn: task.dependsOn } },
+          ];
+        })
+        .sort((a, b) => b.node.recordedAt.localeCompare(a.node.recordedAt))
+    : reviewedDeliveries(roomId, tasks, environment);
   const nodes: TeamMemoryGraphNode[] = [];
   const edges: TeamMemoryGraphEdge[] = [];
   const sources = new Map<string, string>();
