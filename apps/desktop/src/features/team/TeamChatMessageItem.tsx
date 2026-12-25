@@ -1,5 +1,5 @@
 import { teamChatListening } from "@agentdesk/shared";
-import { ClipboardList, CornerUpLeft } from "lucide-react";
+import { ClipboardList, CornerUpLeft, LayoutDashboard, ListTodo, Link2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TeamDetail, TeamMessage } from "@agentdesk/shared";
 import { Markdown } from "../../components/Markdown";
@@ -334,43 +334,56 @@ export function TeamChatMessageItem({
             <button
               type="button"
               className="cc-reply-button"
+              title={t("access.toCommand")}
+              aria-label={t("access.toCommand")}
               onClick={() => onMessageAction("command", message.id)}
             >
-              {t("access.toCommand")}
+              <LayoutDashboard size={15} aria-hidden="true" />
+              <span>{t("access.toCommand")}</span>
             </button>
             {owner && (
               <button
                 type="button"
                 className="cc-reply-button"
+                title={t("page.assignFromMessage")}
+                aria-label={t("page.assignFromMessage")}
                 onClick={() => onMessageAction("task", message.id)}
               >
-                <ClipboardList size={12} aria-hidden="true" />
-                {t("page.assignFromMessage")}
+                <ClipboardList size={15} aria-hidden="true" />
+                <span>{t("page.assignFromMessage")}</span>
               </button>
             )}
             {owner && (
               <button
                 type="button"
                 className="cc-reply-button"
+                title={t("page.draftPlan")}
+                aria-label={t("page.draftPlan")}
                 onClick={() => onMessageAction("plan", message.id)}
               >
-                {t("page.draftPlan")}
+                <ListTodo size={15} aria-hidden="true" />
+                <span>{t("page.draftPlan")}</span>
               </button>
             )}
             <button
               type="button"
               className="cc-reply-button"
+              title={t("page.quoteAction")}
+              aria-label={t("page.quoteAction")}
               onClick={() => discussion.setReply(message.id)}
             >
-              <CornerUpLeft size={12} aria-hidden="true" />
-              {t("page.quoteAction")}
+              <CornerUpLeft size={15} aria-hidden="true" />
+              <span>{t("page.quoteAction")}</span>
             </button>
             <button
               type="button"
               className="cc-reply-button"
+              title={t("page.linkOperation")}
+              aria-label={t("page.linkOperation")}
               onClick={() => onMessageAction("operations", message.id)}
             >
-              {t("page.linkOperation")}
+              <Link2 size={15} aria-hidden="true" />
+              <span>{t("page.linkOperation")}</span>
             </button>
           </div>
         ) : null}

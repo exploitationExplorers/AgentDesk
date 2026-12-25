@@ -34,7 +34,7 @@ export function TeamChatPresenceBar({
 
   return (
     <div
-      className="flex w-full min-w-0 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface/95 px-4 py-1.5 sm:px-5"
+      className="flex w-full min-w-0 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/40 bg-surface/25 px-4 py-1.5 sm:px-5"
       role="region"
       aria-label={t("chat.presence.ariaLabel")}
     >
@@ -94,8 +94,8 @@ export function TeamChatPresenceBar({
               {t("chat.presence.matchCount", { matched: matchCount, total: totalCount })}
             </span>
           ) : null}
-          <div className="flex h-7 w-40 items-center gap-1.5 rounded-full border border-border bg-surface-2/80 px-2.5 text-xs focus-within:border-brand/50 focus-within:bg-surface sm:w-48">
-            <Search size={12} aria-hidden="true" className="shrink-0 text-muted" />
+          <div className="studio-chat-search flex h-7 w-40 items-center gap-1.5 rounded-full border border-border bg-surface-2/80 px-2.5 text-xs focus-within:border-brand/50 focus-within:bg-surface sm:w-48">
+            <Search size={14} aria-hidden="true" className="shrink-0 text-muted" />
             <input
               type="search"
               value={query}

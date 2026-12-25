@@ -1,3 +1,4 @@
+import { GlassSurface } from "@agentdesk/ui";
 import { ArrowUp, CornerUpLeft, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TeamDetail } from "@agentdesk/shared";
@@ -6,6 +7,7 @@ import {
   truncateMessageExcerpt,
   type TeamChatGraph,
 } from "./team-chat-graph";
+import { TeamChatDraft } from "./TeamChatDraft";
 import { TeamChatKnowledgeOption } from "./TeamChatKnowledgeOption";
 import { TeamChatReviewer } from "./TeamChatReviewer";
 import { TeamChatCollaborationOption } from "./TeamChatCollaboration";
@@ -21,7 +23,6 @@ export function TeamChatComposer({ data, graph, discussion }: TeamChatComposerPr
   const { t } = useTranslation("team");
   const {
     draft,
-    setDraft,
     reply,
     setReply,
     mentions,
@@ -53,7 +54,7 @@ export function TeamChatComposer({ data, graph, discussion }: TeamChatComposerPr
         submitDraft();
       }}
     >
-      <div className="rounded-2xl border border-border bg-surface-2/60 p-2.5 focus-within:border-brand/50 focus-within:bg-surface focus-within:ring-2 focus-within:ring-brand/15 motion-safe:transition-all">
+      <GlassSurface elevated className="focus-within:ring-2 focus-within:ring-brand/15">
         {reply ? (
           <div className="cc-composer-reply mb-2 flex items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs text-muted">
             <span className="flex min-w-0 items-center gap-1.5 truncate">
@@ -79,25 +80,7 @@ export function TeamChatComposer({ data, graph, discussion }: TeamChatComposerPr
         <label className="team-sr" htmlFor="team-draft">
           {t("page.sendToProject")}
         </label>
-        <textarea
-          id="team-draft"
-          className="max-xl:min-h-0! max-xl:px-2.5! max-xl:py-1.5! max-xl:text-xs! max-xl:leading-snug!"
-          placeholder={t("page.messagePlaceholder")}
-          value={draft}
-          maxLength={12000}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              (event.metaKey || event.ctrlKey) &&
-              !event.nativeEvent.isComposing
-            ) {
-              event.preventDefault();
-              submitDraft();
-            }
-          }}
-          rows={2}
-        />
+        <TeamChatDraft discussion={discussion} recipients={graph.recipients} />
 
         <div className="team-compose-bottom flex-wrap max-xl:grid! max-xl:grid-cols-[minmax(0,1fr)_auto]! max-xl:items-center! max-xl:gap-x-2! max-xl:gap-y-1.5! max-xl:[&>button]:col-start-2! max-xl:[&>button]:row-start-1! max-xl:[&>button]:self-start!">
           <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-xl:col-start-1! max-xl:row-start-1!">
@@ -171,6 +154,11 @@ export function TeamChatComposer({ data, graph, discussion }: TeamChatComposerPr
                 target={graph.recipients.find((o) => o.id === mentionConnectionIds[0])?.label ?? ""}
                 sending={sending}
               />
+            )}
+            {sending && (
+              <span role="status" className="text-xs text-muted">
+                {t("connect.sending")}
+              </span>
             )}
             {discussion.tooLong && (
               <span role="alert" className="text-xs text-danger">
@@ -247,7 +235,7 @@ export function TeamChatComposer({ data, graph, discussion }: TeamChatComposerPr
             <ArrowUp size={19} aria-hidden="true" />
           </button>
         </div>
-      </div>
+      </GlassSurface>
     </form>
   );
 }

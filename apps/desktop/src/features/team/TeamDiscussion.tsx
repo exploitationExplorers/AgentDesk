@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { teamCanRunCode } from "@agentdesk/shared";
 import type { TeamDetail } from "@agentdesk/shared";
+import { JumpToLatest } from "./TeamChatSections";
 import { TeamChatConnectionNotice } from "./TeamChatConnectionNotice";
 import { TeamChatComposer } from "./TeamChatComposer";
 import { TeamChatLiveBar } from "./TeamChatLiveBar";
@@ -44,6 +45,9 @@ export function TeamDiscussion({
   const graph = useMemo(() => buildTeamChatGraph(data, systemLabel), [data, systemLabel]);
   const { bottom, mentionConnectionIds, setMentionConnectionIds } = discussion;
   const followLatest = useRef(true);
+  const latest = data.messages.at(-1)?.seq ?? 0;
+  const [seen, setSeen] = useState(latest);
+  const unseen = latest > seen ? data.messages.filter((m) => m.seq > seen).length : 0;
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [highlightedMessageId, setHighlightedMessageId] = useState<string>();
   const [searchQuery, setSearchQuery] = useState("");
@@ -102,6 +106,7 @@ export function TeamDiscussion({
       // Chromium can emit a scroll anchoring event before its resize notification.
       if (width !== stream.clientWidth || height !== stream.clientHeight) return;
       followLatest.current = stream.scrollHeight - stream.clientHeight - stream.scrollTop < 48;
+      if (followLatest.current && !searchQuery) setSeen(latest);
     };
     stream.addEventListener("scroll", sync, { passive: true });
     // The composer and live dispatch bar can resize independently of the message count.
@@ -115,11 +120,22 @@ export function TeamDiscussion({
       observer.disconnect();
       stream.removeEventListener("scroll", sync);
     };
-  }, [bottom]);
+  }, [bottom, latest, searchQuery]);
 
   useLayoutEffect(() => {
-    if (followLatest.current) bottom.current?.scrollIntoView({ block: "end" });
-  }, [bottom, data.room.id, data.messages.length]);
+    const stream = bottom.current?.parentElement;
+    if (stream && followLatest.current && !searchQuery) {
+      stream.scrollTop = stream.scrollHeight;
+      setSeen(latest);
+    }
+  }, [bottom, latest, searchQuery]);
+  const jumpToLatest = () => {
+    followLatest.current = true;
+    setSearchQuery("");
+    setSeen(latest);
+    const stream = bottom.current?.parentElement;
+    if (stream) stream.scrollTop = stream.scrollHeight;
+  };
 
   useEffect(() => {
     return () => {
@@ -197,6 +213,7 @@ export function TeamDiscussion({
         <div ref={bottom} />
       </div>
 
+      <JumpToLatest count={unseen} jump={jumpToLatest} />
       <TeamChatLiveBar
         entries={graph.activeDeliveries}
         onJumpToMessage={jumpToMessage}

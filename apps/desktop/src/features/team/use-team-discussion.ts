@@ -6,7 +6,7 @@ import {
   type TeamMessageInput,
 } from "@agentdesk/shared";
 import { useMutation } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { teamRequest } from "./team-api";
 
 export function useTeamDiscussion(
@@ -73,6 +73,12 @@ export function useTeamDiscussion(
     reviewConnectionId,
     knowledgeMode,
   ]);
+  // A delayed acknowledgement may arrive after a new draft or audience was selected.
+  const currentKey = useRef(key);
+  useLayoutEffect(() => {
+    currentKey.current = key;
+  }, [key]);
+  const inFlight = useRef(false);
   const invalidKnowledge = !!knowledgeMode && (!allowed || !!confirmation?.revoked);
   useEffect(() => {
     if (!invalidKnowledge || confirmation?.revoked) return;
@@ -99,13 +105,19 @@ export function useTeamDiscussion(
     mutationFn: (input: TeamMessageInput) =>
       teamRequest("/messages", sessionToken, input, AbortSignal.timeout(15000)),
     onSuccess: () => {
+      const unchanged = sendRetry.current?.key === currentKey.current;
       sendRetry.current = undefined;
-      setDraft("");
-      setReply(undefined);
-      setMentions([]);
-      setMentionConnectionIds([]);
-      setBroadcastAgents(false);
-      void refreshRoom().then(() => bottom.current?.scrollIntoView({ block: "end" }));
+      if (unchanged) {
+        setDraft("");
+        setReply(undefined);
+        setMentions([]);
+        setMentionConnectionIds([]);
+        setBroadcastAgents(false);
+      }
+      void refreshRoom();
+    },
+    onSettled: () => {
+      inFlight.current = false;
     },
   });
 
@@ -142,7 +154,15 @@ export function useTeamDiscussion(
   };
   const submitDraft = (confirmed = false) => {
     const content = draft.trim();
-    if (!writable || !navigator.onLine || !content || send.isPending || tooLong || invalidKnowledge)
+    if (
+      !writable ||
+      !navigator.onLine ||
+      !content ||
+      inFlight.current ||
+      send.isPending ||
+      tooLong ||
+      invalidKnowledge
+    )
       return;
     if (confirmed && (!knowledgeMode || confirmation?.key !== key)) return;
     if (knowledgeMode && !confirmed) {
@@ -153,6 +173,7 @@ export function useTeamDiscussion(
     const requestId =
       sendRetry.current?.key === key ? sendRetry.current.requestId : crypto.randomUUID();
     sendRetry.current = { key, requestId };
+    inFlight.current = true;
     send.mutate({
       content,
       requestId,
