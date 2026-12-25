@@ -1,3 +1,4 @@
+import { teamChatPresetNames } from "@agentdesk/shared";
 import { checkIsolated, type IsolatedProvider } from "./chat-isolated-provider.js";
 import { isolatedInvocation } from "./chat-isolated-reply.js";
 import { existsSync } from "node:fs";
@@ -214,12 +215,7 @@ export async function diagnoseTeamChat() {
     };
     console.info(
       translate("chatDiagnosis", {
-        provider: {
-          codex: "Codex / ChatGPT",
-          antigravity: "Antigravity",
-          "claude-code": "Claude Code",
-          "gemini-cli": "Gemini CLI",
-        }[provider],
+        provider: provider === "codex" ? "Codex / ChatGPT" : teamChatPresetNames[provider],
         desktop: desktopCopy[desktop],
         command: {
           codex: "codex",

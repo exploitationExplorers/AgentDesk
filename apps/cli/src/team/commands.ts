@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { startTeamChatMcp } from "./chat-mcp.js";
 import { observeTeamOrders } from "./surface-checks.js";
 import { randomUUID } from "node:crypto";
-import { type TeamDetail, TeamSession } from "@agentdesk/shared";
+import { teamAgentCatalog, type TeamDetail, TeamSession } from "@agentdesk/shared";
 import type { CliValues } from "../args.js";
 import { cliTranslation } from "../i18n/i18n.js";
 import { question } from "../terminal.js";
@@ -44,6 +44,10 @@ export async function teamCommand(
   values: CliValues,
 ) {
   const { catalog } = cliTranslation("team-command");
+  if (action === "chat-catalog") {
+    console.info(JSON.stringify(teamAgentCatalog));
+    return;
+  }
   if (action === "chat-doctor") return diagnoseTeamChat();
   if (action === "chat-probe") {
     await localChatAdapter(undefined, values["auto-reply"]).prepare(new AbortController().signal);

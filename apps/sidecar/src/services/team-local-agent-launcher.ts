@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
   AppError,
   ErrorCode,
+  teamChatPresetNames,
   type TeamLocalAgentProvider,
   type TeamLocalListenerStart,
   type TeamLocalChatPreset,
@@ -78,11 +79,7 @@ function extraCommand(name: string) {
   );
 }
 
-function extraProvider(
-  preset: "claude-code" | "gemini-cli",
-  label: string,
-  name: string,
-): TeamLocalAgentProvider {
+function extraProvider(preset: "claude-code" | "gemini-cli", name: string): TeamLocalAgentProvider {
   const command = extraCommand(name);
   const setupError =
     process.platform !== "darwin" || !isExecutable("/usr/bin/sandbox-exec")
@@ -92,7 +89,7 @@ function extraProvider(
         : undefined;
   return {
     preset,
-    label,
+    label: teamChatPresetNames[preset],
     command,
     available: !!command,
     mcpConfigurable: true,
@@ -112,20 +109,20 @@ export function detectLocalAgentProviders(): TeamLocalAgentProvider[] {
   return [
     {
       preset: "codex-local",
-      label: "Codex",
+      label: teamChatPresetNames["codex-local"],
       command: codex,
       available: Boolean(codex),
       mcpConfigurable: true,
     },
     {
       preset: "antigravity",
-      label: "Antigravity",
+      label: teamChatPresetNames.antigravity,
       command: agy,
       available: Boolean(agy),
       mcpConfigurable: true,
     },
-    extraProvider("claude-code", "Claude Code", "claude"),
-    extraProvider("gemini-cli", "Gemini CLI", "gemini"),
+    extraProvider("claude-code", "claude"),
+    extraProvider("gemini-cli", "gemini"),
   ];
 }
 

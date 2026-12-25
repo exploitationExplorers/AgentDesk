@@ -7,12 +7,16 @@ import {
   type TeamAgentConnection,
   teamChatListening,
   type TeamLocalChatPreset,
-  type TeamLocalManagedAgent,
+  TeamLocalManagedAgent,
 } from "@agentdesk/shared";
 import { TeamLocalProviderStatus } from "./TeamLocalProviderStatus";
 import { http } from "../../lib/http";
-import { teamErrorMessage } from "./team-api";
-import { TeamLocalListenerRow } from "./TeamLocalListenerRow";
+import {
+  TeamLocalListenerRow,
+  TeamLocalTimeoutFields,
+  defaultTimeouts,
+  LocalAgentError,
+} from "./TeamLocalListenerRow";
 
 export function TeamLocalOneClickCard({
   roomId,
@@ -35,12 +39,14 @@ export function TeamLocalOneClickCard({
   const queryClient = useQueryClient();
   const inputId = useId();
   const [name, setName] = useState(defaultName);
+  const [timeouts, setTimeouts] = useState(defaultTimeouts);
   const [notice, setNotice] = useState<string>();
 
   useEffect(() => {
     setName(defaultName);
+    setTimeouts(defaultTimeouts);
     setNotice(undefined);
-  }, [defaultName, preset]);
+  }, [defaultName, preset, roomId, memberId]);
 
   const providersQuery = useQuery({
     queryKey: ["team-local-agent-providers"],
@@ -54,41 +60,48 @@ export function TeamLocalOneClickCard({
 
   const managedQuery = useQuery({
     queryKey: ["team-local-agents", roomId],
-    queryFn: () => http.get<{ items: TeamLocalManagedAgent[] }>("/team/local-agents", { roomId }),
+    queryFn: async () => {
+      const data = await http.get<{ items: unknown }>("/team/local-agents", { roomId });
+      return TeamLocalManagedAgent.array().parse(data.items);
+    },
     enabled: providersQuery.isSuccess,
     refetchInterval: 2_500,
     retry: false,
   });
 
+  const refresh = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["team", roomId, memberId] }),
+      queryClient.invalidateQueries({ queryKey: ["team-local-agents", roomId] }),
+    ]);
+  };
   const connect = useMutation({
+    gcTime: 0,
+    networkMode: "always",
+    retry: false,
+    onMutate: () => setNotice(undefined),
     mutationFn: () =>
       http.post<TeamLocalManagedAgent>("/team/local-agents/connect", {
         serverUrl,
         sessionToken,
         preset,
         name: name.trim(),
+        ...((timeouts.replyMs !== defaultTimeouts.replyMs ||
+          timeouts.reviewMs !== defaultTimeouts.reviewMs) && { timeouts }),
       }),
     onSuccess: (connected) => {
       setNotice(t("sharing.localManaged.connectedNotice", { name: connected.name }));
-      void queryClient.invalidateQueries({ queryKey: ["team", roomId, memberId] });
-      void queryClient.invalidateQueries({ queryKey: ["team-local-agents", roomId] });
     },
-  });
-
-  const stop = useMutation({
-    mutationFn: (connectionId: string) =>
-      http.post<{ ok: boolean }>(`/team/local-agents/${connectionId}/stop`, {}),
-    onSuccess: () => {
-      setNotice(undefined);
-      void queryClient.invalidateQueries({ queryKey: ["team-local-agents", roomId] });
-      void queryClient.invalidateQueries({ queryKey: ["team", roomId, memberId] });
-    },
+    onSettled: refresh,
   });
 
   if (providersQuery.isError) return null;
   const provider = providersQuery.data?.providers.find((item) => item.preset === preset);
-  const managedItems = (managedQuery.data?.items ?? []).filter(
-    (item) => item.roomId === roomId && item.memberId === memberId && item.preset === preset,
+  const managedItems = (managedQuery.data ?? []).filter(
+    (item) =>
+      item.roomId === roomId &&
+      item.memberId === memberId &&
+      (!item.preset || item.preset === preset),
   );
 
   const connectionFor = (item: TeamLocalManagedAgent) =>
@@ -157,6 +170,11 @@ export function TeamLocalOneClickCard({
         </p>
       )}
       <p className="text-xs leading-relaxed text-muted">{t("sharing.localManaged.hint")}</p>
+      <TeamLocalTimeoutFields
+        timeouts={timeouts}
+        setTimeouts={setTimeouts}
+        pending={connect.isPending}
+      />
 
       <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-36 flex-1 space-y-1">
@@ -167,6 +185,7 @@ export function TeamLocalOneClickCard({
             id={inputId}
             type="text"
             maxLength={80}
+            disabled={connect.isPending}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={defaultName}
@@ -192,17 +211,12 @@ export function TeamLocalOneClickCard({
         </p>
       ) : null}
 
-      {connect.isError ? (
+      {connect.isError && <LocalAgentError error={connect.error} />}
+      {managedQuery.isError && (
         <p role="alert" className="text-xs text-danger">
-          {teamErrorMessage(connect.error, t("sharing.localManaged.connectFailed"))}
+          {t("sharing.localManaged.listFailed")}
         </p>
-      ) : null}
-
-      {stop.isError ? (
-        <p role="alert" className="text-xs text-danger">
-          {teamErrorMessage(stop.error, t("sharing.localManaged.stopFailed"))}
-        </p>
-      ) : null}
+      )}
 
       {managedItems.length > 0 ? (
         <div className="space-y-2 border-t border-fg/10 pt-2.5">
@@ -214,9 +228,16 @@ export function TeamLocalOneClickCard({
               <TeamLocalListenerRow
                 key={item.connectionId}
                 item={item}
+                preset={preset}
                 listening={listening(item)}
-                pending={stop.isPending}
-                onStop={() => stop.mutate(item.connectionId)}
+                providerAvailable={readyToTry}
+                serverUrl={serverUrl}
+                sessionToken={sessionToken}
+                refresh={refresh}
+                onAction={() => {
+                  setNotice(undefined);
+                  if (!connect.isPending) connect.reset();
+                }}
               />
             ))}
           </ul>

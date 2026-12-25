@@ -46,6 +46,7 @@ const TEAM_ACTIONS = [
   "read",
   "say",
   "review-diff",
+  "chat-catalog",
   "chat-doctor",
   "chat-probe",
   "chat-config",
