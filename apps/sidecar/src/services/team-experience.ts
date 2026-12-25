@@ -7,6 +7,7 @@ import {
   TeamExperienceQueue,
   TeamExperienceIndex,
   type TeamExperienceQuery,
+  type TeamExperienceLessons,
   TeamExperienceReceipt,
   TeamExperiencePreview,
   TeamExperienceReview,
@@ -16,7 +17,13 @@ import {
 } from "@agentdesk/shared";
 import { nowIso } from "../util";
 import { lexicalOverlapScore } from "./memory-os-vectors";
-import { canRecallMemory } from "./memory-safety";
+import type { TeamDeliveryArchive } from "./team-delivery-history";
+import {
+  changedExperience,
+  normalizedLesson,
+  reviewLessons,
+  safeExperience,
+} from "./team-experience-lessons";
 import type { ProjectKnowledgeService } from "./project-knowledge";
 import type { AsyncDocumentRepository } from "./storage/async-ports";
 import { reviewedMemory } from "./team-memory";
@@ -26,6 +33,7 @@ interface StoredDecision {
   id: string;
   requestHash: string;
   receipt: TeamExperienceReceipt;
+  lessonMessageIds?: string[];
 }
 
 function digest(value: unknown) {
@@ -43,11 +51,11 @@ function draftForTask(roomId: string, task: TeamTask): TeamExperienceDraft | und
     !delivery ||
     attempt < 1 ||
     !teamDeliveryChecksPassed(task) ||
-    !canRecallMemory(`${title}\n${delivery.summary}`)
+    !safeExperience(`${title}\n${delivery.summary}`)
   )
     return;
   const content = extractLesson(delivery.summary);
-  if (!content || !canRecallMemory(content)) return;
+  if (!content || !safeExperience(content)) return;
   return {
     roomId,
     taskId: task.id,
@@ -86,10 +94,6 @@ function extractLesson(summary: string) {
   return [...selected].join("\n");
 }
 
-function normalized(text: string) {
-  return text.normalize("NFKC").replace(/\s+/gu, " ").trim();
-}
-
 // These signals only request human comparison; they do not settle a policy conflict.
 function differs(left: string, right: string) {
   const negative =
@@ -100,27 +104,24 @@ function differs(left: string, right: string) {
   return negative.test(left) !== negative.test(right) || (before && after && before !== after);
 }
 
-function compareText(content: string, existing: string) {
-  const draft = normalized(content);
-  if (draft === normalized(existing))
+function compareText(candidates: string[], existing: string) {
+  const known = normalizedLesson(existing);
+  if (known && candidates.includes(known))
     return { relation: "duplicate", excerpt: existing.slice(0, 400), score: 3 } as const;
-  let score = 0;
-  let excerpt = "";
+  let best: { relation: "related" | "conflict"; excerpt: string; score: number } | undefined;
   for (const line of existing.split(/[\n。；]+/u)) {
     if (!line.trim()) continue;
-    const overlap = lexicalOverlapScore(draft, line);
-    if (overlap > score) {
-      score = overlap;
-      excerpt = line;
+    const target = normalizedLesson(line);
+    for (const candidate of candidates) {
+      const overlap = lexicalOverlapScore(candidate, target);
+      if (overlap < 0.4) continue;
+      const conflict = differs(candidate, target);
+      const score = conflict ? 1 + overlap : overlap;
+      if (!best || score > best.score)
+        best = { relation: conflict ? "conflict" : "related", excerpt: line.slice(0, 400), score };
     }
   }
-  if (score < 0.4) return;
-  const conflict = differs(draft, normalized(excerpt));
-  return {
-    relation: conflict ? "conflict" : "related",
-    excerpt: excerpt.slice(0, 400),
-    score: conflict ? 1 + score : score,
-  } as const;
+  return best;
 }
 
 // Keep the default queue bounded while allowing a deep link to an older decision.
@@ -136,9 +137,15 @@ export class TeamExperience {
     private readonly record: RoomRecord,
     private readonly knowledge: ProjectKnowledgeService,
     private readonly decisions: AsyncDocumentRepository<StoredDecision>,
+    private readonly archive: TeamDeliveryArchive,
   ) {}
 
   async queue(query: TeamExperienceQuery = {}) {
+    if (query.view === "lessons") {
+      const { task, draft } = this.pendingSource(query.taskId);
+      if (await this.decisions.get(query.taskId)) changedExperience();
+      return reviewLessons(this.record, this.archive, task, draft);
+    }
     const decisions = (await this.decisions.list()).filter(
       ({ receipt }) => receipt.roomId === this.record.id,
     );
@@ -180,12 +187,17 @@ export class TeamExperience {
     });
   }
 
-  private current(input: Pick<TeamExperienceDraft, "taskId" | "attempt" | "revision">) {
-    const task = this.record.tasks.find((task) => task.id === input.taskId);
+  private pendingSource(taskId: string) {
+    const task = this.record.tasks.find((task) => task.id === taskId);
     if (!task) throw new AppError(ErrorCode.NotFound, "TEAM_EXPERIENCE_MISSING");
     const draft = draftForTask(this.record.id, task);
-    if (!draft || draft.revision !== input.revision || draft.attempt !== input.attempt)
-      throw new AppError(ErrorCode.Conflict, "TEAM_EXPERIENCE_CHANGED");
+    if (!draft) changedExperience();
+    return { task, draft };
+  }
+
+  private current(input: Pick<TeamExperienceDraft, "taskId" | "attempt" | "revision">) {
+    const { draft } = this.pendingSource(input.taskId);
+    if (draft.revision !== input.revision || draft.attempt !== input.attempt) changedExperience();
     return draft;
   }
 
@@ -194,21 +206,36 @@ export class TeamExperience {
     const draft = this.current(input);
     if (await this.decisions.get(draft.taskId))
       throw new AppError(ErrorCode.Conflict, "TEAM_EXPERIENCE_CHANGED");
-    return this.compare(draft, input.content);
+    return this.compare(draft, input);
   }
 
   private async compare(
     draft: TeamExperienceDraft,
-    content: string,
+    { content, lessonMessageIds }: TeamExperiencePreview,
   ): Promise<TeamExperienceComparison> {
-    if (!canRecallMemory(`${draft.title}\n${content}`))
+    if (!safeExperience(`${draft.title}\n${content}`))
       throw new AppError(ErrorCode.BadRequest, "TEAM_EXPERIENCE_UNSAFE");
+    let sources: TeamExperienceLessons["lessons"] | undefined;
+    if (lessonMessageIds) {
+      const { task } = this.pendingSource(draft.taskId);
+      const { lessons } = await reviewLessons(this.record, this.archive, task, draft);
+      const lines = new Set(content.split(/\r?\n/).map((line) => line.trim()));
+      sources = lessons.filter(
+        (lesson) => lessonMessageIds.includes(lesson.messageId) && lines.has(lesson.content),
+      );
+      if (sources.length !== lessonMessageIds.length) changedExperience();
+    }
+    // Compare the complete edit and each pinned line independently (at most 20 reports).
+    const candidates = [
+      normalizedLesson(content),
+      ...(sources ?? []).map((item) => normalizedLesson(item.content)),
+    ];
     const { eligible } = await reviewedMemory(this.knowledge, this.record.id, "development");
     const matches = eligible
       .flatMap((entry) => {
         const revision = entry.revisions.find((item) => item.version === entry.approvedVersion);
         if (!revision) return [];
-        const match = compareText(content, revision.content);
+        const match = compareText(candidates, revision.content);
         if (!match) return [];
         return [
           {
@@ -222,7 +249,10 @@ export class TeamExperience {
       })
       .sort((left, right) => right.score - left.score || left.entryId.localeCompare(right.entryId))
       .map(({ score: _score, ...match }) => match);
-    return { fingerprint: digest({ draft, content, matches }), matches: matches.slice(0, 10) };
+    return {
+      fingerprint: digest({ draft, content, matches, sources }),
+      matches: matches.slice(0, 10),
+    };
   }
 
   async review(memberId: string, raw: unknown) {
@@ -247,7 +277,12 @@ export class TeamExperience {
       reviewedAt: nowIso(),
       ...result,
     });
-    await this.decisions.put({ id: taskId, requestHash, receipt });
+    await this.decisions.put({
+      id: taskId,
+      requestHash,
+      receipt,
+      lessonMessageIds: input.action === "approve" ? input.lessonMessageIds : undefined,
+    });
     return receipt;
   }
 
@@ -255,14 +290,14 @@ export class TeamExperience {
     draft: TeamExperienceDraft,
     input: Extract<TeamExperienceReview, { action: "approve" }>,
   ) {
-    const { fingerprint, matches } = await this.compare(draft, input.content);
+    const { fingerprint, matches } = await this.compare(draft, input);
     if (fingerprint !== input.fingerprint)
       throw new AppError(ErrorCode.Conflict, "TEAM_EXPERIENCE_CHANGED");
     if (matches.some((match) => match.relation === "duplicate"))
       throw new AppError(ErrorCode.Conflict, "TEAM_EXPERIENCE_DUPLICATE");
     if (matches.some((match) => match.relation === "conflict") && !input.reason)
       throw new AppError(ErrorCode.BadRequest, "TEAM_EXPERIENCE_REASON_REQUIRED");
-    if (input.reason && !canRecallMemory(input.reason))
+    if (input.reason && !safeExperience(input.reason))
       throw new AppError(ErrorCode.BadRequest, "TEAM_EXPERIENCE_UNSAFE");
     const source = `${teamExperienceSourcePrefix}${draft.taskId}/${draft.attempt}/${draft.revision}`;
     const entry = await this.knowledge.create(draft.roomId, {

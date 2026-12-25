@@ -119,7 +119,12 @@ export class TeamKnowledge {
       actor,
       (knowledge, roomId, record) =>
         operation(
-          new TeamExperience(record, knowledge, this.documents(`team_experience:${roomId}`)),
+          new TeamExperience(
+            record,
+            knowledge,
+            this.documents(`team_experience:${roomId}`),
+            this.deliveryArchive(roomId),
+          ),
         ),
       "approve",
     );
