@@ -1236,6 +1236,13 @@
     "draft": "Finish your current draft first"
   },
   "chat": {
+    "connection": {
+      "offline": "Offline. Sending paused.",
+      "reconnecting": "Reconnecting. Sending paused.",
+      "syncing": "Syncing messages to resume sending.",
+      "polling": "Live updates interrupted. Checking for new messages periodically.",
+      "revoked": "Access revoked. Connection closed."
+    },
     "workflow": {
       "ariaLabel": "Live collaboration workflow",
       "label": "Live flow",

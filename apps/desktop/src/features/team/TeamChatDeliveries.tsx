@@ -147,6 +147,7 @@ export function TeamChatDeliveries({
                 message={message}
                 delivery={delivery}
                 label={label}
+                writable={discussion.writable}
                 correct={discussion.correct}
               />
             )}

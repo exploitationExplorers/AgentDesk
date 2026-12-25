@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { teamCanRunCode } from "@agentdesk/shared";
 import type { TeamDetail } from "@agentdesk/shared";
+import { TeamChatConnectionNotice } from "./TeamChatConnectionNotice";
 import { TeamChatComposer } from "./TeamChatComposer";
 import { TeamChatLiveBar } from "./TeamChatLiveBar";
 import { TeamChatMessageItem, type TeamMessageAction } from "./TeamChatMessageItem";
@@ -13,6 +14,7 @@ import type { useTeamDiscussion } from "./use-team-discussion";
 import { useChatExperienceStatus } from "./use-team-experience-queue";
 
 interface TeamDiscussionProps {
+  connection: Parameters<typeof TeamChatConnectionNotice>[0]["state"];
   data: TeamDetail;
   token: string;
   onOpenTask: (taskId: string) => void;
@@ -22,6 +24,7 @@ interface TeamDiscussionProps {
 }
 
 export function TeamDiscussion({
+  connection,
   data,
   discussion,
   onMessageAction,
@@ -141,6 +144,7 @@ export function TeamDiscussion({
 
   return (
     <>
+      <TeamChatConnectionNotice state={connection} />
       <TeamChatWorkflowStrip
         steps={graph.workflowSteps}
         activeCount={graph.activeDeliveries.length}

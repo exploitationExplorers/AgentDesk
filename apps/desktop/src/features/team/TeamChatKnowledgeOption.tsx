@@ -11,6 +11,7 @@ interface Props {
   allowed: boolean;
   target: string;
   sending: boolean;
+  writable: boolean;
   confirming: boolean;
   cancel: () => void;
   confirm: () => void;
@@ -26,6 +27,7 @@ export function TeamChatKnowledgeOption({
   allowed,
   target,
   sending,
+  writable,
   confirming,
   cancel,
   confirm,
@@ -80,7 +82,7 @@ export function TeamChatKnowledgeOption({
           <button
             type="button"
             onClick={confirm}
-            disabled={locked || !mode}
+            disabled={!writable || locked || !mode}
             aria-busy={sending}
             className={`${bCls} border-current text-brand`}
           >

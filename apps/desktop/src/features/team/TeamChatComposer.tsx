@@ -167,6 +167,7 @@ export function TeamChatComposer({ data, graph, discussion }: TeamChatComposerPr
             {discussion.knowledgeVisible && (
               <TeamChatKnowledgeOption
                 {...discussion.knowledgeOption}
+                writable={discussion.writable}
                 target={graph.recipients.find((o) => o.id === mentionConnectionIds[0])?.label ?? ""}
                 sending={sending}
               />
@@ -234,7 +235,13 @@ export function TeamChatComposer({ data, graph, discussion }: TeamChatComposerPr
             type="submit"
             aria-label={t("page.sendMessage")}
             title={t("chat.composer.shortcutHint")}
-            disabled={sending || !draft.trim() || discussion.tooLong || discussion.invalidKnowledge}
+            disabled={
+              !discussion.writable ||
+              sending ||
+              !draft.trim() ||
+              discussion.tooLong ||
+              discussion.invalidKnowledge
+            }
             className="motion-safe:transition-transform motion-safe:hover:scale-105"
           >
             <ArrowUp size={19} aria-hidden="true" />

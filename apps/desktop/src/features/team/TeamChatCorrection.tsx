@@ -12,13 +12,20 @@ interface CorrectionProps {
   message: TeamMessage;
   delivery: TeamChatDelivery;
   label: string;
+  writable: boolean;
   correct: (input: TeamMessageInput) => Promise<unknown>;
 }
 
 // Automatic listeners reject truncated inbox messages.
 const limit = TeamInboxMessage.shape.content.maxLength ?? 4000;
 
-export function TeamChatCorrection({ message, delivery, label, correct }: CorrectionProps) {
+export function TeamChatCorrection({
+  message,
+  delivery,
+  label,
+  correct,
+  writable,
+}: CorrectionProps) {
   const { t } = useTranslation("team");
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -29,6 +36,7 @@ export function TeamChatCorrection({ message, delivery, label, correct }: Correc
   const { seq } = message;
   const content = text.trim();
   const canSend =
+    writable &&
     active &&
     !pending &&
     !!content &&

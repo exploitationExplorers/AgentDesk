@@ -13,6 +13,7 @@ export function useTeamDiscussion(
   sessionToken: string | undefined,
   refreshRoom: () => Promise<unknown>,
   room: TeamDetail | undefined,
+  writable: boolean,
 ) {
   const members = room?.members;
   // Keep the draft in the room page lifecycle while its discussion tab is hidden.
@@ -64,6 +65,10 @@ export function useTeamDiscussion(
   );
   const key = JSON.stringify([
     draft.trim(),
+    reply,
+    mentions,
+    broadcastAgents,
+    collaboration,
     mentionConnectionIds,
     reviewConnectionId,
     knowledgeMode,
@@ -90,8 +95,9 @@ export function useTeamDiscussion(
   const bottom = useRef<HTMLDivElement>(null);
   const send = useMutation({
     retry: false,
-    networkMode: workflowEnabled || knowledgeMode ? "always" : "online",
-    mutationFn: (input: TeamMessageInput) => teamRequest("/messages", sessionToken, input),
+    networkMode: "always",
+    mutationFn: (input: TeamMessageInput) =>
+      teamRequest("/messages", sessionToken, input, AbortSignal.timeout(15000)),
     onSuccess: () => {
       sendRetry.current = undefined;
       setDraft("");
@@ -105,6 +111,7 @@ export function useTeamDiscussion(
 
   // A correction owns its request ID and audience independently of the composer.
   async function correct(input: TeamMessageInput) {
+    if (!writable || !navigator.onLine) throw new Error("CHAT_UNAVAILABLE");
     try {
       await teamRequest("/messages", sessionToken, input, AbortSignal.timeout(15000));
     } finally {
@@ -112,6 +119,8 @@ export function useTeamDiscussion(
     }
   }
   const cancel = useMutation({
+    networkMode: "always",
+    retry: false,
     mutationFn: (target: { messageId: string; connectionId: string }) =>
       teamRequest("/chat/cancel", sessionToken, target),
     onSettled: () => refreshRoom(),
@@ -133,7 +142,8 @@ export function useTeamDiscussion(
   };
   const submitDraft = (confirmed = false) => {
     const content = draft.trim();
-    if (!content || send.isPending || tooLong || invalidKnowledge) return;
+    if (!writable || !navigator.onLine || !content || send.isPending || tooLong || invalidKnowledge)
+      return;
     if (confirmed && (!knowledgeMode || confirmation?.key !== key)) return;
     if (knowledgeMode && !confirmed) {
       setConfirmation({ key });
@@ -141,10 +151,8 @@ export function useTeamDiscussion(
     }
     setConfirmation(undefined);
     const requestId =
-      (workflowEnabled || knowledgeMode) && sendRetry.current?.key === key
-        ? sendRetry.current.requestId
-        : crypto.randomUUID();
-    sendRetry.current = workflowEnabled || knowledgeMode ? { key, requestId } : undefined;
+      sendRetry.current?.key === key ? sendRetry.current.requestId : crypto.randomUUID();
+    sendRetry.current = { key, requestId };
     send.mutate({
       content,
       requestId,
@@ -191,11 +199,12 @@ export function useTeamDiscussion(
     },
     tooLong,
     bottom,
+    writable,
     sending: send.isPending,
     error: (send.variables?.knowledgeMode ? undefined : send.error) ?? cancel.error,
     correct,
     cancel: cancel.mutate,
-    cancelling: cancel.isPending,
+    cancelling: cancel.isPending || !writable,
     canRedraft:
       !draft &&
       !reply &&

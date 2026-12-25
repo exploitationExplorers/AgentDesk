@@ -9,7 +9,7 @@ import { TeamProjectSetupCode, teamCan } from "@agentdesk/shared";
 import { TeamAccessPanel } from "./TeamAccessPanel";
 import { TeamAgentMounts } from "./TeamAgentMounts";
 import type { TeamDetail, TeamSession, TeamOperationDraft } from "@agentdesk/shared";
-import { isTeamHost, projectSessions } from "./team-api";
+import { isTeamHost, projectSessions, TeamHttpError } from "./team-api";
 import "../collaboration/collaboration.css";
 import "./team.css";
 import { TeamCollaborationMap } from "./TeamCollaborationMap";
@@ -21,6 +21,7 @@ import { TeamOperationsPanel } from "./TeamOperationsPanel";
 import { TeamTaskPanel } from "./TeamTaskPanel";
 import { TeamWorkspaceModals, type TeamWorkspaceModalKind } from "./TeamWorkspaceModals";
 import { TeamIdentitySwitch, TeamSessionAlert } from "./TeamIdentitySwitch";
+import { TeamChatConnectionNotice } from "./TeamChatConnectionNotice";
 import { TeamDiscussion } from "./TeamDiscussion";
 import { TeamMembers } from "./TeamMembers";
 import { TeamProjectNavigation, TeamProjectStart } from "./TeamProjectNavigation";
@@ -72,7 +73,7 @@ function TeamWorkspace({
   const [agents, setAgents] = useState<{ roomId: string; memberId: string }>();
   const openAgents = (memberId = "") => setAgents({ roomId: selected, memberId });
   const [taskSourceId, setTaskSourceId] = useState<string>();
-  const { detail, task, action, request } = useTeamRoomData(session, tab, () => {
+  const { detail, task, action, request, connection } = useTeamRoomData(session, tab, () => {
     setModal(null);
     setTab("tasks");
   });
@@ -90,8 +91,14 @@ function TeamWorkspace({
     setShared({ kind, roomId: session.room.id, memberId: session.member.id });
     setModal("share");
   };
-  const discussion = useTeamDiscussion(session?.token, detail.refetch, detail.data);
-  const data = detail.data;
+  const revoked = connection === "revoked";
+  const data = revoked ? undefined : detail.data;
+  const discussion = useTeamDiscussion(
+    session?.token,
+    detail.refetch,
+    data,
+    connection === "live" || connection === "polling",
+  );
   const taskSource = data?.messages.find((message) => message.id === taskSourceId);
   const owner = data?.me.role === "owner";
   const canManageKnowledge = !!data && teamCan(data.room, data.me, "knowledge");
@@ -99,7 +106,13 @@ function TeamWorkspace({
     if (data && tab === "knowledge" && !canManageKnowledge) setTab("access");
   }, [data, tab, canManageKnowledge, setTab]);
   const focused = !!session && (tab === "command" || !!consoleTab);
-  const error = detail.error ?? action.error ?? discussion.error;
+  const error = revoked
+    ? new TeamHttpError(403)
+    : ((tab === "chat" && connection !== "live" && connection !== "polling"
+        ? null
+        : detail.error) ??
+      action.error ??
+      discussion.error);
   const switcher = session && (
     <TeamIdentitySwitch
       current={session}
@@ -113,6 +126,7 @@ function TeamWorkspace({
   const renderDiscussion = (data: TeamDetail) =>
     session && (
       <TeamDiscussion
+        connection={connection}
         data={data}
         discussion={discussion}
         token={session.token}
@@ -185,6 +199,9 @@ function TeamWorkspace({
                     setTab(item);
                   }}
                 />
+              )}
+              {(revoked || (tab === "chat" && !data)) && (
+                <TeamChatConnectionNotice state={connection} />
               )}
               {error ? (
                 <TeamSessionAlert

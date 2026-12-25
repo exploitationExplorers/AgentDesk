@@ -1236,6 +1236,13 @@
     "draft": "请先处理当前草稿"
   },
   "chat": {
+    "connection": {
+      "offline": "网络已断开，暂不可发送",
+      "reconnecting": "正在重连，暂不可发送",
+      "syncing": "正在同步消息，成功后恢复发送",
+      "polling": "实时连接中断，正在定时检查新消息",
+      "revoked": "权限已失效，连接已终止"
+    },
     "workflow": {
       "ariaLabel": "实时协作流程",
       "label": "实时链路",

@@ -12,27 +12,41 @@ export function useTeamRoomData(
 ) {
   const selected = session?.room.id ?? "";
   const request = <T>(path: string, body?: unknown) => teamRequest<T>(path, session?.token, body);
-  const streaming = useTeamChatStream(tab === "chat" || tab === "tasks" ? session : undefined);
+  const stream = useTeamChatStream(session, tab === "chat" || tab === "tasks");
   const detail = useQuery({
     queryKey: ["team", selected, session?.member.id],
     queryFn: async ({ signal }) => {
       if (!session) throw new Error("TEAM_SESSION_REQUIRED");
-      const room = TeamDetail.parse(
-        await teamRequest<unknown>("/room", session.token, undefined, signal),
-      );
-      if (
-        room.room.id !== selected ||
-        room.me.id !== session.member.id ||
-        room.me.roomId !== selected ||
-        room.members.some((member) => member.roomId !== selected) ||
-        room.tasks.some((task) => task.roomId !== selected) ||
-        room.messages.some((message) => message.roomId !== selected)
-      )
-        throw new Error("TEAM_ROOM_SCOPE");
-      return room;
+      if (stream.revoked) throw new TeamHttpError(403);
+      try {
+        const room = TeamDetail.parse(
+          await teamRequest<unknown>(
+            "/room",
+            session.token,
+            undefined,
+            AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+          ),
+        );
+        if (
+          room.room.id !== selected ||
+          room.me.id !== session.member.id ||
+          room.me.roomId !== selected ||
+          room.members.some((member) => member.roomId !== selected) ||
+          room.tasks.some((task) => task.roomId !== selected) ||
+          room.messages.some((message) => message.roomId !== selected)
+        )
+          throw new Error("TEAM_ROOM_SCOPE");
+        if (room.me.revoked) throw new TeamHttpError(403);
+        if (!signal.aborted) stream.synced();
+        return room;
+      } catch (error) {
+        if (!signal.aborted) stream.failed(error);
+        throw error;
+      }
     },
-    enabled: !!session,
-    refetchInterval: streaming && tab === "chat" ? 10000 : 2500,
+    enabled: !!session && !stream.revoked,
+    networkMode: "always",
+    refetchInterval: stream.state === "live" && tab === "chat" ? 10000 : 2500,
     retry: false,
   });
 
@@ -72,5 +86,5 @@ export function useTeamRoomData(
       void detail.refetch();
     },
   });
-  return { detail, task, action, request };
+  return { detail, task, action, request, connection: stream.state };
 }
