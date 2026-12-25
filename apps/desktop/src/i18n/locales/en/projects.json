@@ -3,6 +3,21 @@
     "close": "Close"
   },
   "knowledge": {
+    "recall": {
+      "label": "Development memory",
+      "on": "Enabled",
+      "off": "Off",
+      "revoked": "Revoked",
+      "unavailable": "Requires runner and knowledge access",
+      "enable": "Enable recall",
+      "revoke": "Revoke recall",
+      "confirmEnable": "Allow {{name}} to use relevant approved lessons in future development tasks? Execution sharing will be disabled.",
+      "confirmRevoke": "Revoke access for {{name}} and stop its active recall task?",
+      "cancel": "Cancel",
+      "confirm": "Confirm",
+      "source": "Source {{id}} · v{{version}}",
+      "error": "Could not confirm the recall settings. Review your access and refresh."
+    },
     "lessonSources": "Chat review excerpts ({{count}})",
     "reviewer": "Reviewer · {{id}}",
     "appendLesson": "Add to draft",

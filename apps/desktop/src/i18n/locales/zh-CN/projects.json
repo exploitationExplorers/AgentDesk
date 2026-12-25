@@ -3,6 +3,21 @@
     "close": "关闭"
   },
   "knowledge": {
+    "recall": {
+      "label": "研发经验召回",
+      "on": "已开启",
+      "off": "未开启",
+      "revoked": "已撤权",
+      "unavailable": "需要执行和知识库权限",
+      "enable": "开启召回",
+      "revoke": "撤销召回",
+      "confirmEnable": "允许「{{name}}」在后续研发任务中自动使用相关的已审核经验？执行过程分享将关闭。",
+      "confirmRevoke": "撤销「{{name}}」的经验读取权限，并停止当前启用召回的任务？",
+      "cancel": "取消",
+      "confirm": "确认",
+      "source": "来源 {{id}} · v{{version}}",
+      "error": "无法确认召回设置，请检查权限并刷新。"
+    },
     "lessonSources": "群聊复核摘录 · {{count}} 条",
     "reviewer": "复核连接 · {{id}}",
     "appendLesson": "补入草稿",

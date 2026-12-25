@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { isTeamHost } from "./team-api";
 import { isTeamWorkerOnline } from "./team-task-display";
 import { TeamMobileDevices } from "./TeamMobileDevices";
+import { TeamRecallControl } from "./TeamRecallControl";
+import { useTeamRecall } from "./use-team-recall";
 import { TeamRepositories } from "./TeamRepositories";
 
 interface TeamMembersProps {
@@ -37,6 +39,8 @@ export function TeamMembers({
 }: TeamMembersProps) {
   const { t, i18n } = useTranslation("team");
   const owner = data.me.role === "owner";
+  const recall = useTeamRecall(data, sessionToken);
+  const { t: projectText } = useTranslation("projects");
   return (
     <section className="team-members">
       {isTeamHost() && window.location.protocol === "https:" && (
@@ -48,12 +52,17 @@ export function TeamMembers({
         />
       )}
       <p className="team-muted">{t("page.membersDescription")}</p>
+      {owner && recall.failed && (
+        <p role="alert" className="text-xs text-danger">
+          {projectText("knowledge.recall.error")}
+        </p>
+      )}
       {data.members.map((member) => {
         const connections = member.connections ?? [];
         const canManage = !member.revoked && (owner || member.id === data.me.id);
         return (
-          <article key={member.id}>
-            <div className="min-w-0 flex-1">
+          <article key={member.id} className="max-sm:flex-col">
+            <div className="min-w-0 flex-1 max-sm:w-full">
               <b>
                 {member.name}
                 {member.role === "owner" ? t("page.ownerSuffix") : ""}
@@ -76,6 +85,7 @@ export function TeamMembers({
               {!member.revoked && connections.length > 0 ? (
                 <ul className="mt-2 space-y-1.5">
                   {connections.map((connection) => {
+                    const item = recall.items.find((i) => i.connectionId === connection.id);
                     const statusParts = [
                       t("page.recentConnection", {
                         date: new Date(connection.connectedAt).toLocaleString(i18n.language),
@@ -132,6 +142,17 @@ export function TeamMembers({
                             {t("page.revokeConnection")}
                           </button>
                         ) : null}
+                        {owner && item && (
+                          <TeamRecallControl
+                            key={item.revision}
+                            item={item}
+                            name={connection.name}
+                            busy={busy || recall.pending}
+                            onToggle={(enabled) =>
+                              recall.set(item.connectionId, item.revision, enabled)
+                            }
+                          />
+                        )}
                       </li>
                     );
                   })}
