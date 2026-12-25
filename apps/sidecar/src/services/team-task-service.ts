@@ -9,7 +9,6 @@ import {
   TeamReviewInput,
   TeamSubmitInput,
   TeamTaskInput,
-  TeamTaskKnowledgeInput,
   TeamTaskPlanInput,
   TeamTaskReassignInput,
   type TeamClaim,
@@ -37,6 +36,8 @@ import {
   runnerTask,
   type LeasedTask,
 } from "./team-task-lease";
+import { readRunnerContext } from "./team-task-context";
+import { startRecall } from "./team-recall";
 import { captureDelivery } from "./team-delivery-history";
 import { applyTeamTaskReview } from "./team-task-review";
 
@@ -86,6 +87,11 @@ export class TeamTaskService {
       .transaction(async () => {
         const { record, me } = await this.deps.access(actor);
         const task = leasedTask(record, actor, id, input.lease);
+        if (
+          (await this.deps.knowledge.verifyRecall(record, task)) &&
+          input.entries.some((e) => e.kind !== "stage" && e.kind !== "notice")
+        )
+          fail("TEAM_RECALL_PRIVATE", ErrorCode.Forbidden);
         const cursor = await this.deps.execution.append(record.id, task, input.entries);
         recordWorkerHeartbeat(
           currentConnection(me, actor),
@@ -144,10 +150,12 @@ export class TeamTaskService {
         }
         const { task, lease } = claimed;
         if (me.mount?.skill) await this.deps.knowledge.skill(record.id, me.mount.skill);
+        const recallRevision = startRecall(record, task);
         task.progress = "已领取，等待本机确认";
         await this.deps.audit(record, `${me.name} 的 Agent 已领取：${task.title}。`);
         return {
           task: runnerTask(task),
+          ...(recallRevision ? { recallRevision } : {}),
           lease,
           room: record.room,
           ...(task.kind === "develop"
@@ -201,24 +209,12 @@ export class TeamTaskService {
   }
 
   async taskKnowledge(actor: TeamActor, id: string, raw: unknown) {
-    return (await this.readTaskContext(actor, id, raw, false)).knowledge;
+    return (await readRunnerContext(this.deps, actor, id, raw, false)).knowledge;
   }
 
   async taskMemory(actor: TeamActor, id: string, raw: unknown) {
-    const { task, tasks, knowledge } = await this.readTaskContext(actor, id, raw, true);
+    const { task, tasks, knowledge } = await readRunnerContext(this.deps, actor, id, raw, true);
     return taskMemorySnapshot(task, tasks, knowledge);
-  }
-
-  private async readTaskContext(actor: TeamActor, id: string, raw: unknown, memory: boolean) {
-    const { lease } = TeamTaskKnowledgeInput.parse(raw);
-    return this.deps.knowledge.contextForTask(async () => {
-      const { record, me } = await this.deps.access(actor);
-      const checkLease = () => leasedTask(record, actor, id, lease);
-      const task = checkLease();
-      requireCapability(record, me.id, "runner");
-      if (memory && task.kind !== "develop") fail("TEAM_MEMORY_UNAVAILABLE", ErrorCode.Forbidden);
-      return { task, tasks: record.tasks, checkLease, pin: memory ? undefined : me.mount?.skill };
-    });
   }
 
   async progress(actor: TeamActor, id: string, raw: unknown) {
@@ -227,6 +223,7 @@ export class TeamTaskService {
       .transaction(async () => {
         const { record, me } = await this.deps.access(actor);
         const task = leasedTask(record, actor, id, input.lease);
+        await this.deps.knowledge.verifyRecall(record, task);
         if (task.progress !== input.progress)
           this.deps.business.afterCommit(() => this.deps.notifyChat(record.id));
         task.progress = input.progress;
@@ -267,6 +264,7 @@ export class TeamTaskService {
       .transaction(async () => {
         const { record } = await this.deps.access(actor);
         const task = leasedTask(record, actor, id, input.lease);
+        await this.deps.knowledge.verifyRecall(record, task);
         if (input.delivery.revision === task.baseRevision)
           fail("交付必须包含新的提交", ErrorCode.BadRequest);
         await this.deps.execution.recordDelivery(record.id, task, input.delivery);

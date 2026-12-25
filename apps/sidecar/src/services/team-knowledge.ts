@@ -10,8 +10,7 @@ import {
   type TeamSkillPin,
   AppError,
   ErrorCode,
-  type TeamTask,
-  type TeamTaskKnowledge,
+  TeamRecallChange,
 } from "@agentdesk/shared";
 import type { BusinessDatabase } from "../db/business-database";
 import { TeamDeliveryArchive } from "./team-delivery-history";
@@ -26,6 +25,8 @@ import { fetchTeamOpenApiSummary } from "./team-openapi-fetch";
 import type { AsyncDocumentRepository } from "./storage/async-ports";
 import type { TeamActor, RoomRecord } from "./team-room-record";
 import { requireCapability } from "./team-access";
+import { readTaskKnowledge, type AuthorizeTaskContext } from "./team-task-context";
+import { activeRecall, changeRecall, checkPins, recallSettings } from "./team-recall";
 
 export function knowledgeAccess(
   access: (actor: TeamActor, owner: boolean) => Promise<{ record: RoomRecord }>,
@@ -217,69 +218,40 @@ export class TeamKnowledge {
     return skill;
   }
 
-  async contextForTask(
-    authorize: () => Promise<{
-      task: TeamTask;
-      tasks: TeamTask[];
-      checkLease: () => void;
-      pin?: TeamSkillPin;
-    }>,
-  ) {
-    const read = () =>
-      this.business
-        .transaction(async () => {
-          const { task, tasks, checkLease, pin } = await authorize();
-          const query = [task.title, task.instructions, ...task.acceptance].join("\n");
-          const reviewed =
-            task.kind === "develop"
-              ? await reviewedMemory(this.forRoom(task.roomId), task.roomId, "development")
-              : { eligible: [], decisions: [] };
-          const skill =
-            task.kind === "develop" && pin ? await this.skill(task.roomId, pin) : undefined;
-          checkLease();
-          return { task, tasks, query, reviewed, skill };
-        })
-        .immediate();
-    const initial = await read();
-    const indexed = initial.reviewed.eligible;
-    const index = indexed.length > 0 ? this.index : undefined;
-    // Ranking can outlive a lease or an approval. Never hold the room lock while calling the encoder.
-    const scores = index
-      ? await index.rank(initial.task.roomId, indexed, initial.query).catch(() => undefined)
-      : undefined;
-    const { task, tasks, query, reviewed, skill } = index ? await read() : initial;
-    if (
-      task.attempt !== initial.task.attempt ||
-      task.id !== initial.task.id ||
-      task.roomId !== initial.task.roomId ||
-      query !== initial.query
-    )
-      throw new AppError(ErrorCode.Conflict, "TEAM_TASK_CONTEXT_CHANGED");
-    const context = reviewedContext(reviewed, query, undefined, scores, indexed);
-    const knowledge = skill ? this.withPinnedSkill(context, skill) : (context ?? null);
-    return { task, tasks, knowledge };
+  contextForTask(authorize: AuthorizeTaskContext) {
+    return readTaskKnowledge(
+      this.business,
+      authorize,
+      (id) => this.forRoom(id),
+      (record) => this.documents<RoomRecord>("team_rooms").put(record),
+      this,
+      this.index,
+    );
   }
 
-  private withPinnedSkill(
-    context: ReturnType<typeof reviewedContext>,
-    {
-      content,
-      source,
-      title,
-      version,
-      entryId,
-      projectId,
-    }: Awaited<ReturnType<TeamKnowledge["skill"]>>,
-  ): TeamTaskKnowledge {
-    const text = JSON.stringify({ source, version, excerpt: content });
-    if (text.length > 20000) throw new AppError(ErrorCode.Conflict, "TEAM_SKILL_UNAVAILABLE");
-    const reference = { source, title, version, entryId, projectId };
-    if (!context || text.length + context.text.length + 2 > 20000)
-      return { text, references: [reference] };
-    return {
-      text: `${text}\n\n${context.text}`,
-      references: [reference, ...context.references.filter((ref) => ref.entryId !== entryId)],
-    };
+  recallSettings(actor: TeamActor, raw?: unknown) {
+    return this.manage(
+      actor,
+      async (knowledge, id, record) => {
+        if (raw !== undefined) {
+          changeRecall(record, TeamRecallChange.parse(raw));
+          await this.documents<RoomRecord>("team_rooms").put(record);
+        }
+        const { eligible } = await reviewedMemory(knowledge, id, "development");
+        return recallSettings(record, eligible);
+      },
+      "approve",
+    );
+  }
+
+  async verifyRecall(record: RoomRecord, task: RoomRecord["tasks"][number]) {
+    const run = activeRecall(record, task);
+    if (run?.pins.length)
+      checkPins(
+        run,
+        (await reviewedMemory(this.forRoom(record.id), record.id, "development")).eligible,
+      );
+    return !!run;
   }
 
   private manage<T>(

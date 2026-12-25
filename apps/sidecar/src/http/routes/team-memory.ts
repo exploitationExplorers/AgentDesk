@@ -6,6 +6,20 @@ import { teamMemoryBrief } from "../../services/team-memory";
 
 export function teamMemoryRoutes(service: TeamService) {
   const app = new Hono<{ Variables: { actor: TeamActor } }>();
+  app.use("/memory/recall-settings", async (c, next) => {
+    c.header("Cache-Control", "no-store");
+    await next();
+  });
+  app.get("/memory/recall-settings", async (c) =>
+    c.json(await service.knowledge.recallSettings(c.get("actor"))),
+  );
+  app.post("/memory/recall-settings", async (c) =>
+    c.json(await service.knowledge.recallSettings(c.get("actor"), await c.req.json())),
+  );
+  app.use("/tasks/:id/*", async (c, next) => {
+    c.header("Cache-Control", "no-store");
+    await next();
+  });
   app.get("/memory/graph", async (c) => {
     c.header("Cache-Control", "no-store");
     return c.json(await service.knowledge.graph(c.get("actor"), c.req.query()));
