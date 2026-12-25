@@ -11,7 +11,7 @@ interface ProjectDestination {
 }
 
 // Carry private drafts only across the transition that opens the editor. Navigating away drops them.
-export function useTeamProjectView(initialView: TeamProjectView, hosted: boolean) {
+export function useTeamProjectView(initialView: TeamProjectView) {
   const [destination, setDestination] = useState<ProjectDestination>({ tab: initialView });
   const { tab, knowledgeDraft } = destination;
   const setTab = useCallback((tab: TeamProjectView) => setDestination({ tab }), []);
@@ -21,11 +21,7 @@ export function useTeamProjectView(initialView: TeamProjectView, hosted: boolean
     if (messageId) document.getElementById(`team-message-${messageId}`)?.focus();
   }, [destination]);
   const consoleTab =
-    tab === "imports" ||
-    tab === "access" ||
-    tab === "atlas" ||
-    tab === "automations" ||
-    (tab === "chat" && hosted)
+    tab === "imports" || tab === "access" || tab === "atlas" || tab === "automations"
       ? tab
       : undefined;
   return {

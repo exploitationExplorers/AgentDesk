@@ -4,7 +4,7 @@ import { TeamAutomationsPanel } from "./automations/TeamAutomationsPanel";
 import { TeamImportMonitorPage } from "./imports/TeamImportMonitorPage";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type MouseEventHandler } from "react";
-import { TeamNavigationHeader, TeamRoomHeader } from "./TeamRoomHeader";
+import { TeamRoomHeader } from "./TeamRoomHeader";
 import { TeamProjectSetupCode, teamCan } from "@agentdesk/shared";
 import { TeamAccessPanel } from "./TeamAccessPanel";
 import { TeamAgentMounts } from "./TeamAgentMounts";
@@ -12,6 +12,8 @@ import type { TeamDetail, TeamSession, TeamOperationDraft } from "@agentdesk/sha
 import { isTeamHost, projectSessions, TeamHttpError } from "./team-api";
 import "../collaboration/collaboration.css";
 import "./team.css";
+import { TeamWorkspaceLayout, isStudioTab } from "./TeamWorkspaceLayout";
+import "./studio.css";
 import { TeamCollaborationMap } from "./TeamCollaborationMap";
 
 import { TeamProjectTabs, type TeamProjectView } from "./TeamProjectTabs";
@@ -24,7 +26,7 @@ import { TeamIdentitySwitch, TeamSessionAlert } from "./TeamIdentitySwitch";
 import { TeamChatConnectionNotice } from "./TeamChatConnectionNotice";
 import { TeamDiscussion } from "./TeamDiscussion";
 import { TeamMembers } from "./TeamMembers";
-import { TeamProjectNavigation, TeamProjectStart } from "./TeamProjectNavigation";
+import { TeamProjectStart } from "./TeamProjectNavigation";
 import type { TeamShare } from "./TeamShareDialog";
 import { useTeamProjectView } from "./use-team-project-view";
 import { useTeamIdentities } from "./use-team-identities";
@@ -62,7 +64,7 @@ function TeamWorkspace({
     setup ? "create" : search.invite && (!teamHost || session) ? "join" : null,
   );
   const [shared, setShared] = useState<TeamShare>();
-  const view = useTeamProjectView(initialView, teamHost);
+  const view = useTeamProjectView(initialView);
   const { tab, setTab, consoleTab, knowledgeDraft, prepareKnowledge, locateMessage } = view;
   const [operationSource, setOperationSource] = useState<{
     id: string;
@@ -148,230 +150,219 @@ function TeamWorkspace({
         }}
       />
     );
-  return (
-    <div className="collaboration-page team-page">
-      {!focused && (
-        <TeamNavigationHeader
-          switcher={switcher}
-          name={data?.me.name}
-          onMembers={() => setTab("members")}
+  const studio = isStudioTab(tab);
+  const content = session ? (
+    <>
+      {!studio && !focused && (
+        <TeamRoomHeader
+          room={data?.room ?? session.room}
+          owner={owner}
+          busy={!data}
+          onShare={openShare}
         />
       )}
-      <div className={focused ? "flex min-h-0 flex-1 flex-col" : "cc-workspace team-workspace"}>
-        {!focused && (
-          <TeamProjectNavigation
-            sessions={sessions}
-            selectedRoomId={selected}
-            onSelectRoom={(roomId) => {
-              const next = sessions.find((item) => item.room.id === roomId);
-              if (next && roomId !== selected) change(next);
-              setTab("chat");
-              setOperationSource(undefined);
-            }}
-            onOpenDiscussion={() => setTab("chat")}
-            onOpenTasks={() => setTab("tasks")}
-            onCreate={openProjectCreation}
-            onJoin={() => setModal("join")}
-          />
-        )}
-        <main
-          className={focused ? "team-main flex-1 bg-[#0b0c12] text-white" : "cc-main team-main"}
+      {!studio && tab !== "command" && !consoleTab && (
+        <TeamProjectTabs
+          switcher={focused && switcher}
+          focused={focused}
+          canManageKnowledge={canManageKnowledge}
+          selected={tab}
+          onSelect={(item) => {
+            setCommandSource(undefined);
+            if (item === "operations") setOperationSource(undefined);
+            setTab(item);
+          }}
+        />
+      )}
+      {(revoked || (tab === "chat" && !data)) && <TeamChatConnectionNotice state={connection} />}
+      {error ? (
+        <TeamSessionAlert
+          error={error}
+          onRefresh={() => void detail.refetch()}
+          onRejoin={() => setModal("join")}
+          onRemove={() => change()}
+        />
+      ) : null}
+      {data && agents?.roomId === data.room.id && (
+        <TeamAgentMounts
+          team={data}
+          token={session.token}
+          refreshed={detail.refetch}
+          selected={agents.memberId}
+          close={() => setAgents(undefined)}
+          connect={() => {
+            setAgents(undefined);
+            openShare("pair");
+          }}
+        />
+      )}
+      {data && tab === "command" && (
+        <TeamCommandCenter
+          key={data.room.id}
+          team={data}
+          token={session.token}
+          refreshed={detail.refetch}
+          switcher={switcher}
+          navigate={setTab}
+          initialSource={commandSource}
+          prepareKnowledge={canManageKnowledge ? prepareKnowledge : undefined}
+          openAgents={openAgents}
+          locateMessage={locateMessage}
+          openOperations={(id, draft) => {
+            setOperationSource({ id, draft });
+            setTab("operations");
+          }}
+          openPlan={(id) => {
+            setTaskSourceId(id);
+            setModal("plan");
+          }}
+        />
+      )}
+      {data && canManageKnowledge && tab === "knowledge" && (
+        <TeamKnowledgePanel
+          initialDraft={knowledgeDraft}
+          experienceTaskId={view.experienceTaskId}
+          canApprove={owner}
+          key={data.room.id}
+          roomId={data.room.id}
+          memberId={data.me.id}
+          token={session.token}
+        />
+      )}
+      {data && tab === "map" && (
+        <TeamCollaborationMap key={data.room.id} team={data} sessionToken={session.token} />
+      )}
+      {data && consoleTab ? (
+        <TeamConsoleView
+          active={consoleTab}
+
+          team={data}
+          switcher={switcher}
+          navigate={setTab}
+          openAgents={openAgents}
         >
-          {session ? (
-            <>
-              {!focused && (
-                <TeamRoomHeader
-                  room={data?.room ?? session.room}
-                  owner={owner}
-                  busy={!data}
-                  onShare={openShare}
-                />
-              )}
-              {tab !== "command" && !consoleTab && (
-                <TeamProjectTabs
-                  switcher={focused && switcher}
-                  focused={focused}
-                  canManageKnowledge={canManageKnowledge}
-                  selected={tab}
-                  onSelect={(item) => {
-                    setCommandSource(undefined);
-                    if (item === "operations") setOperationSource(undefined);
-                    setTab(item);
-                  }}
-                />
-              )}
-              {(revoked || (tab === "chat" && !data)) && (
-                <TeamChatConnectionNotice state={connection} />
-              )}
-              {error ? (
-                <TeamSessionAlert
-                  error={error}
-                  onRefresh={() => void detail.refetch()}
-                  onRejoin={() => setModal("join")}
-                  onRemove={() => change()}
-                />
-              ) : null}
-              {data && agents?.roomId === data.room.id && (
-                <TeamAgentMounts
-                  team={data}
-                  token={session.token}
-                  refreshed={detail.refetch}
-                  selected={agents.memberId}
-                  close={() => setAgents(undefined)}
-                  connect={() => {
-                    setAgents(undefined);
-                    openShare("pair");
-                  }}
-                />
-              )}
-              {data && tab === "command" && (
-                <TeamCommandCenter
-                  key={data.room.id}
-                  team={data}
-                  token={session.token}
-                  refreshed={detail.refetch}
-                  switcher={switcher}
-                  navigate={setTab}
-                  initialSource={commandSource}
-                  prepareKnowledge={canManageKnowledge ? prepareKnowledge : undefined}
-                  openAgents={openAgents}
-                  locateMessage={locateMessage}
-                  openOperations={(id, draft) => {
-                    setOperationSource({ id, draft });
-                    setTab("operations");
-                  }}
-                  openPlan={(id) => {
-                    setTaskSourceId(id);
-                    setModal("plan");
-                  }}
-                />
-              )}
-              {data && canManageKnowledge && tab === "knowledge" && (
-                <TeamKnowledgePanel
-                  initialDraft={knowledgeDraft}
-                  experienceTaskId={view.experienceTaskId}
-                  canApprove={owner}
-                  key={data.room.id}
-                  roomId={data.room.id}
-                  memberId={data.me.id}
-                  token={session.token}
-                />
-              )}
-              {data && tab === "map" && (
-                <TeamCollaborationMap key={data.room.id} team={data} sessionToken={session.token} />
-              )}
-              {data && consoleTab ? (
-                <TeamConsoleView
-                  active={consoleTab}
-                  team={data}
-                  switcher={switcher}
-                  navigate={setTab}
-                  openAgents={openAgents}
-                >
-                  {tab === "access" && (
-                    <TeamAccessPanel
-                      key={data.room.id}
-                      team={data}
-                      token={session.token}
-                      refreshed={detail.refetch}
-                      openAgents={() => openAgents()}
-                      openKnowledge={() => setTab("knowledge")}
-                    />
-                  )}
-                  {tab === "atlas" && (
-                    <TeamAtlasView
-                      key={data.room.id}
-                      team={data}
-                      token={session.token}
-                      navigate={setTab}
-                    />
-                  )}
-                  {tab === "automations" && (
-                    <TeamAutomationsPanel
-                      key={data.room.id}
-                      team={data}
-                      token={session.token}
-                      refreshed={detail.refetch}
-                    />
-                  )}
-                  {tab === "imports" && <TeamImportMonitorPage team={data} token={session.token} />}
-                  {tab === "chat" && renderDiscussion(data)}
-                </TeamConsoleView>
-              ) : data && tab === "chat" ? (
-                renderDiscussion(data)
-              ) : null}
-              {data && tab === "tasks" ? (
-                <TeamTaskPanel
-                  key={data.room.id}
-                  data={data}
-                  token={session.token}
-                  busy={action.isPending}
-                  mutate={action.mutate}
-                  refreshed={detail.refetch}
-                  locateMessage={locateMessage}
-                  onAssign={() => {
-                    setTaskSourceId(undefined);
-                    setModal("task");
-                  }}
-                />
-              ) : null}
-              {data && tab === "operations" ? (
-                <TeamOperationsPanel
-                  key={data.room.id}
-                  detail={data}
-                  token={session.token}
-                  source={data.messages.find((message) => message.id === operationSource?.id)}
-                  operationId={operationSource?.operationId}
-                  initialDraft={operationSource?.draft}
-                  clearSource={() => setOperationSource(undefined)}
-                  onLocateSource={locateMessage}
-                  onChanged={() => void detail.refetch()}
-                />
-              ) : null}
-              {data && tab === "members" ? (
-                <TeamMembers
-                  data={data}
-                  sessionToken={session.token}
-                  busy={action.isPending}
-                  onRevokeAgent={(memberId) =>
-                    action.mutate({
-                      path: `/members/${memberId}/revoke`,
-                      body: { connectionOnly: true },
-                    })
-                  }
-                  onRevokeConnection={(connectionId) =>
-                    action.mutate({
-                      path: `/connections/${connectionId}/revoke`,
-                      body: {},
-                    })
-                  }
-                  onRemoveMember={(memberId) =>
-                    action.mutate({
-                      path: `/members/${memberId}/revoke`,
-                      body: { connectionOnly: false },
-                    })
-                  }
-                  onRevokeInvites={() => action.mutate({ path: "/invites/revoke", body: {} })}
-                  onLeave={() => change()}
-                  onAddRepository={async (input) => {
-                    await request("/repositories", input);
-                    void detail.refetch();
-                  }}
-                />
-              ) : null}
-            </>
-          ) : (
-            <TeamProjectStart
-              invite={teamHost ? search.invite : undefined}
-              onCreate={openProjectCreation}
-              onJoin={() => setModal("join")}
-              onAuthenticated={(authSessions) => {
-                if (authSessions[0]) void saveSession(authSessions[0]);
-              }}
+          {tab === "access" && (
+            <TeamAccessPanel
+              key={data.room.id}
+              team={data}
+              token={session.token}
+              refreshed={detail.refetch}
+              openAgents={() => openAgents()}
+              openKnowledge={() => setTab("knowledge")}
             />
           )}
-        </main>
-      </div>
+          {tab === "atlas" && (
+            <TeamAtlasView key={data.room.id} team={data} token={session.token} navigate={setTab} />
+          )}
+          {tab === "automations" && (
+            <TeamAutomationsPanel
+              key={data.room.id}
+              team={data}
+              token={session.token}
+              refreshed={detail.refetch}
+            />
+          )}
+          {tab === "imports" && <TeamImportMonitorPage team={data} token={session.token} />}
+        </TeamConsoleView>
+      ) : data && tab === "chat" ? (
+        renderDiscussion(data)
+      ) : null}
+      {data && tab === "tasks" ? (
+        <TeamTaskPanel
+          key={data.room.id}
+          data={data}
+          token={session.token}
+          busy={action.isPending}
+          mutate={action.mutate}
+          refreshed={detail.refetch}
+          locateMessage={locateMessage}
+          onAssign={() => {
+            setTaskSourceId(undefined);
+            setModal("task");
+          }}
+        />
+      ) : null}
+      {data && tab === "operations" ? (
+        <TeamOperationsPanel
+          key={data.room.id}
+          detail={data}
+          token={session.token}
+          source={data.messages.find((message) => message.id === operationSource?.id)}
+          operationId={operationSource?.operationId}
+          initialDraft={operationSource?.draft}
+          clearSource={() => setOperationSource(undefined)}
+          onLocateSource={locateMessage}
+          onChanged={() => void detail.refetch()}
+        />
+      ) : null}
+      {data && tab === "members" ? (
+        <TeamMembers
+          data={data}
+          sessionToken={session.token}
+          busy={action.isPending}
+          onRevokeAgent={(memberId) =>
+            action.mutate({
+              path: `/members/${memberId}/revoke`,
+              body: { connectionOnly: true },
+            })
+          }
+          onRevokeConnection={(connectionId) =>
+            action.mutate({
+              path: `/connections/${connectionId}/revoke`,
+              body: {},
+            })
+          }
+          onRemoveMember={(memberId) =>
+            action.mutate({
+              path: `/members/${memberId}/revoke`,
+              body: { connectionOnly: false },
+            })
+          }
+          onRevokeInvites={() => action.mutate({ path: "/invites/revoke", body: {} })}
+          onLeave={() => change()}
+          onAddRepository={async (input) => {
+            await request("/repositories", input);
+            void detail.refetch();
+          }}
+        />
+      ) : null}
+    </>
+  ) : (
+    <TeamProjectStart
+      invite={teamHost ? search.invite : undefined}
+      onCreate={openProjectCreation}
+      onJoin={() => setModal("join")}
+      onAuthenticated={(authSessions) => {
+        if (authSessions[0]) void saveSession(authSessions[0]);
+      }}
+    />
+  );
+  return (
+    <div className="collaboration-page team-page">
+      <TeamWorkspaceLayout
+        focused={focused}
+        session={session}
+        sessions={sessions}
+        data={data}
+        switcher={switcher}
+        tab={tab}
+        canManageKnowledge={canManageKnowledge}
+        navigate={(view) => {
+          setCommandSource(undefined);
+          setOperationSource(undefined);
+          setTab(view);
+        }}
+        onSelect={(next) => {
+          if (next.room.id !== selected) change(next, "chat");
+          else setTab("chat");
+        }}
+        onCreate={openProjectCreation}
+        onJoin={() => setModal("join")}
+        onShare={openShare}
+        onAgents={() => openAgents()}
+      >
+        {content}
+      </TeamWorkspaceLayout>
       <TeamWorkspaceModals
         modal={modal}
         close={() => setModal(null)}

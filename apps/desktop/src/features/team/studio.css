@@ -1,0 +1,441 @@
+@import "./agent-picker.css";
+@import "./studio-discussion.css";
+@import "./studio-collections.css";
+
+.studio,
+.ap-modal,
+body:has(.studio) [role="dialog"] {
+  color-scheme: light;
+  --ad-fg: #141926;
+  --ad-muted: #565d78;
+  --ad-brand: #5046d3;
+  --ad-brand-glow: #5354e536;
+  --ad-elevated: #fbfdff;
+  --lb-panel-start: #ffffffc7;
+  --lb-panel-end: #f0f4ff8f;
+  --lb-rim: #ffffffd6;
+  --lb-highlight: #ffffffed;
+  --lb-shadow: #303b7d22;
+  --lb-selection: 255, 255, 255;
+  --lb-field: #ffffff99;
+  --ad-border: #e8e8f1;
+  --ad-bg: #f7f8fc;
+  --ad-surface: #fff;
+  --ad-surface-2: #f4f5fa;
+  --studio-tint: #eeeaff;
+  --ad-glass-blur: 22px;
+  --studio-shadow: 0 10px 28px #4a5a981c, inset 0 1px var(--lb-highlight), inset 0 -1px #a7b4ff47;
+  --color-fg: var(--ad-fg);
+  --color-muted: var(--ad-muted);
+  --color-brand: var(--ad-brand);
+  --color-border: var(--ad-border);
+  --color-surface: var(--ad-surface);
+  --color-surface-2: var(--ad-surface-2);
+  --color-bg: var(--ad-bg);
+  color: var(--ad-fg);
+}
+body:has(.studio) [role="dialog"]:not(.lb-glass) {
+  background: var(--ad-surface);
+}
+.studio[data-night="true"],
+body:has(.studio[data-night="true"]) [role="dialog"] {
+  color-scheme: dark;
+  --ad-fg: #f6f5ff;
+  --ad-muted: #b7b5cd;
+  --ad-brand: #c5bbff;
+  --ad-elevated: #1c2034;
+  --lb-panel-start: #212541bf;
+  --lb-panel-end: #161a2fa6;
+  --lb-rim: #fff2;
+  --lb-highlight: #ffffff30;
+  --lb-shadow: #090e2559;
+  --lb-selection: 67, 73, 108;
+  --lb-field: #ffffff10;
+  --ad-border: #353647;
+  --ad-bg: #191a25;
+  --ad-surface: #222332;
+  --ad-surface-2: #2b2c3c;
+  --studio-shadow: 0 10px 28px var(--lb-shadow), inset 0 1px var(--lb-highlight);
+  --studio-tint: #3d365e;
+}
+body:has(.studio[data-night="true"]) .ap-pane.local {
+  background: linear-gradient(165deg, #473439, #33283b);
+}
+body:has(.studio[data-night="true"]) .ap-pane.cloud {
+  background: linear-gradient(165deg, #2a3756, #302e49);
+}
+body:has(.ap-modal) div:has(+ .ap-modal) {
+  background: #19173242;
+  backdrop-filter: blur(8px);
+}
+.studio {
+  position: relative;
+  background:
+    radial-gradient(60% 50% at 15% 5%, #93c5fd52, transparent 68%),
+    radial-gradient(55% 45% at 85% 12%, #c4b5fd4d, transparent 66%),
+    linear-gradient(132deg, #edf6ff 10%, #eef1ff 50%, #eae4ff);
+  gap: 14px;
+  padding: 14px;
+  font-size: 14px;
+  overflow: hidden;
+  line-height: 1.5;
+  isolation: isolate;
+}
+.studio :focus-visible,
+.ap-modal :focus-visible {
+  outline: 2px solid var(--ad-brand);
+  outline-offset: -2px;
+}
+.studio :is(.studio-side, .studio-heading) :is(button, a) {
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+  white-space: nowrap;
+  gap: 10px;
+  cursor: pointer;
+  min-height: 36px;
+  transition:
+    background-color 0.16s,
+    color 0.16s;
+}
+.studio :is(.studio-side, .studio-heading) :is(button, a):hover,
+.studio-actions button[aria-expanded="true"] {
+  background: var(--studio-tint);
+  color: var(--ad-brand);
+}
+.studio[data-night="true"] {
+  background: linear-gradient(135deg, #101b37, #17182f 48%, #272448);
+}
+.studio > .ad-liquid-backdrop {
+  position: absolute;
+  z-index: -1;
+}
+.studio .studio-main {
+  --lb-panel-start: color-mix(in srgb, var(--ad-surface) 66%, transparent);
+  --lb-panel-end: color-mix(in srgb, var(--ad-surface) 38%, transparent);
+}
+.studio > .lb-glass {
+  box-shadow: var(--studio-shadow);
+  border-radius: 28px;
+  overflow: hidden;
+}
+.studio .studio-side {
+  --lb-panel-start: color-mix(in srgb, var(--ad-surface) 60%, transparent);
+  --lb-panel-end: color-mix(in srgb, var(--ad-surface) 32%, transparent);
+}
+.studio-brand img {
+  filter: drop-shadow(0 4px 6px #4645b32b);
+}
+.studio-brand {
+  font-size: 21px;
+  font-weight: 730;
+  letter-spacing: -0.7px;
+  padding-block: 9px 13px;
+}
+.studio-label {
+  color: var(--ad-muted);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  font-weight: 550;
+  padding: 4px 9px;
+}
+.studio-label button {
+  justify-content: center;
+  width: 32px;
+}
+.studio-rooms {
+  max-height: 28dvh;
+}
+.studio-rooms button {
+  padding: 10px 8px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.studio-rooms [aria-current] {
+  color: var(--ad-brand);
+  background: var(--lb-field);
+  box-shadow:
+    inset 0 1px var(--lb-highlight),
+    0 4px 12px -4px var(--lb-shadow);
+}
+.studio-avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  background: linear-gradient(135deg, #bda8ff, #7960e9);
+  color: white;
+  border-radius: 12px;
+  flex: none;
+}
+.studio-rooms button:nth-child(3n + 2) .studio-avatar {
+  background: linear-gradient(135deg, #ffc7a3, #f09082);
+}
+.studio-rooms button:nth-child(3n + 3) .studio-avatar {
+  background: linear-gradient(135deg, #9cdce5, #55a0cb);
+}
+.studio-tools {
+  border-top: 1px solid var(--ad-border);
+  padding-top: 15px;
+  scrollbar-width: thin;
+}
+.studio-tools :is(button, a) {
+  color: var(--ad-muted);
+  font-size: 13px;
+  padding: 7px 11px;
+}
+.studio-account {
+  padding: 16px 6px 2px;
+  border-top: 1px solid var(--ad-border);
+}
+.studio-account select {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  font-size: 13px;
+}
+.studio-account .studio-avatar {
+  border-radius: 50%;
+  background: #ffddcd;
+  color: #863e20;
+  font-weight: 600;
+}
+.studio-heading {
+  background: linear-gradient(120deg, var(--lb-field), transparent);
+  border-color: var(--lb-rim);
+  padding-bottom: 10px;
+}
+.studio .team-room-header {
+  padding: 3px 0 12px;
+  border: 0;
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+.studio .team-room-header p {
+  color: var(--ad-muted);
+  margin: 3px 0 0;
+}
+.studio .team-room-header .studio-actions {
+  gap: 6px;
+}
+.studio .studio-heading .studio-actions button {
+  justify-content: center;
+  gap: 6px;
+  min-width: 36px;
+  color: var(--ad-muted);
+  padding: 0 9px;
+  background: var(--lb-field);
+  border: 1px solid var(--lb-rim);
+  box-shadow: 0 2px 6px -2px var(--lb-shadow);
+  border-radius: 18px;
+}
+.studio .studio-sections {
+  gap: 8px;
+  min-height: 44px;
+}
+.studio-tabs {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  padding: 4px;
+  background: color-mix(in srgb, var(--ad-brand) 8%, transparent);
+  border-radius: 24px;
+  box-shadow: inset 0 1px 3px #343c8020;
+}
+.studio .studio-tabs button {
+  position: relative;
+  gap: 7px;
+  font-weight: 550;
+  color: var(--ad-muted);
+  padding: 0 16px;
+  border-radius: 22px;
+}
+.studio .studio-tabs button[aria-current="page"] {
+  color: var(--ad-brand);
+}
+.studio .lb-selection {
+  border-radius: 22px;
+}
+.studio .studio-sections button.studio-connect,
+.studio .ad-btn.cc-primary {
+  --ad-brand: #534de0;
+  margin-left: auto;
+  border-radius: 22px;
+  padding-inline: 16px;
+  height: 36px;
+  font-size: 13px;
+  color: white;
+}
+.studio .studio-sections button.studio-connect:hover {
+  background: #5046d3;
+  color: white;
+}
+.studio #chat-permissions {
+  padding: 12px;
+  border-radius: 14px;
+  max-height: 22dvh;
+  overflow: auto;
+  background: var(--ad-bg);
+  font-size: 12px;
+}
+.studio .perm-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.studio .perm-chip {
+  background: var(--ad-surface);
+  padding: 4px 8px;
+  border-radius: 12px;
+}
+.studio .studio-body {
+  background: none;
+  color: inherit;
+}
+.studio :is(.team-task:hover, .team-composer > div:focus-within, .studio-editor:focus-within) {
+  border-color: #7c90ffc7;
+  box-shadow:
+    0 0 0 3px #8c9cff33,
+    var(--studio-shadow);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .studio .lb-glass,
+  .ap-modal[role="dialog"] {
+    backdrop-filter: none;
+    background: var(--ad-surface);
+  }
+  .studio .ad-liquid-backdrop {
+    display: none;
+  }
+}
+@media (max-width: 970px) {
+  .studio .studio-tabs button {
+    padding-inline: 10px;
+  }
+  .studio {
+    gap: 8px;
+    padding: 8px;
+  }
+  .studio .studio-side {
+    width: 212px;
+  }
+}
+@media (max-width: 767px) {
+  .studio {
+    gap: 6px;
+    padding: 5px;
+  }
+  .studio > .lb-glass {
+    border-radius: 21px;
+  }
+  .studio .studio-side {
+    width: 100%;
+  }
+  .studio .studio-side {
+    flex-direction: row;
+    align-items: center;
+    overflow: auto;
+    gap: 3px;
+    padding: 2px 8px;
+    border: 0;
+    scrollbar-width: none;
+  }
+  .studio-side .studio-label > span,
+  .studio-tools .studio-label,
+  .studio-account .studio-avatar {
+    display: none;
+  }
+  .studio-room-list,
+  .studio-rooms,
+  .studio-tools,
+  .studio-account {
+    display: flex;
+    flex: none;
+    border: 0;
+    padding: 0;
+    max-height: none;
+    overflow: visible;
+  }
+  .studio .studio-brand {
+    flex: none;
+    font-size: 16px;
+    letter-spacing: -0.5px;
+    padding: 4px 8px;
+  }
+  .studio-brand img {
+    width: 25px;
+    height: 25px;
+  }
+  .studio-rooms button {
+    padding: 4px;
+  }
+  .studio-rooms button span.truncate,
+  .studio-tools button span {
+    display: none;
+  }
+  .studio .studio-rooms .studio-avatar {
+    width: 27px;
+    height: 27px;
+    border-radius: 9px;
+  }
+  .studio-side .studio-label {
+    padding: 0 3px;
+  }
+  .studio .studio-rooms button[aria-current] {
+    display: none;
+  }
+  .studio .studio-side {
+    mask-image: linear-gradient(to left, transparent, #000 20px);
+    padding-right: 28px;
+  }
+  .studio-tools button {
+    padding: 6px 9px;
+  }
+  .studio .studio-heading {
+    padding: 10px 10px 6px;
+  }
+  .studio .team-room-header {
+    padding: 0 0 5px;
+    gap: 4px;
+  }
+  .studio .team-room-header h1 {
+    font-size: 16px;
+  }
+  .studio .team-room-header p {
+    font-size: 11px;
+  }
+  .studio .studio-sections {
+    gap: 4px;
+    font-size: 13px;
+    min-height: 43px;
+  }
+  .studio .studio-tabs button {
+    min-height: 33px;
+    padding-inline: 10px;
+  }
+  .studio .studio-sections button.studio-connect {
+    gap: 2px;
+    padding: 0 10px;
+    height: 33px;
+    min-height: 33px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 465px) {
+  .studio-sections button:not(.studio-connect) svg {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .studio .studio-sections {
+    gap: 2px;
+    font-size: 12px;
+  }
+  .studio .studio-tabs button {
+    padding-inline: 7px;
+  }
+  .studio .studio-actions button {
+    padding: 0 4px;
+  }
+}

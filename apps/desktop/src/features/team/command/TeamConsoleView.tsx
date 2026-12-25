@@ -6,7 +6,6 @@ import {
   type CommandNavigationProps,
 } from "./CommandNavigation";
 import { isTeamWorkerOnline } from "../team-task-display";
-import { nodeColor } from "./orbit-painter";
 import { TeamAgentIcon } from "./TeamAgentIcon";
 
 export function TeamConsoleView({
@@ -14,7 +13,7 @@ export function TeamConsoleView({
   children,
   ...navigation
 }: CommandNavigationProps & {
-  active: "access" | "atlas" | "automations" | "chat" | "imports";
+  active: "access" | "atlas" | "automations" | "imports";
   children: ReactNode;
 }) {
   const { t } = useTranslation("team");
@@ -52,57 +51,29 @@ export function TeamConsoleView({
               <div>
                 <h1>
                   {t(
-                    active === "chat"
-                      ? "console.chat"
-                      : active === "atlas"
-                        ? "atlas.title"
-                        : active === "automations"
-                          ? "automations.title"
-                          : "page.tabs.access",
+                    active === "atlas"
+                      ? "atlas.title"
+                      : active === "automations"
+                        ? "automations.title"
+                        : "page.tabs.access",
                   )}
-                  <span className="cloud-tag">
+                  <span className={"cloud-tag"}>
                     {t("console.mounted", { count: agents.length })}
                   </span>
                 </h1>
-                <div className="stage-sub">
+                <div className={"stage-sub"}>
                   {t(
-                    active === "chat"
-                      ? "console.subtitle"
-                      : active === "atlas"
-                        ? "atlas.subtitle"
-                        : active === "automations"
-                          ? "automations.subtitle"
-                          : "access.help",
+                    active === "atlas"
+                      ? "atlas.subtitle"
+                      : active === "automations"
+                        ? "automations.subtitle"
+                        : "access.help",
                   )}
                 </div>
               </div>
             </div>
             <CommandPermissions team={team} />
-            {active === "chat" ? (
-              <div className="chat-view visible">
-                <div className="chat-roster">
-                  <span className="roster-chip">
-                    <i className="dot" />
-                    {team.me.name}
-                  </span>
-                  {agents.map((member, index) => (
-                    <span key={member.id} className="roster-chip">
-                      <TeamAgentIcon
-                        executor={member.executor}
-                        fallback={member.name}
-                        size={16}
-                        color={nodeColor(index)}
-                      />
-                      <b style={{ color: nodeColor(index) }}>{member.executor}</b>
-                      {member.name} · {t(`access.surfaces.${member.mount?.surface ?? "code"}`)}
-                    </span>
-                  ))}
-                </div>
-                {children}
-              </div>
-            ) : (
-              children
-            )}
+            {children}
           </div>
           <aside className="right-panel">
             <div className="rail-top">
