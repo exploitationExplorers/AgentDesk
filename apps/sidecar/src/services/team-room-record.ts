@@ -18,7 +18,10 @@ export type RoomRecord = {
   receipts: Record<string, { fingerprint: string; messageId: string }>;
   chatRecipients?: Record<string, string[]>;
   chatKnowledge?: Record<string, { entryId: string; version: number; reviewCount: number }[]>;
-  chatListeners?: Record<string, { id: string; expires: number }>;
+  chatListeners?: Record<
+    string,
+    { id: string; expires: number; claim?: { after: number; seq: number; messageId: string } }
+  >;
   chatDispatches?: Record<string, string[]>;
   planReceipts?: Record<string, { fingerprint: string; taskIds: string[] }>;
 };

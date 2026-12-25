@@ -79,3 +79,47 @@ it("only the current authenticated listener can announce, refresh and release pr
     db.close();
   }
 });
+
+it("limits retries to one current reservation without exposing a different or replaced turn", async () => {
+  const db = openDatabase(":memory:");
+  try {
+    const service = new TeamService(db.db);
+    const owner = await service.create({ name: "Cursor", goal: "Recover", ownerName: "Lin" });
+    const human = await service.authenticate(owner.token);
+    const pair = await service.pair({ code: (await service.pairCode(human)).code, name: "One" });
+    const agent = await service.authenticate(pair.token);
+    const scope = {
+      roomId: agent.roomId,
+      memberId: agent.memberId,
+      connectionId: agent.connectionId!,
+    };
+    const start = () => service.chat.listener(agent, { ...scope, action: "start" });
+    const lease = await start();
+    const read = (after: number, listenerId = lease.listenerId) =>
+      service.chat.read(agent, { ...scope, mode: "listen", after, listenerId }, true, true, true);
+    const send = (content: string, supersedesMessageId?: string) =>
+      service.message(human, {
+        requestId: randomUUID(),
+        mentionConnectionIds: [scope.connectionId],
+        content,
+        supersedesMessageId,
+      });
+    const old = await send("old");
+    const same = await Promise.all([read(0), read(0)]);
+    expect(same.map((p) => p.messages[0]?.id)).toEqual([old.id, old.id]);
+    const replacement = await send("new", old.id);
+    expect(await read(0)).toMatchObject({ messages: [], after: old.seq });
+    await expect(read(replacement.seq)).rejects.toThrow("TEAM_CHAT_CURSOR");
+    expect((await read(old.seq)).messages[0]?.id).toBe(replacement.id);
+    await expect(read(0)).rejects.toThrow("TEAM_CHAT_CURSOR");
+    const next = await start();
+    await expect(read(old.seq)).rejects.toThrow("TEAM_LISTENER_EXPIRED");
+    expect((await read(0, next.listenerId)).messages).toEqual([]);
+    const legacy = await send("legacy");
+    const poll = () => service.chat.read(agent, { ...scope, ...next, mode: "listen" });
+    expect((await poll()).messages[0]?.id).toBe(legacy.id);
+    expect((await poll()).messages).toEqual([]);
+  } finally {
+    db.close();
+  }
+});

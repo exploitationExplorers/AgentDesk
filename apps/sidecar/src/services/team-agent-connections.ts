@@ -60,7 +60,6 @@ function disconnect(record: RoomRecord, member: TeamMember, connectionId: string
     );
   }
   member.connections = member.connections?.filter((entry) => entry.id !== connectionId);
-  delete record.chatListeners?.[connectionId];
   disconnectDeliveries(record, connectionId);
   blockAssignedTasks(record.tasks, member.id, "TEAM_CONNECTION_REVOKED", connectionId);
   refreshMember(member);

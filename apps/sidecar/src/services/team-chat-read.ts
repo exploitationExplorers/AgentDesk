@@ -5,7 +5,7 @@ import {
   type TeamInboxMessage,
   type TeamMember,
 } from "@agentdesk/shared";
-import { touchListener } from "./team-chat-presence";
+import { requireListener, touchListener } from "./team-chat-presence";
 import type { RoomRecord, TeamActor } from "./team-room-record";
 import { currentConnection } from "./team-agent-connections";
 import {
@@ -37,6 +37,7 @@ export async function readTeamInbox(
   raw: unknown,
   workflows: boolean,
   knowledge?: ChatKnowledge,
+  cursor = false,
 ) {
   const input = TeamInboxInput.parse(raw);
   checkScope(actor, input);
@@ -44,9 +45,21 @@ export async function readTeamInbox(
   const { messages, answered, own } = addressed(record, connection.id);
   const listen = input.mode === "listen";
   if (input.listenerId && !listen) throw new AppError(ErrorCode.BadRequest, "TEAM_LISTENER_MODE");
+  const lease = cursor ? requireListener(record, connection, input.listenerId) : undefined;
+  const last = lease?.claim;
+  // Only the current, unacknowledged reservation can be recovered. Rebuild its
+  // envelope under today's permissions, never cache message or knowledge text.
+  const retry = last && input.after === last.after ? last : undefined;
+  if (lease && !retry && input.after !== (last?.seq ?? 0))
+    throw new AppError(ErrorCode.Conflict, "TEAM_CHAT_CURSOR");
   const touched = touchListener(record, connection, input.listenerId);
   const dispatched = new Set(record.chatDispatches?.[connection.id]);
   const matches = messages.filter((message) => {
+    if (retry) {
+      if (message.id !== retry.messageId) return false;
+      const status = deliveryFor(message, connection.id)?.status;
+      if (status && status !== "running") return false;
+    }
     if (message.knowledgeMode) {
       const status = deliveryFor(message, connection.id)?.status;
       if (!knowledge || (status !== "queued" && status !== "running")) return false;
@@ -59,7 +72,7 @@ export async function readTeamInbox(
       !message.deliveryReview?.reviewDiff &&
       message.seq > input.after &&
       (!(input.pendingOnly || listen) || !answered.has(message.id)) &&
-      (!listen || !dispatched.has(message.id))
+      (!listen || !!retry || !dispatched.has(message.id))
     );
   });
   let cancelled = false;
@@ -81,7 +94,7 @@ export async function readTeamInbox(
     }
     const original = reviewContext(record, message, connection.id);
     if (message.workflow || message.workflowId) {
-      const workflow = workflowEnvelope(record, message, connection.id, listen);
+      const workflow = workflowEnvelope(record, message, connection.id, listen && !retry);
       if (workflow?.stage === "review" && !original)
         throw new AppError(ErrorCode.Conflict, "TEAM_CHAT_WORKFLOW_CLOSED");
       page.push({ ...envelope(message, false, original), workflow });
@@ -98,7 +111,8 @@ export async function readTeamInbox(
   }
   // Reserve before starting an external process. A crash leaves this item available for
   // manual MCP review, never an unbounded automatic replay of an uncertain side effect.
-  if (listen && page[0]) {
+  if (listen && page[0] && !retry) {
+    if (lease) lease.claim = { after: input.after, seq: page[0].seq, messageId: page[0].id };
     const delivery = deliveryFor(matches[scanned - 1]!, connection.id);
     if (delivery) updateDelivery(delivery, "running");
     dispatched.add(page[0].id);
@@ -115,8 +129,8 @@ export async function readTeamInbox(
     connection.chatSeenAt = new Date().toISOString();
   }
   return {
-    changed: cancelled || !!(listen && page.length) || touched || mcp,
-    claimed: listen && page.length > 0,
+    changed: cancelled || !!(listen && page.length && !retry) || touched || mcp,
+    claimed: listen && page.length > 0 && !retry,
     cancelled,
     page: {
       roomId: record.id,
@@ -124,7 +138,8 @@ export async function readTeamInbox(
       connectionId: connection.id,
       messages: page,
       supportsProgress: true as const,
-      after: page.at(-1)?.seq ?? input.after,
+      ...(lease && { cursorAccepted: true as const }),
+      after: page.at(-1)?.seq ?? retry?.seq ?? input.after,
       more: matches.length > scanned,
     },
   };

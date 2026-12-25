@@ -281,3 +281,27 @@ it("expires approvals at read time and refuses to attach knowledge to a correcti
   expect(await first.read()).toEqual([]);
   await expect(send()).rejects.toThrow("TEAM_CHAT_KNOWLEDGE_EMPTY");
 });
+
+it("rechecks knowledge grants when the same listener retries a lost inbox response", async () => {
+  const { third, grant, send, service, add } = await setup();
+  await grant("allow", 0);
+  await add("Release");
+  const message = await send({ mentionConnectionIds: [third.id] });
+  const lease = await service.chat.listener(third.actor, { ...third.scope, action: "start" });
+  const read = () =>
+    service.chat.read(
+      third.actor,
+      { ...third.scope, ...lease, mode: "listen", after: 0 },
+      true,
+      true,
+      true,
+    );
+  const initial = await read();
+  expect(initial.messages[0]?.knowledge?.items).toHaveLength(1);
+  expect((await read()).messages[0]?.id).toBe(message.id);
+  await grant("deny", 1);
+  await grant("allow", 2);
+  const recovered = await read();
+  expect(recovered.messages).toEqual([]);
+  expect(recovered.after).toBe(message.seq);
+});

@@ -208,7 +208,7 @@ export class TeamChatInbox {
     if (input.failed) this.notify(actor.roomId);
     return result;
   }
-  async read(actor: TeamActor, raw: unknown, workflows = false, knowledge = false) {
+  async read(actor: TeamActor, raw: unknown, workflows = false, knowledge = false, cursor = false) {
     const result = await this.business
       .transaction(async () => {
         const { record, me } = await this.access(actor);
@@ -219,6 +219,7 @@ export class TeamChatInbox {
           raw,
           workflows,
           knowledge ? new ChatKnowledge(record, this.knowledge) : undefined,
+          cursor,
         );
         if (changed) await this.save(record);
         return {

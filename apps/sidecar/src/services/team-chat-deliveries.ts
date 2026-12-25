@@ -155,4 +155,5 @@ export function disconnectDeliveries(record: RoomRecord, connectionId: string) {
       updateDelivery(delivery, "cancelled");
   }
   if (record.chatDispatches) delete record.chatDispatches[connectionId];
+  delete record.chatListeners?.[connectionId];
 }

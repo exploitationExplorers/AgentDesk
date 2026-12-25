@@ -1,5 +1,9 @@
 import { Hono } from "hono";
-import { TeamChatWorkflowHeader, TeamChatKnowledgeHeader } from "@agentdesk/shared";
+import {
+  TeamChatCursorHeader,
+  TeamChatWorkflowHeader,
+  TeamChatKnowledgeHeader,
+} from "@agentdesk/shared";
 import { z } from "zod";
 import type { TeamService, TeamActor } from "../../services/team";
 import { streamTeamChat } from "../team-chat-sse";
@@ -27,6 +31,7 @@ export function teamChatRoutes(service: TeamService) {
         await c.req.json(),
         c.req.header(TeamChatWorkflowHeader) === "1",
         c.req.header(TeamChatKnowledgeHeader) === "1",
+        c.req.header(TeamChatCursorHeader) === "1",
       ),
     ),
   );
