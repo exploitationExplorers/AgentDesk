@@ -47,16 +47,18 @@ test("team controls use the selected language and preserve project content", asy
     await expect(oneClick).toBeVisible();
     await expect(oneClick.getByLabel("Agent connection name")).toHaveValue(label);
     await expect(oneClick.getByRole("button", { name: "One-click connect" })).toBeVisible();
-    await expect(pairing.locator("code").filter({ hasText: "chat-listen" })).toContainText(
-      `--auto-reply ${preset} --data-dir`,
-    );
-    await expect(pairing.getByText(/may use model credits/)).toBeVisible();
+    await expect(pairing.getByLabel("Agent pairing code")).toHaveCount(0);
     if (label === "Codex") {
       await page.screenshot({
         path: testInfo.outputPath("codex-one-click.png"),
         animations: "disabled",
       });
     }
+    await pairing.getByRole("button", { name: "Create a manual pairing code" }).click();
+    await expect(pairing.locator("code").filter({ hasText: "chat-listen" })).toContainText(
+      `--auto-reply ${preset} --data-dir`,
+    );
+    await expect(pairing.getByText(/may use model credits/)).toBeVisible();
     await pairing.getByRole("button", { name: "All agents" }).click();
   }
   await page.setViewportSize({ width: 390, height: 844 });
@@ -65,12 +67,29 @@ test("team controls use the selected language and preserve project content", asy
   await expect
     .poll(() => pairing.evaluate((element) => element.scrollWidth - element.clientWidth))
     .toBeLessThanOrEqual(1);
+  await pairing.getByRole("button", { name: "Cloud", exact: true }).click();
+  await pairing.getByRole("button", { name: "Show 4 more" }).click();
+  await pairing.getByRole("button", { name: "Aily", exact: true }).click();
+  await expect(pairing.getByRole("button", { name: "All agents" })).toBeFocused();
+  await pairing.getByRole("button", { name: "All agents" }).click();
+  await expect(pairing.getByRole("button", { name: "Aily", exact: true })).toBeFocused();
+  await pairing.getByRole("button", { name: "My agent isn’t listed" }).click();
+  await expect(pairing.getByRole("button", { name: "Create a bridge code" })).toBeVisible();
+  await pairing.getByRole("button", { name: "All agents" }).click();
+  await pairing.getByRole("button", { name: "Local", exact: true }).click();
+  await pairing.getByRole("button", { name: "Show 9 more" }).click();
   await pairing.getByRole("button", { name: "My agent isn’t listed" }).last().click();
   await expect(pairing.getByRole("heading", { name: "Custom agent" })).toBeVisible();
   await pairing.getByRole("button", { name: "All agents" }).click();
+  await page.setViewportSize({ width: 320, height: 680 });
+  await expect(pairing.getByRole("button", { name: "Gemini CLI" })).toBeVisible();
+  await expect
+    .poll(() => pairing.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(1);
   await page.setViewportSize({ width: 1360, height: 860 });
   await pairing.getByRole("button", { name: "Codex", exact: true }).click();
-  await expect(pairing.getByLabel("Agent pairing code")).not.toHaveValue("");
+  await pairing.getByRole("button", { name: "Create a manual pairing code" }).click();
+  await expect(pairing.getByLabel("Agent pairing code")).toHaveValue(/^[\w-]{43}$/);
   await pairing.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Invite members" }).click();
   const invitation = page.getByRole("dialog", { name: "Invite team members" });

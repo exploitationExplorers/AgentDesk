@@ -61,6 +61,8 @@ test("两位真实成员邀请入群、Agent 配对、多仓分工、群聊、�
     await expect(pairing.getByRole("button", { name: "WorkBuddy" })).toBeVisible();
     await expect(pairing.getByLabel("Agent 配对码")).toHaveCount(0);
     await pairing.getByRole("button", { name: "Codex", exact: true }).click();
+    await expect(pairing.getByLabel("Agent 配对码")).toHaveCount(0);
+    await pairing.getByRole("button", { name: "生成手动配对码" }).click();
     const code = await pairing.getByLabel("Agent 配对码").inputValue();
     const response = await request.post("http://127.0.0.1:17950/team-api/v1/pair", {
       data: { code, name: "Codex 本机连接" },

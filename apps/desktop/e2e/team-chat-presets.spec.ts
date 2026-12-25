@@ -63,6 +63,7 @@ for (const zh of [true, false])
         .getByRole("button", { name: zh ? "连接我的 Agent" : "Connect my Agent", exact: true })
         .first()
         .click();
+      if (!zh) await page.getByRole("button", { name: "Show 9 more" }).click();
       await page.getByRole("button", { name: label, exact: true }).click();
       const statuses = page
         .getByRole("region", { name: zh ? /桌面端一键接入/ : /Desktop one-click/ })

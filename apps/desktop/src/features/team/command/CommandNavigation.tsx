@@ -155,7 +155,7 @@ export function CommandNavigation({
           </span>
           <span className="rail-connect-copy">
             <span className="rail-text">{t("console.mount")}</span>
-            <small className="rail-connect-hint">{t("console.connectHint")}</small>
+            <small className="rail-connect-hint">{t("connect.hint")}</small>
           </span>
         </button>
         {active !== "imports" && (

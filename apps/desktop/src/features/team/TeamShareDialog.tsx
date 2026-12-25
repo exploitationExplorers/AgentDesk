@@ -1,14 +1,14 @@
 import { CopyValue } from "./TeamCopyValue";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { Dialog } from "@agentdesk/ui";
-import { Cloud, Laptop, Plug, ArrowLeft, ArrowUpRight } from "lucide-react";
+import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { z } from "zod";
-import type { TeamDetail, TeamLocalChatPreset } from "@agentdesk/shared";
+import type { TeamDetail, TeamAgentOption } from "@agentdesk/shared";
 import { teamRequest, isTeamHost, teamApiUrl } from "./team-api";
-import { TeamProviderIcon, type ProviderBrand } from "./TeamProviderIcon";
+import { TeamAgentPicker } from "./TeamAgentPicker";
 import { TeamInvitation } from "./TeamInvitation";
 import { TeamLocalOneClickCard } from "./TeamLocalOneClickCard";
 
@@ -21,86 +21,6 @@ const ticket = z.object({
   code: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   expiresAt: z.iso.datetime(),
 });
-type Option = { brand?: ProviderBrand; label: string };
-const presets = new Map<string, TeamLocalChatPreset>([
-  ["Codex", "codex-local"],
-  ["Antigravity", "antigravity"],
-  ["Claude Code", "claude-code"],
-  ["Gemini CLI", "gemini-cli"],
-]);
-const local: Option[] = [
-  { brand: "Codex", label: "Codex" },
-  { brand: "WorkBuddy", label: "WorkBuddy" },
-  { brand: "DeepSeek", label: "DeepSeek Harness" },
-  { brand: "Doubao", label: "Doubao" },
-  { brand: "Antigravity", label: "Antigravity" },
-  { brand: "ClaudeCode", label: "Claude Code" },
-  { brand: "Trae", label: "Trae" },
-  { brand: "HermesAgent", label: "Hermes" },
-  { brand: "Kimi", label: "Kimi Code" },
-  { brand: "OpenCode", label: "OpenCode" },
-  { brand: "Cursor", label: "Cursor" },
-  { brand: "Gemini", label: "Gemini CLI" },
-];
-const cloud: Option[] = [
-  { brand: "Manus", label: "Manus" },
-  { label: "Pickle" },
-  { label: "Instinct" },
-  { brand: "Manus", label: "Manus Cue" },
-  { brand: "Gemini", label: "Gemini Agent" },
-  { label: "Wabi" },
-  { label: "LingGuang" },
-  { label: "Aily" },
-];
-function Choices({ remote, select }: { remote: boolean; select: (label: string) => void }) {
-  const { t } = useTranslation("team");
-  const Icon = remote ? Cloud : Laptop;
-  return (
-    <section
-      className={`min-w-0 rounded-[26px] bg-linear-to-b p-4 text-center ${remote ? "from-indigo-400/15 to-violet-400/10" : "from-orange-300/20 to-rose-300/15"}`}
-    >
-      <div
-        className="relative mx-auto mb-2 mt-1 grid h-20 w-28 place-items-center"
-        aria-hidden="true"
-      >
-        <Icon
-          className={
-            remote
-              ? "size-24 fill-indigo-300/25 text-indigo-400"
-              : "size-24 fill-rose-300/25 text-fg"
-          }
-          strokeWidth={1.1}
-        />
-        <span className="absolute top-9 size-3 rounded-full bg-violet-500 motion-safe:animate-pulse" />
-      </div>
-      <h3 className="text-lg font-bold">{t(remote ? "sharing.cloud" : "sharing.local")}</h3>
-      <p className="mb-4 mt-1 text-sm text-muted">
-        {t(remote ? "sharing.cloudHint" : "sharing.localHint")}
-      </p>
-      <div className="grid grid-cols-2 gap-2 sm:max-h-[min(39vh,342px)] sm:overflow-y-auto sm:px-1 sm:py-1">
-        {(remote ? cloud : local).map(({ label, brand }) => (
-          <button
-            key={label}
-            type="button"
-            className="group flex min-h-16 min-w-0 items-center gap-2 rounded-2xl bg-surface px-2 py-2 text-left text-xs font-semibold shadow-sm transition hover:shadow-md focus-visible:ring-2 motion-safe:hover:-translate-y-0.5 md:px-3 md:text-sm"
-            onClick={() => select(label)}
-          >
-            <TeamProviderIcon brand={brand} cloud={remote} />
-            <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
-          </button>
-        ))}
-        <button
-          type="button"
-          className="col-span-2 flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-muted/40 text-sm font-medium hover:bg-surface/60"
-          onClick={() => select(t("sharing.custom"))}
-        >
-          <Plug size={18} />
-          {t("sharing.other")}
-        </button>
-      </div>
-    </section>
-  );
-}
 export function TeamShareDialog({
   shared,
   token,
@@ -115,7 +35,21 @@ export function TeamShareDialog({
   const { t, i18n } = useTranslation("team");
   const router = useRouter();
   const invite = shared.kind === "invite";
-  const [choice, setChoice] = useState<{ label: string; remote: boolean }>();
+  const [choice, setChoice] = useState<TeamAgentOption>();
+  const trigger = useRef<HTMLElement | null>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (choice) back.current?.focus();
+    else trigger.current?.focus();
+  }, [choice]);
+  const preset = choice?.preset;
+  const remote = choice?.host === "cloud";
+  const localOrigin = useQuery({
+    queryKey: ["team-desktop-origin", shared.roomId, shared.memberId],
+    enabled: !!preset && !isTeamHost(),
+    queryFn: async () => new URL(await teamApiUrl("/room")).origin,
+    retry: false,
+  });
   const {
     mutate,
     reset,
@@ -130,12 +64,16 @@ export function TeamShareDialog({
       const result = ticket.parse(
         await teamRequest<unknown>(invite ? "/invites" : "/pairing-code", token, {}),
       );
-      const route = router.buildLocation({ to: "/team", search: { invite: result.code } });
+      const route = invite
+        ? router.buildLocation({ to: "/team", search: { invite: result.code } })
+        : undefined;
       return {
         ...result,
         origin,
         directory: `~/.agentdesk-${crypto.randomUUID().slice(0, 12)}`,
-        link: new URL(router.history.createHref(route.publicHref), window.location.origin).href,
+        link: route
+          ? new URL(router.history.createHref(route.publicHref), window.location.origin).href
+          : "",
       };
     },
   });
@@ -149,12 +87,7 @@ export function TeamShareDialog({
     );
     return () => clearTimeout(timer);
   }, [issued]);
-  const select = (label: string, remote: boolean) => {
-    setChoice({ label, remote });
-    if (!remote) mutate();
-  };
   const cli = isTeamHost() ? "agentdesk-team" : "agentdesk team";
-  const preset = choice && !choice.remote ? presets.get(choice.label) : undefined;
   const title = invite ? t("page.inviteDialogTitle") : t("page.connectAgent");
   return (
     <Dialog
@@ -164,7 +97,7 @@ export function TeamShareDialog({
       }}
       title={title}
       closeLabel={t("page.close")}
-      className={`max-h-[92dvh] overflow-hidden rounded-[32px] bg-surface text-fg [&>div:first-child]:items-center [&>div:first-child]:border-0 [&>div:first-child>div]:flex-1 [&>div:first-child>div]:pl-9 [&_h2]:text-center [&_h2]:text-xl [&>div:first-child>button]:rounded-full [&>div:first-child>button]:bg-fg/5 [&>div:first-child>button]:p-2.5 ${invite || choice ? "w-[min(640px,95vw)]" : "w-[min(980px,96vw)]"}`}
+      className={`max-h-[92dvh] overflow-hidden rounded-[32px] bg-surface text-fg [&>div:first-child]:items-center [&>div:first-child]:border-0 [&>div:first-child>div]:flex-1 [&>div:first-child>div]:pl-9 [&_h2]:text-center [&_h2]:text-xl [&>div:first-child>button]:rounded-full [&>div:first-child>button]:bg-fg/5 [&>div:first-child>button]:p-2.5 ${invite || choice ? "w-[min(640px,95vw)]" : "ap-modal"}`}
     >
       {invite ? (
         <TeamInvitation
@@ -174,15 +107,22 @@ export function TeamShareDialog({
           pending={isPending}
           issue={() => mutate()}
         />
-      ) : !choice ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Choices remote={false} select={(label) => select(label, false)} />
-          <Choices remote select={(label) => select(label, true)} />
-        </div>
       ) : (
+        <div hidden={Boolean(choice)}>
+          <TeamAgentPicker
+            onSelect={(item) => {
+              trigger.current =
+                document.activeElement instanceof HTMLElement ? document.activeElement : null;
+              setChoice(item);
+            }}
+          />
+        </div>
+      )}
+      {choice && (
         <div className="space-y-4 pb-3 text-sm">
           <button
             type="button"
+            ref={back}
             disabled={isPending}
             className="flex items-center gap-2 text-muted hover:text-fg"
             onClick={() => {
@@ -193,24 +133,46 @@ export function TeamShareDialog({
             <ArrowLeft size={16} />
             {t("sharing.back")}
           </button>
-          <h3 className="text-2xl font-semibold">{choice.label}</h3>
+          <h3 className="text-2xl font-semibold">{choice.name}</h3>
           <p className="leading-relaxed text-muted">
-            {t(choice.remote ? "sharing.remoteGuide" : "sharing.localGuide")}
+            {t(
+              remote
+                ? "sharing.remoteGuide"
+                : preset
+                  ? "sharing.localGuide"
+                  : "connect.manualGuide",
+            )}
           </p>
-          {choice.remote && !issued && !isError && (
+          {!isTeamHost() && preset && localOrigin.data && (
+            <TeamLocalOneClickCard
+              key={preset}
+              connections={
+                data.members.find((member) => member.id === shared.memberId)?.connections ?? []
+              }
+              roomId={shared.roomId}
+              memberId={shared.memberId}
+              serverUrl={localOrigin.data}
+              sessionToken={token}
+              preset={preset}
+              defaultName={choice.name}
+            />
+          )}
+          {preset && localOrigin.isError && <p role="alert">{t("connect.originError")}</p>}
+          {!issued && !isError && (
             <button
               type="button"
               className="rounded-full bg-brand px-5 py-3 text-white"
               disabled={isPending}
               onClick={() => mutate()}
             >
-              {t("sharing.bridge")}
+              {t(remote ? "sharing.bridge" : "connect.manualCode")}
             </button>
           )}
           {issued && !expired && (
             <>
               <div className="flex flex-wrap items-center gap-3 rounded-2xl border p-3">
                 <input
+                  autoComplete="off"
                   className="min-w-0 flex-1 bg-transparent font-mono text-sm"
                   aria-label={t("page.agentPairingCode")}
                   readOnly
@@ -224,19 +186,6 @@ export function TeamShareDialog({
                   date: new Date(issued.expiresAt).toLocaleString(i18n.language),
                 })}
               </p>
-              {!isTeamHost() && preset ? (
-                <TeamLocalOneClickCard
-                  connections={
-                    data.members.find((member) => member.id === shared.memberId)?.connections ?? []
-                  }
-                  roomId={shared.roomId}
-                  memberId={shared.memberId}
-                  serverUrl={issued.origin}
-                  sessionToken={token}
-                  preset={preset}
-                  defaultName={choice.label}
-                />
-              ) : null}
               {preset ? (
                 <div className="space-y-2 rounded-2xl border border-brand/30 bg-brand/[0.06] p-3">
                   <p className="font-medium text-fg">{t("sharing.quickConnect")}</p>
@@ -254,7 +203,7 @@ export function TeamShareDialog({
               ) : null}
               {[
                 `${cli} pair --server ${issued.origin} --data-dir ${issued.directory}`,
-                `${cli} chat-config ${choice.label === "Codex" ? "codex" : "json"} --data-dir ${issued.directory}`,
+                `${cli} chat-config ${preset === "codex-local" ? "codex" : "json"} --data-dir ${issued.directory}`,
                 preset
                   ? `${cli} chat-listen --auto-reply ${preset} --data-dir ${issued.directory}`
                   : `${cli} chat-listen --runner-config ${issued.directory}/chat.json --data-dir ${issued.directory}`,
