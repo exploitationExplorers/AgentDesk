@@ -99,6 +99,12 @@ it("pairs once, isolates projects, restricts writes and closes only the revoked 
     ).toBe(false);
     const discussion = TeamDetail.parse(await (await request("/room", owner.token)).json());
     expect(discussion.messages.filter((message) => message.taskId === task.id)).toEqual([first]);
+    const mobileView = TeamDetail.parse(await (await request("/room", mobile.token)).json());
+    expect(mobileView.messages).toEqual([first]);
+    expect(mobileView.me.connections).toBeUndefined();
+    expect(mobileView.members.every((m) => !m.connections)).toBe(true);
+    expect((await request("/chat/events", mobile.token)).status).toBe(403);
+    expect((await request("/chat/inbox", mobile.token, {})).status).toBe(403);
     for (const token of [mobile.token, owner.token]) {
       const response = await request(`/tasks/${task.id}/events/stream`, token);
       expect(response.status).toBe(200);

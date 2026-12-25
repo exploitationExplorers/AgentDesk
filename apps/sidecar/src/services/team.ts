@@ -234,9 +234,13 @@ export class TeamService {
         await this.records.put(record);
         return {
           room: record.room,
-          me,
-          members: record.members,
-          messages: record.messages,
+          me: actor.deviceId ? { ...me, connections: undefined } : me,
+          members: actor.deviceId
+            ? record.members.map((member) => ({ ...member, connections: undefined }))
+            : record.members,
+          messages: actor.deviceId
+            ? record.messages.filter((message) => message.taskId)
+            : record.messages,
           tasks: record.tasks.map(
             actor.kind === "agent" || actor.deviceId ? runnerTask : publicTeamTask,
           ),
