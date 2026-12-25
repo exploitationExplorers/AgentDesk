@@ -11,6 +11,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import {
+  TeamChatCursorHeader,
   TeamChatReplyConflict,
   TeamChatWorkflowHeader,
   TeamChatKnowledgeHeader,
@@ -54,6 +55,7 @@ export async function teamRequest<T>(
   path: string,
   data?: unknown,
   signal?: AbortSignal,
+  cursor = false,
 ): Promise<T> {
   const timeout = AbortSignal.timeout(15_000);
   const response = await fetch(`${teamOrigin(server)}/team-api/v1${path}`, {
@@ -62,6 +64,7 @@ export async function teamRequest<T>(
     headers: {
       "Content-Type": "application/json",
       ...(path === "/chat/inbox" && {
+        ...(cursor && { [TeamChatCursorHeader]: "1" }),
         [TeamChatWorkflowHeader]: "1",
         [TeamChatKnowledgeHeader]: "1",
       }),

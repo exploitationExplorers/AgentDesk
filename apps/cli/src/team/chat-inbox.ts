@@ -8,7 +8,7 @@ import {
 } from "@agentdesk/shared";
 import { teamRequest, type TeamConnection } from "./client.js";
 
-type ChatConnection = TeamConnection & { listenerId?: string };
+export type ChatConnection = TeamConnection & { listenerId?: string; cursor?: number };
 export async function readMentions(
   connection: ChatConnection,
   after: number,
@@ -32,6 +32,7 @@ export async function readMentions(
         connectionId,
       },
       signal,
+      connection.cursor !== undefined && mode === "listen" && after === connection.cursor,
     ),
   );
   if (
@@ -40,6 +41,15 @@ export async function readMentions(
     (connectionId && page.connectionId !== connectionId)
   )
     throw new Error("CHAT_SCOPE");
+  if (
+    page.cursorAccepted &&
+    (page.messages.length > 1 ||
+      !page.supportsProgress ||
+      page.after < after ||
+      (page.messages[0] &&
+        (page.messages[0].seq !== page.after || page.after === after || page.messages[0].answered)))
+  )
+    throw new Error("CHAT_CURSOR");
   const messages = page.messages.map((message) => ({
     ...message,
     content: teamExecutionText(message.content, [token]),
@@ -76,6 +86,7 @@ export async function readMentions(
   return {
     messages,
     after: page.after,
+    ...(page.cursorAccepted && { cursorAccepted: true }),
     more: page.more,
     ...(mode === "listen" && page.supportsProgress ? { supportsProgress: true } : {}),
   };

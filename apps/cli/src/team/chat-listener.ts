@@ -10,6 +10,7 @@ import { teamRequest, TeamRequestError, type TeamConnection } from "./client.js"
 import { listenerFailure, reportListener } from "./chat-diagnostics.js";
 import { createChatWakeup } from "./chat-events.js";
 import {
+  type ChatConnection,
   readMentions,
   replyToMention,
   reportChatProgress,
@@ -24,14 +25,28 @@ const permanent = (error: unknown) =>
   error instanceof TeamRequestError && [400, 401, 403, 404, 409].includes(error.status);
 
 async function dispatch(
-  connection: TeamConnection,
+  connection: ChatConnection,
   adapter: TeamChatAdapter,
   signal: AbortSignal,
   timeouts?: TeamChatTimeouts,
 ) {
-  const page = await readMentions(connection, 0, true, signal, "listen");
+  const after = connection.cursor ?? 0;
+  const page = await readMentions(connection, after, true, signal, "listen");
+  const advance = () => {
+    if (page.cursorAccepted) connection.cursor = page.after;
+  };
   const [message] = page.messages;
-  if (!message) return false;
+  if (!message) {
+    advance();
+    return !!page.cursorAccepted && page.after > after;
+  }
+  // A lost HTTP response or a suspended process may leave an old claim in flight.
+  // Check the delivery before starting any model. Never replay a started turn.
+  if (page.cursorAccepted && !(await reportChatProgress(connection, message.id, false, signal))) {
+    advance();
+    return true;
+  }
+  advance();
   let stopped = false;
   let heartbeatError: unknown;
   const controller = new AbortController();
@@ -67,13 +82,18 @@ async function dispatch(
       message.authorKind === "human" && !message.workflow && !message.knowledge
         ? adapter.handoffConnectionId
         : undefined;
-    try {
-      await replyToMention(connection, message.id, content, active, handoff);
-    } catch (error) {
-      if (permanent(error)) throw error;
-      // Retry the receipt, not the provider invocation.
-      await delay(1000, undefined, { signal: active });
-      await replyToMention(connection, message.id, content, active, handoff);
+    // Keep the same answer in memory through a short outage. Every retry rechecks
+    // the active lease, delivery and grant on the server and uses the same receipt.
+    const retries = page.cursorAccepted ? [500, 1000, 2000, 4000] : [1000];
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await replyToMention(connection, message.id, content, active, handoff);
+        break;
+      } catch (error) {
+        const wait = retries[attempt];
+        if (permanent(error) || wait === undefined) throw error;
+        await delay(wait, undefined, { signal: active });
+      }
     }
     console.info(cliTranslation("team-command").translate("chatSent", { seq: message.seq }));
     return true;
@@ -144,7 +164,7 @@ export async function listenTeamChat(
         if (managed || !(error instanceof TeamRequestError && error.status === 404)) throw error;
       }
     }
-    const scoped = { ...connection, listenerId };
+    const scoped: ChatConnection = { ...connection, listenerId, ...(listenerId && { cursor: 0 }) };
     let timeouts: TeamChatTimeouts | undefined;
     if (managed && connection.connectionId) {
       shutdown.signal.throwIfAborted();
@@ -177,7 +197,14 @@ export async function listenTeamChat(
         console.error(catalog.chatFailed);
         await adapter.prepare(shutdown.signal);
         interval = Math.min(interval * 2, 30_000);
-        await delay(interval, undefined, { signal: shutdown.signal });
+        if (
+          wakeup &&
+          (error instanceof TypeError ||
+            error instanceof TeamRequestError ||
+            (error instanceof Error && error.name === "TimeoutError"))
+        ) {
+          await wakeup.waitNext(Math.min(interval, LIVE_RECONCILE_MS));
+        } else await delay(interval, undefined, { signal: shutdown.signal });
         continue;
       }
       if (once) return;

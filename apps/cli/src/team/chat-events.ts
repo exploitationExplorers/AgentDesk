@@ -102,6 +102,15 @@ export function createChatWakeup(
     resume?.();
   };
 
+  // A resumed process may still have a half-open stream. Poll before trusting it.
+  const resumed = () => {
+    live = false;
+    wake();
+  };
+  if (process.platform !== "win32" && !inner.signal.aborted) process.on("SIGCONT", resumed);
+  const detach = () => process.off("SIGCONT", resumed);
+  inner.signal.addEventListener("abort", detach, { once: true });
+
   const run = async () => {
     let backoff = retryBaseMs;
     while (!inner.signal.aborted && !disabled) {
@@ -150,7 +159,7 @@ export function createChatWakeup(
   void run();
 
   return {
-    isLive: () => live && !disabled,
+    isLive: () => live && !disabled && !inner.signal.aborted,
     stop() {
       inner.abort();
       signal.removeEventListener("abort", onOuterAbort);
