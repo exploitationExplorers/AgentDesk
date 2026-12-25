@@ -31,7 +31,25 @@ export const TeamExperienceComparison = z.strictObject({
   ),
 });
 export type TeamExperienceComparison = z.infer<typeof TeamExperienceComparison>;
-export const TeamExperiencePreview = delivery.extend({ content });
+export const TeamExperienceLessons = delivery.extend({
+  roomId: TeamTask.shape.roomId,
+  lessons: z
+    .array(
+      z.strictObject({
+        messageId: z.uuid(),
+        reviewerConnectionId: z.uuid(),
+        createdAt: z.iso.datetime(),
+        content: z.string().trim().min(1).max(500),
+      }),
+    )
+    .max(20),
+});
+export type TeamExperienceLessons = z.infer<typeof TeamExperienceLessons>;
+
+export const TeamExperiencePreview = delivery.extend({
+  content,
+  lessonMessageIds: z.array(z.uuid()).min(1).max(20).optional(),
+});
 export type TeamExperiencePreview = z.infer<typeof TeamExperiencePreview>;
 const reason = z.string().trim().min(1).max(500);
 export const TeamExperienceReview = z.discriminatedUnion("action", [
@@ -55,6 +73,7 @@ export const TeamExperienceReceipt = delivery.extend({
 export type TeamExperienceReceipt = z.infer<typeof TeamExperienceReceipt>;
 export const TeamExperienceQuery = z.union([
   z.strictObject({ view: z.literal("status") }),
+  z.strictObject({ view: z.literal("lessons"), taskId: TeamTask.shape.id }),
   z.strictObject({ view: z.literal("queue").optional(), taskId: TeamTask.shape.id.optional() }),
 ]);
 export type TeamExperienceQuery = z.infer<typeof TeamExperienceQuery>;
