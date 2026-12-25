@@ -1,0 +1,133 @@
+.studio-heading {
+  position: relative;
+  isolation: isolate;
+  container: team-heading / inline-size;
+}
+.team-orbit {
+  --ion: #5375ff;
+  --sky: #46daff;
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100%;
+  max-height: 146px;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 35% 150% at 64% 25%,
+      color-mix(in srgb, var(--sky) 24%, transparent),
+      transparent 80%
+    ),
+    radial-gradient(
+      ellipse 40% 160% at 79% 88%,
+      color-mix(in srgb, var(--ion) 32%, transparent),
+      transparent 80%
+    );
+}
+.team-orbit[data-view="knowledge"] {
+  --sky: #41efdc;
+  --ion: #4c91ff;
+}
+.team-orbit[data-view="tasks"] {
+  --sky: #859fff;
+  --ion: #aa66fb;
+}
+.team-orbit canvas {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 76%;
+  height: 100%;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 34%, #000 68%, transparent 92%);
+}
+.orbit-stage {
+  position: absolute;
+  left: 63%;
+  top: 50%;
+  width: 260px;
+  height: 120px;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+}
+.orbit-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 48% 56%, #fff9 12%, #fff4 40%, transparent 75%);
+}
+.studio[data-night="true"] .orbit-stage::before {
+  opacity: 0.3;
+}
+.orbit-rings {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.orbit-pilot {
+  width: 102px;
+  height: 102px;
+  position: relative;
+  filter: drop-shadow(0 10px 10px #4843b85e);
+  transform: translate(calc(var(--orbit-x, 0) * 10px), calc(var(--orbit-y, 0) * 6px))
+    rotate(calc(-9deg + var(--orbit-x, 0) * 10deg));
+  transition: transform 0.55s cubic-bezier(0.2, 0.85, 0.25, 1.25);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .orbit-pilot {
+    animation: ad-pilot-float 4s ease-in-out 1;
+  }
+  @keyframes ad-pilot-float {
+    0%,
+    100% {
+      translate: 0 -2px;
+    }
+    50% {
+      translate: 0 4px;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orbit-pilot {
+    transform: rotate(-9deg);
+    transition: none;
+  }
+}
+@container team-heading (min-width:660px) {
+  .studio .team-room-header > div:first-child {
+    max-width: 46%;
+  }
+  .studio .team-room-header h1 {
+    font-size: 22px;
+  }
+}
+@container team-heading (max-width:840px) {
+  .orbit-stage {
+    left: 60%;
+    scale: 0.8;
+  }
+}
+@container team-heading (max-width:719px) {
+  .orbit-stage {
+    left: 57.5%;
+    scale: 0.66;
+  }
+}
+@container team-heading (width < 660px) {
+  .orbit-stage {
+    display: none;
+  }
+  .team-orbit canvas {
+    opacity: 0.55;
+  }
+  .team-orbit {
+    mask-image: linear-gradient(90deg, transparent 20%, #000 85%);
+  }
+}
+@media (forced-colors: active) {
+  .team-orbit {
+    display: none;
+  }
+}

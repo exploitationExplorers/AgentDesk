@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { isTeamHost } from "./team-api";
 import { CommandPermissions } from "./command/CommandNavigation";
+import { TeamOrbit } from "./TeamOrbit";
 import { ChatSections } from "./TeamChatSections";
 
 const tools = [
@@ -155,6 +156,7 @@ export function TeamStudio({
       <GlassSurface asChild>
         <main className="studio-main flex min-h-0 min-w-0 flex-1 flex-col">
           <header className="studio-heading shrink-0 border-b px-5 pt-4 md:px-7">
+            <TeamOrbit view={tab} night={night} />
             <div className="team-room-header flex items-center justify-between gap-3 pb-3">
               <div className="min-w-0">
                 <h1 className="truncate text-lg font-semibold" title={room.name}>
