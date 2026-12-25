@@ -13,6 +13,7 @@ export * from "./contracts/collaboration-inbox";
 export * from "./collaboration-inbox-routing";
 export * from "./contracts/team";
 export * from "./contracts/team-local-agent";
+export * from "./contracts/team-agent-catalog";
 export * from "./contracts/team-project-setup";
 export * from "./team-routing";
 export * from "./contracts/team-access";
