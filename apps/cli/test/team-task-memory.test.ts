@@ -9,7 +9,7 @@ import { openDatabase } from "../../sidecar/src/db/client";
 import { TeamService } from "../../sidecar/src/services/team";
 import { createTeamApp } from "../../sidecar/src/team-app";
 import { transcriptEntries } from "../src/team/execution.js";
-import { taskMemoryReader } from "../src/team/task-memory.js";
+import { taskMemoryReader, readTaskKnowledge, watchTaskLease } from "../src/team/task-memory.js";
 import { memoryMcpArguments, startTaskMemoryMcp } from "../src/team/task-memory-mcp.js";
 
 async function setup(context: TestContext) {
@@ -45,7 +45,7 @@ async function setup(context: TestContext) {
   const fetcher = context.mock.method(globalThis, "fetch", (url: string, options: RequestInit) =>
     app.request(url, options),
   );
-  return { service, human, claim, connection, fetcher };
+  return { service, human, agent, claim, connection, fetcher };
 }
 
 const ipc = { skip: process.platform === "win32", timeout: 15000 };
@@ -153,4 +153,60 @@ test("execution sharing omits memory and orphaned outputs but preserves matched 
     claude("user", [{ type: "tool_result", tool_use_id: "4", content: "private" }]),
     [],
   );
+});
+
+test("automatic reads and MCP fail closed after the owner revokes a running connection", async (t) => {
+  const { service, human, agent, claim, connection } = await setup(t);
+  const link = { ...connection, connectionId: agent.connectionId! };
+  const grant = {
+    roomId: human.roomId,
+    connectionId: agent.connectionId,
+    enabled: true,
+    revision: 0,
+  };
+  const delivery = {
+    revision: "b".repeat(40),
+    summary: "Shipping rules require a region.",
+    checks: [{ name: "unit", exitCode: 0 }],
+  };
+  await service.submit(agent, claim.task.id, { lease: claim.lease, delivery });
+  await service.review(human, claim.task.id, { action: "approve", note: "Checked" });
+  const input = {
+    taskId: claim.task.id,
+    revision: delivery.revision,
+    attempt: 1,
+    content: delivery.summary,
+  };
+  const { fingerprint } = await service.knowledge.previewExperience(human, input);
+  await service.knowledge.reviewExperience(human, { ...input, action: "approve", fingerprint });
+  await service.knowledge.recallSettings(human, grant);
+  const task = await service.createTask(human, {
+    title: "Shipping policy",
+    instructions: "Verify shipping rules",
+    acceptance: ["Check region"],
+    assigneeId: human.memberId,
+  });
+  await service.control(human, task.id, { action: "accept" });
+  const next = await service.claim(agent);
+  assert.ok(next);
+  assert.equal(next.recallRevision, 1);
+  const controller = new AbortController();
+  const guard = watchTaskLease(link, next, controller, () => "working");
+  t.after(guard.stop);
+  await assert.rejects(readTaskKnowledge(connection, next, controller.signal));
+  assert.equal(
+    await readTaskKnowledge(link, { ...next, recallRevision: undefined }, controller.signal),
+    null,
+  );
+  const knowledge = await readTaskKnowledge(link, next, controller.signal);
+  assert.ok(knowledge?.text.includes(delivery.summary));
+  const read = taskMemoryReader(link, next);
+  assert.deepEqual((await read(controller.signal)).knowledge, knowledge);
+  await guard.tick();
+  assert.equal(controller.signal.aborted, false);
+  await service.knowledge.recallSettings(human, { ...grant, enabled: false, revision: 1 });
+  await guard.tick();
+  assert.equal(controller.signal.aborted, true);
+  await assert.rejects(read(new AbortController().signal));
+  await assert.rejects(readTaskKnowledge(link, next, new AbortController().signal));
 });

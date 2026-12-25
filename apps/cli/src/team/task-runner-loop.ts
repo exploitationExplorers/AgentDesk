@@ -1,16 +1,11 @@
 import { setTimeout as delay } from "node:timers/promises";
-import {
-  TeamClaim,
-  TeamTaskKnowledge,
-  type TeamDelivery,
-  type TeamDetail,
-} from "@agentdesk/shared";
+import { TeamClaim, type TeamDelivery, type TeamDetail } from "@agentdesk/shared";
 import type { CliValues } from "../args.js";
 import { cliTranslation } from "../i18n/i18n.js";
 import { question } from "../terminal.js";
 import { teamRequest, type TeamConnection } from "./client.js";
 import { registerTeamDelivery } from "./delivery.js";
-import { taskMemoryReader } from "./task-memory.js";
+import { readTaskKnowledge, taskMemoryReader, watchTaskLease } from "./task-memory.js";
 import { executionReporter } from "./execution.js";
 import { executeTeamTask, localTeamConfig, type LocalTeamRunner } from "./runner.js";
 import { gitCommand, readTeamCheckout } from "./checkout.js";
@@ -72,19 +67,9 @@ async function runTeamClaim(
     AbortSignal.timeout(3600_000),
   ]);
   let progress = catalog.waitingForApproval;
-  let heartbeatInFlight = false;
-  const heartbeat = async () => {
-    if (heartbeatInFlight || signal.aborted) return;
-    heartbeatInFlight = true;
-    try {
-      await request(`/tasks/${claim.task.id}/progress`, { lease: claim.lease, progress });
-    } catch {
-      controller.abort();
-    } finally {
-      heartbeatInFlight = false;
-    }
-  };
-  const timer = setInterval(() => void heartbeat(), 10_000);
+  const heartbeat = watchTaskLease(connection, claim, controller, () => progress);
+  // Never forward an agent transcript or check output containing private recall.
+  if (claim.recallRevision) config = { ...config, shareExecution: false };
   const secrets = [
     connection.token,
     claim.lease,
@@ -140,22 +125,7 @@ async function runTeamClaim(
           }
         : undefined,
       readKnowledge: claim.taskKnowledge
-        ? async () => {
-            const response = await teamRequest<unknown>(
-              connection.server,
-              connection.token,
-              `/tasks/${claim.task.id}/knowledge`,
-              { lease: claim.lease },
-              signal,
-            );
-            const knowledge = TeamTaskKnowledge.nullable().parse(response);
-            if (
-              knowledge?.references.some((reference) => reference.projectId !== connection.roomId)
-            ) {
-              throw new Error(catalog.runnerProjectMismatch);
-            }
-            return knowledge;
-          }
+        ? () => readTaskKnowledge(connection, claim, signal)
         : undefined,
       discussion: context.messages
         .filter((message) => !message.taskId || message.taskId === claim.task.id)
@@ -174,14 +144,16 @@ async function runTeamClaim(
         progress = value;
         reporter.emit({ kind: "stage", text: value });
         console.info(value);
-        void heartbeat();
+        void heartbeat.tick();
       },
       execution: config.shareExecution ? reporter.emit : undefined,
     });
     reporter.emit({ kind: "stage", text: catalog.executionComplete });
   } catch (error) {
-    clearInterval(timer);
-    console.error(error instanceof Error ? error.message : catalog.executionIncomplete);
+    heartbeat.stop();
+    console.error(
+      !claim.recallRevision && error instanceof Error ? error.message : catalog.executionIncomplete,
+    );
     console.error(catalog.deliveryIncomplete);
     reporter.emit({ kind: "notice", text: catalog.executionIncompleteNotice });
     await reporter.close();
@@ -190,7 +162,7 @@ async function runTeamClaim(
       progress: catalog.blockProgress,
     }).catch(() => undefined);
   } finally {
-    clearInterval(timer);
+    heartbeat.stop();
     await reporter.close();
   }
   if (delivery) {
