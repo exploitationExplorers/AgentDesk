@@ -1,3 +1,5 @@
+import { paintStarDust } from "./memory-star-dust";
+import { paintPlanet } from "./memory-planet";
 import type { TeamMemoryGraphEdge, TeamMemoryGraphNode } from "@agentdesk/shared";
 
 import { placeTeamStars } from "./team-memory-hit-layout";
@@ -23,7 +25,7 @@ const KIND_ANCHOR: Record<TeamMemoryGraphNode["kind"], { x: number; y: number; z
 const KIND_STYLE: Record<TeamMemoryGraphNode["kind"], readonly [string, string, string, number]> = {
   document: ["#f0f9ff", "#7dd3fc", "125,211,252", 0.11],
   relation: ["#fffbeb", "#f5c97a", "245,201,122", 0.1],
-  experience: ["#f5f3ff", "#b695ff", "182,149,255", 0.11],
+  experience: ["#e0fffb", "#22ead5", "34,234,213", 0.11],
   delivery: ["#ecfdf5", "#6ee7b7", "110,231,183", 0.11],
 };
 
@@ -74,6 +76,7 @@ export function projectTeamGraphNodes3D(
   rotY: number,
   rotX: number,
   zoom: number,
+  brain = false,
 ): ProjectedTeamNode[] {
   const cosY = Math.cos(rotY);
   const sinY = Math.sin(rotY);
@@ -108,11 +111,39 @@ export function projectTeamGraphNodes3D(
     const rz = uy * sinX + rz1 * cosX;
     const denom = Math.max(1.2, 3.2 + rz);
     const scale = (2.2 / denom) * safeZoom;
-    const orbRadius = (node.kind === "relation" ? 6.6 : 8.2) * Math.min(1.36, Math.max(0.7, scale));
+    const sparse = nodes.length <= 10;
+    const main = index === 0 && sparse && !brain;
+    const angle = ((index - 1) * Math.PI * 2) / Math.max(1, nodes.length - 1) + rotY - 2.65;
+    const radius = Math.min(1.13, safeZoom) * (nodes.length <= 6 ? 0.83 : 0.96);
+    const orbRadius =
+      (main
+        ? Math.min(77, width * 0.103, height * 0.13)
+        : sparse
+          ? Math.min(30, width * 0.061)
+          : 10) * Math.min(1.15, Math.max(0.8, safeZoom));
+    const side = index % 2 ? 1 : -1;
+    const thetaBrain =
+      ((Math.floor(index / 2) + 0.5) * Math.PI * 2) / Math.ceil(nodes.length / 2) + rotY;
+    const brainX = side * (0.39 + 0.26 * Math.cos(thetaBrain));
+    const brainY = 0.62 * Math.sin(thetaBrain);
+    const dx = brain
+      ? brainX * safeZoom
+      : main
+        ? 0
+        : sparse
+          ? radius * Math.cos(angle)
+          : rx * scale;
+    const dy = brain
+      ? brainY * safeZoom
+      : main
+        ? 0
+        : sparse
+          ? radius * Math.sin(angle + rotX * 0.4)
+          : ry * scale;
     return {
       node,
-      sx: cx + rx * fitX * scale,
-      sy: cy + ry * fitY * scale,
+      sx: cx + dx * fitX,
+      sy: cy + dy * fitY,
       orbRadius,
       scale,
       depth: rz,
@@ -130,6 +161,7 @@ export function drawTeamMemoryNebulaFrame(params: {
   zoom: number;
   timeSec: number;
   reducedMotion: boolean;
+  brain?: boolean;
   projected: readonly ProjectedTeamNode[];
   edges: readonly TeamMemoryGraphEdge[];
   neighborIds: ReadonlySet<string>;
@@ -162,9 +194,9 @@ export function drawTeamMemoryNebulaFrame(params: {
     h * 0.5,
     Math.max(w, h) * 0.8,
   );
-  bg.addColorStop(0, "#111a33");
-  bg.addColorStop(0.5, "#080c1a");
-  bg.addColorStop(1, "#03050b");
+  bg.addColorStop(0, "#073042");
+  bg.addColorStop(0.5, "#041824");
+  bg.addColorStop(1, "#020c14");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
@@ -201,6 +233,7 @@ export function drawTeamMemoryNebulaFrame(params: {
     ctx.fill();
   }
 
+  if (!params.brain) paintStarDust(ctx, w, h);
   const byId = new Map(projected.map((item) => [item.node.id, item]));
   const hasFocus = Boolean(focusId);
 
@@ -239,9 +272,9 @@ export function drawTeamMemoryNebulaFrame(params: {
     const isSel = node.id === selectedId;
     const isHov = node.id === hoveredId;
     const isNb = neighborIds.has(node.id);
-    const dim = hasFocus && !isSel && !isHov && !isNb ? 0.34 : 1;
+    const dim = hasFocus && !isSel && !isHov && !isNb ? 0.62 : 1;
     const breathe = reducedMotion ? 1 : 0.95 + 0.07 * Math.sin(timeSec * 1.7 + idx);
-    const bloomR = r * (isSel || isHov ? 5 : isNb ? 4.2 : 3.4) * breathe;
+    const bloomR = r * (isSel || isHov ? 2.4 : isNb ? 2 : 1.8) * breathe;
 
     const grad = ctx.createRadialGradient(sx, sy, 0.5, sx, sy, bloomR);
     grad.addColorStop(0, core);
@@ -260,6 +293,7 @@ export function drawTeamMemoryNebulaFrame(params: {
     ctx.arc(sx, sy, Math.max(2.2, r * 0.45), 0, Math.PI * 2);
     ctx.fill();
 
+    paintPlanet(ctx, node.kind, sx, sy, r, r > 34);
     if (isSel || isHov || isNb || node.kind === "relation") {
       ctx.globalAlpha = (isSel || isHov ? 0.95 : 0.72) * dim;
       ctx.strokeStyle = isSel ? "#ffffff" : isNb ? "#f5c97a" : mid;
