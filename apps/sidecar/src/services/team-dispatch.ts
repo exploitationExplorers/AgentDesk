@@ -1,8 +1,9 @@
-import { dispatchListener } from "./team-dispatch-batch";
+import { changeBatch, dispatchListener } from "./team-dispatch-batch";
 import {
   AppError,
   DispatchAction,
   DispatchBoard,
+  DispatchOverview,
   ErrorCode,
   teamCan,
   type DispatchRun,
@@ -69,9 +70,13 @@ export class TeamDispatch {
       .immediate();
   }
 
-  async read(actor: TeamActor, model: TeamDispatchModel) {
+  async read(actor: TeamActor, model: TeamDispatchModel, includeBatches = false) {
     const target = await model.target(actor.roomId);
-    return this.access(actor, target?.info, async ({ board }) => DispatchBoard.parse(board));
+    return this.access(actor, target?.info, async ({ board, record }) =>
+      includeBatches
+        ? DispatchOverview.parse({ ...board, batches: record.batches })
+        : DispatchBoard.parse(board),
+    );
   }
 
   async change(actor: TeamActor, raw: unknown, model: TeamDispatchModel, signal: AbortSignal) {
@@ -81,7 +86,9 @@ export class TeamDispatch {
       signal.throwIfAborted();
       const { board, record, owner } = ctx;
       if (input.action === "send") return this.reserve(actor, ctx, input);
-      if (input.action === "authorize") {
+      if (input.action === "batch" || input.action === "revise" || input.action === "stopBatch") {
+        await changeBatch(this.team, actor, ctx, input, signal);
+      } else if (input.action === "authorize") {
         if (!owner) denied();
         const { grant, revision } = input;
         if (
@@ -124,6 +131,12 @@ export class TeamDispatch {
 
   private async reserve(actor: TeamActor, { board, record, policy }: Context, input: Send) {
     const { question, requestId, evidence, destination } = input;
+    if (
+      record.batches?.some(
+        (b) => b.id === requestId || b.lanes.some((ids) => ids.includes(requestId)),
+      )
+    )
+      conflict();
     const prior = record.runs.find((r) => r.id === requestId);
     if (prior) {
       if (

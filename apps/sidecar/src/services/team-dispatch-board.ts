@@ -6,6 +6,7 @@ import {
   teamExecutionText,
   TeamChatExcerptLimit,
   type DispatchBoard,
+  type DispatchBatch,
   type DispatchRun,
   type TeamDetail,
   type ProjectKnowledgeEntry,
@@ -19,6 +20,7 @@ export type DispatchRecord = {
   revision: number;
   grant?: { key: string; evidence: Pin };
   runs: DispatchRun[];
+  batches?: DispatchBatch[];
   cloudLease?: { id: string; policy: number };
 };
 

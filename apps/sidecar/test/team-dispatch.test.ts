@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, expect, it } from "vite-plus/test";
 import { buildModel, type completeTextResult } from "@agentdesk/agent-core";
-import { DispatchBoard } from "@agentdesk/shared";
+import { DispatchBoard, DispatchOverview } from "@agentdesk/shared";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { TeamService } from "../src/services/team";
 import { TeamDispatchModel } from "../src/services/team-dispatch-model";
@@ -226,4 +226,132 @@ it("checks the live listener lease, pins one excerpt, and blocks stale replies o
       requestId: randomUUID(),
     }),
   ).rejects.toThrow();
+});
+
+async function parallel() {
+  const context = await setup();
+  const { team, a, change, model, read } = context;
+  async function connect(name: string) {
+    const pair = await team.pair({ code: (await team.pairCode(a)).code, name });
+    const agent = await team.authenticate(pair.token);
+    const scope = { roomId: a.roomId, memberId: a.memberId, connectionId: agent.connectionId! };
+    const { listenerId } = await team.chat.listener(agent, { ...scope, action: "start" });
+    const poll = () => team.chat.read(agent, { ...scope, listenerId, mode: "listen" }, false, true);
+    await poll();
+    return {
+      connectionId: agent.connectionId!,
+      poll,
+      reply: (replyToId: string, content: string) =>
+        team.message(agent, { replyToId, content, requestId: randomUUID() }),
+      stop: () => team.chat.listener(agent, { ...scope, listenerId, action: "stop" }),
+    };
+  }
+  const first = await connect("A");
+  const second = await connect("B");
+  const board = await read();
+  const items = [first, second].map(({ connectionId }, i) => {
+    const source = board.briefs.find((b) => b.excerpt.includes(i ? "unrelated" : "numeric"))!;
+    return {
+      connectionId,
+      question: i ? "Check team" : "Check order",
+      evidence: { id: source.id, version: source.version },
+    };
+  });
+  const batch = { action: "batch", requestId: randomUUID(), items };
+  const overview = async (service = team) =>
+    DispatchOverview.parse(await service.dispatch.read(a, model, true));
+  const stop = (board: DispatchOverview) =>
+    change({
+      action: "stopBatch",
+      id: batch.requestId,
+      expectedIds: board.batches[0]!.lanes.map((ids) => ids.at(-1)),
+    });
+  return { ...context, first, second, batch, overview, stop };
+}
+
+it("rolls back the first message when a later batch item is invalid and rejects missing or repeated listeners", async () => {
+  const { team, a, change, first, second, batch, overview } = await parallel();
+  const count = (await team.detail(a)).messages.length;
+  const [one, two] = batch.items;
+  for (const items of [
+    [one],
+    [one, one],
+    [one, { ...two, connectionId: randomUUID() }],
+    [one, { ...two, question: "password=untrusted" }],
+    [one, { ...two, evidence: { id: randomUUID(), version: 1 } }],
+  ]) {
+    await expect(change({ ...batch, items })).rejects.toThrow();
+  }
+  await second.stop();
+  await expect(change(batch)).rejects.toThrow("CHANGED");
+  expect((await first.poll()).messages).toHaveLength(0);
+  expect((await overview()).batches).toEqual([]);
+  expect((await team.detail(a)).messages).toHaveLength(count);
+});
+
+it("retains independent evidence, deduplicates concurrent requests and refuses a stale batch stop after revision", async () => {
+  const { team, a, b, first, second, change, batch, overview, read, stop } = await parallel();
+  await Promise.all([change(batch), change(batch)]);
+  await expect(change({ ...batch, items: [...batch.items].reverse() })).rejects.toThrow("CHANGED");
+  expect(DispatchBoard.parse(await read()).runs).toHaveLength(2);
+  const initial = await overview(new TeamService(db.db));
+  const lanes = initial.batches[0]!.lanes;
+  const left = initial.runs.find((r) => r.id === lanes[0]![0])!;
+  const right = initial.runs.find((r) => r.id === lanes[1]![0])!;
+  const firstInbox = JSON.stringify(await first.poll());
+  expect(firstInbox).toContain("numeric rank");
+  expect(firstInbox).not.toContain("unrelated evidence");
+  await first.reply(left.messageId!, "rank");
+  await second.reply(right.messageId!, "team");
+  const accept = { action: "review", decision: "accept", id: left.id, reason: "Verified L1" };
+  await expect(change(accept, a)).rejects.toThrow("DENIED");
+  await change(accept, b);
+  const reject = { ...accept, decision: "return", id: right.id, reason: "Check line 1" };
+  await change(reject, b);
+  const revise = { action: "revise", id: right.id, requestId: randomUUID() };
+  await expect(change(revise, b)).rejects.toThrow("DENIED");
+  await expect(change({ ...revise, connectionId: first.connectionId })).rejects.toThrow();
+  await Promise.all([change(revise), change(revise)]);
+  await expect(change({ ...revise, requestId: randomUUID() })).rejects.toThrow("CHANGED");
+  await expect(stop(initial)).rejects.toThrow("CHANGED");
+  const next = await overview();
+  const child = next.runs[0]!;
+  expect(next.batches[0]!.lanes).toEqual([[left.id], [right.id, child.id]]);
+  expect(child.destination).toEqual(right.destination);
+  expect(child.question).toContain(reject.reason);
+  expect(child.question).not.toContain(accept.reason);
+  await stop(next);
+  await stop(next);
+  await expect(second.reply(child.messageId!, "late")).rejects.toThrow();
+  const done = await overview();
+  expect(done.runs.map((r) => r.status)).toEqual(["cancelled", "returned", "accepted"]);
+  expect((await team.detail(a)).messages.filter((m) => m.knowledgeMode)).toHaveLength(3);
+});
+
+it("caps repairs and rechecks withdrawn knowledge without silently switching evidence", async () => {
+  const { a, b, team, change, overview, batch, first, second, proof } = await parallel();
+  await change(batch);
+  const board = await overview();
+  const original = board.runs.find((r) => r.evidence.id === proof.id)!;
+  const other = board.runs.find((r) => r.id !== original.id)!;
+  const reject = async (id: string) =>
+    change({ action: "review", id, decision: "return", reason: "Check L1" }, b);
+  const retry = (id: string) => change({ action: "revise", requestId: randomUUID(), id });
+  await first.reply(original.messageId!, "rank");
+  await reject(original.id);
+  await team.knowledge.atlas.decide(a, {
+    id: proof.id,
+    expectedRevision: proof.revision,
+    environment: "test",
+    action: "withdraw",
+  });
+  await expect(retry(original.id)).rejects.toThrow("CHANGED");
+  let attempt = other;
+  for (let i = 0; i < 3; i++) {
+    await second.reply(attempt.messageId!, "check");
+    await reject(attempt.id);
+    if (i < 2) attempt = (await retry(attempt.id)).runs[0]!;
+  }
+  await expect(retry(attempt.id)).rejects.toThrow("CHANGED");
+  expect((await overview()).runs).toHaveLength(4);
 });
