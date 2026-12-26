@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, expect, it } from "vite-plus/test";
-import { TeamOrderPreviewDetail, TeamOperation } from "@agentdesk/shared";
+import { RankReviewBoard, TeamOrderPreviewDetail, TeamOperation } from "@agentdesk/shared";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { TeamService } from "../src/services/team";
 import {
@@ -167,6 +167,62 @@ it("blocks restoration when an unrelated edit makes the original rank unreachabl
   catalog.rows[2]!.orderValue = 9999;
   await expect(team.operations.restoreImage(a, op.id, { requestId: randomUUID() })).rejects.toThrow(
     "STALE",
+  );
+  expect(catalog.state.writeCalls).toBe(1);
+});
+
+it("pins numerical evidence to one independent reviewer without posting identifiers or brand names", async () => {
+  const { team, a, member, catalog, act, propose, call } = await setup();
+  const op = await propose();
+  const atlas = team.knowledge.atlas;
+  const source = await atlas.import(a, {
+    environment: "test",
+    format: "markdown",
+    source: "sort.md",
+    topic: "Order",
+    content: "Field: sortOrder = numeric rank",
+    expectedRevision: 0,
+  });
+  await atlas.decide(a, {
+    environment: "test",
+    id: source.id,
+    expectedRevision: source.revision,
+    action: "approve",
+    share: true,
+  });
+  async function connect(name: string) {
+    const pair = await team.pair({ code: (await team.pairCode(a)).code, name });
+    const agent = await team.authenticate(pair.token);
+    const scope = { roomId: a.roomId, memberId: a.memberId, connectionId: agent.connectionId! };
+    const { listenerId } = await team.chat.listener(agent, { ...scope, action: "start" });
+    await team.chat.read(agent, { ...scope, listenerId, mode: "listen" }, false, true);
+    return { id: scope.connectionId, token: pair.token };
+  }
+  const one = await connect("A"),
+    two = await connect("B");
+  const request = {
+    action: "rankCheck",
+    operationId: op.id,
+    stage: "proposal",
+    connectionId: one.id,
+    requestId: randomUUID(),
+    evidence: { id: source.id, version: 1 },
+    language: "zh-CN",
+  };
+  expect((await call("/dispatch", request, member.token)).status).toBe(403);
+  expect((await call("/operations/rank-preview", { instruction }, one.token)).status).toBe(403);
+  expect((await call("/dispatch", request)).status).toBe(200);
+  expect((await call("/dispatch", request)).status).toBe(200);
+  await act(op.id, "approve");
+  await act(op.id, "execute");
+  const check = { ...request, stage: "readback", requestId: randomUUID() };
+  expect((await call("/dispatch", check)).status).toBe(403);
+  expect((await call("/dispatch", { ...check, connectionId: two.id })).status).toBe(200);
+  const board = RankReviewBoard.parse(await (await call("/dispatch/rank-reviews")).json());
+  expect(board.assessments).toHaveLength(2);
+  expect(board.runs[0]?.question).toContain("observed #2");
+  expect(JSON.stringify(board.runs.map((r) => r.question))).not.toMatch(
+    /星海|rec-shared|rev-|https/,
   );
   expect(catalog.state.writeCalls).toBe(1);
 });

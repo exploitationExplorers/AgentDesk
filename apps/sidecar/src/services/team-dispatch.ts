@@ -1,9 +1,11 @@
+import { requestRankAssessment } from "./team-rank-assessment";
 import { changeBatch, dispatchListener } from "./team-dispatch-batch";
 import {
   AppError,
   DispatchAction,
   DispatchBoard,
   DispatchOverview,
+  RankReviewBoard,
   ErrorCode,
   teamCan,
   type DispatchRun,
@@ -70,6 +72,13 @@ export class TeamDispatch {
       .immediate();
   }
 
+  async rankReviews(actor: TeamActor) {
+    return this.access(actor, undefined, async ({ board, record, owner }) => {
+      if (!owner) denied();
+      return RankReviewBoard.parse({ ...board, assessments: record.assessments });
+    });
+  }
+
   async read(actor: TeamActor, model: TeamDispatchModel, includeBatches = false) {
     const target = await model.target(actor.roomId);
     return this.access(actor, target?.info, async ({ board, record }) =>
@@ -86,7 +95,13 @@ export class TeamDispatch {
       signal.throwIfAborted();
       const { board, record, owner } = ctx;
       if (input.action === "send") return this.reserve(actor, ctx, input);
-      if (input.action === "batch" || input.action === "revise" || input.action === "stopBatch") {
+      if (input.action === "rankCheck") {
+        await requestRankAssessment(this.team, actor, ctx, input);
+      } else if (
+        input.action === "batch" ||
+        input.action === "revise" ||
+        input.action === "stopBatch"
+      ) {
         await changeBatch(this.team, actor, ctx, input, signal);
       } else if (input.action === "authorize") {
         if (!owner) denied();
@@ -132,6 +147,7 @@ export class TeamDispatch {
   private async reserve(actor: TeamActor, { board, record, policy }: Context, input: Send) {
     const { question, requestId, evidence, destination } = input;
     if (
+      record.assessments?.some((a) => a.runId === requestId) ||
       record.batches?.some(
         (b) => b.id === requestId || b.lanes.some((ids) => ids.includes(requestId)),
       )

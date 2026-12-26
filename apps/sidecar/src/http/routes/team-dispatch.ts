@@ -6,6 +6,9 @@ import { TeamDispatchModel } from "../../services/team-dispatch-model";
 export function teamDispatchRoutes(service: TeamService, planner: TeamCommandPlanner) {
   const app = new Hono<{ Variables: { actor: TeamActor } }>();
   const dispatch = new TeamDispatchModel((id) => planner.resolveModel(id));
+  app.get("/dispatch/rank-reviews", async (c) =>
+    c.json(await service.dispatch.rankReviews(c.get("actor"))),
+  );
   app.get("/dispatch", async (c) =>
     c.json(await service.dispatch.read(c.get("actor"), dispatch, c.req.query("batches") === "1")),
   );

@@ -6,6 +6,7 @@ import {
   teamExecutionText,
   TeamChatExcerptLimit,
   type DispatchBoard,
+  type RankAssessment,
   type DispatchBatch,
   type DispatchRun,
   type TeamDetail,
@@ -21,6 +22,7 @@ export type DispatchRecord = {
   grant?: { key: string; evidence: Pin };
   runs: DispatchRun[];
   batches?: DispatchBatch[];
+  assessments?: RankAssessment[];
   cloudLease?: { id: string; policy: number };
 };
 
