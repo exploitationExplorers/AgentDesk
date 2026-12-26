@@ -272,4 +272,66 @@ test("accepted work becomes development memory only after owner comparison and r
   await expect(graph.getByTestId("team-memory-evidence")).toBeVisible();
   await expect(graph.getByTestId("memory-active")).toHaveCount(0);
   await pause();
+
+  const id = (key: string) => page.getByTestId(key);
+  await graph.getByTestId("experience-impact").click();
+  const dialog = id("experience-dialog");
+  await expect(dialog).toContainText("任务影响");
+  await id("correction-content").fill("订单同步重试时应复用原请求编号，最多重试三次。");
+  await id("change-reason").fill("补充幂等约束");
+  await id("experience-propose").click();
+  await expect(id("experience-approve")).toBeDisabled();
+  await expect(dialog).toContainText("另一位");
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const member = TeamSession.parse(
+    await post(
+      "/join",
+      {
+        ...TeamCredentialInput.pick({ code: true })
+          .strip()
+          .parse(await post("/invites", {})),
+        name: "QA",
+      },
+      "",
+    ),
+  );
+  await post("/access", {
+    kind: "grant",
+    role: "member",
+    capability: "knowledge",
+    grant: "allow",
+    revision: 0,
+  });
+  const entryId = memory.knowledge?.references.find((ref) => ref.source === source)?.entryId;
+  await post(
+    "/memory/experience/changes",
+    {
+      roomId: owner.room.id,
+      entryId,
+      requestId: crypto.randomUUID(),
+      expectedSequence: 1,
+      expectedVersion: 1,
+      action: "review",
+      reason: "检查过重复投递",
+    },
+    member.token,
+  );
+  await expect(dialog).toContainText("检查过重复投递", { timeout: 9000 });
+  await id("change-reason").fill("复核通过");
+  await id("experience-approve").click();
+  await id("experience-confirm").click();
+  await expect(dialog).toHaveCount(0);
+  await graph.getByTestId("experience-log").click();
+  await expect(dialog).toContainText("批准新版");
+  await id("change-reason").fill("撤回已变更规范");
+  await id("experience-withdraw").click();
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  await id("experience-withdraw").click();
+  await id("experience-confirm").click();
+  await expect(dialog).toContainText("已撤回");
+  await expect(id("experience-withdraw")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "查看变更前星图" }).click();
+  await expect(graph.getByTestId("team-memory-history-banner")).toBeVisible();
+  await expect(graph.locator('[data-node-kind="experience"]')).toHaveCount(1);
+  await expect(graph.getByTestId("experience-log")).toHaveCount(0);
 });
