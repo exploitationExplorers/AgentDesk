@@ -7,7 +7,7 @@ import {
   type TeamDeliverySnapshot,
   type TeamMemoryGraphEdge,
   type TeamMemoryGraphNode,
-  type TeamMemoryGraphQuery,
+  type TeamMemoryGraphRequest,
   type TeamTask,
 } from "@agentdesk/shared";
 import { extractDocument } from "./memory-document-extraction";
@@ -15,7 +15,7 @@ import { canRecallMemory } from "./memory-safety";
 import type { reviewedMemory } from "./team-memory";
 
 type ReviewedMemory = Awaited<ReturnType<typeof reviewedMemory>>;
-type Environment = TeamMemoryGraphQuery["environment"];
+type Environment = TeamMemoryGraphRequest["environment"];
 const documentId = (id: string) => `entry:${id}`;
 const deliveryId = (id: string) => `task:${id}`;
 const excerpt = (text: string) => text.slice(0, 600).replace(/[\uD800-\uDBFF]$/, "");
@@ -71,7 +71,7 @@ function reviewedDeliveries(roomId: string, tasks: readonly TeamTask[], environm
 // into the knowledge store or promotes a delivery to a reviewed operating procedure.
 export function projectTeamMemoryGraph(
   roomId: string,
-  { environment, asOf }: TeamMemoryGraphQuery,
+  { environment, asOf, focusEntryId }: TeamMemoryGraphRequest,
   { eligible, decisions }: ReviewedMemory,
   tasks: readonly TeamTask[],
   history: readonly TeamDeliverySnapshot[] = [],
@@ -117,7 +117,16 @@ export function projectTeamMemoryGraph(
       currentProjectKnowledgeReview(left)?.reviewedAt ?? "",
     ),
   );
-  for (const entry of recent.slice(0, 20)) {
+  // Deep links may replace the last slot, but only within this authorized snapshot.
+  const visibleEntries = recent.slice(0, 20);
+  if (focusEntryId) {
+    const focused = recent.find(
+      (entry, index) =>
+        index >= visibleEntries.length && entry.id === focusEntryId && entry.projectId === roomId,
+    );
+    if (focused) visibleEntries[visibleEntries.length - 1] = focused;
+  }
+  for (const entry of visibleEntries) {
     const review = currentProjectKnowledgeReview(entry);
     const revision = entry.revisions.find((item) => item.version === review?.version);
     if (!review || !revision || entry.projectId !== roomId) continue;

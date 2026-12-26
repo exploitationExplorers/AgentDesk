@@ -7,6 +7,11 @@ export const TeamMemoryGraphQuery = TeamMemoryRecallInput.pick({ environment: tr
 });
 export type TeamMemoryGraphQuery = z.infer<typeof TeamMemoryGraphQuery>;
 
+export const TeamMemoryGraphRequest = TeamMemoryGraphQuery.extend({
+  focusEntryId: z.uuid().optional(),
+});
+export type TeamMemoryGraphRequest = z.infer<typeof TeamMemoryGraphRequest>;
+
 export const TeamMemoryGraphNode = z.strictObject({
   id: z.string().min(1),
   kind: z.enum(["document", "relation", "experience", "delivery"]),

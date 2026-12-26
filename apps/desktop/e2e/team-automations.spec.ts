@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { TeamSession, TeamSopPlaybook, TeamSopRun } from "@agentdesk/shared";
+import {
+  ProjectKnowledgeEntry,
+  TeamMemoryGraph,
+  TeamSession,
+  TeamSopLesson,
+  TeamSopPlaybook,
+  TeamSopRun,
+} from "@agentdesk/shared";
 import JSZip from "jszip";
 
 test.use({ trace: "off" });
@@ -139,15 +146,44 @@ test("owner inspects a real archive, reviews it and signs the SOP receipt in pro
     .click();
   await expect(page.locator(".p47-meta")).toContainText(run.id.slice(0, 8));
   await expect(page.locator(".sop-lesson")).toContainText("2 行器材");
-  await submit("sop-approve", `/runs/${run.id}/lesson`);
+  const lesson = TeamSopLesson.parse(await submit("sop-approve", `/runs/${run.id}/lesson`));
   await expect(page.locator(".sop-lesson")).toContainText("已存为经验");
+  // Move the signed lesson outside the default graph before following its bookmark.
+  const api = "http://127.0.0.1:17950/team-api/v1";
+  const headers = { Authorization: "Bearer " + owner.token };
+  for (let index = 0; index < 20; index++) {
+    const draft = await request.post(api + "/knowledge", {
+      headers,
+      data: { title: `Newer ${index}`, source: `document-${index}`, content: "Catalog policy" },
+    });
+    expect(draft.status()).toBe(201);
+    const entry = ProjectKnowledgeEntry.parse(await draft.json());
+    const approved = await request.post(`${api}/knowledge/${entry.id}/approve`, {
+      headers,
+      data: { version: 1, expectedLatestVersion: 1, expectedReviewCount: 0 },
+    });
+    expect(approved.ok()).toBe(true);
+  }
+  const recent = await request.get(api + "/memory/graph?environment=development", { headers });
+  const graph = TeamMemoryGraph.parse(await recent.json());
+  expect(graph.truncated).toBe(true);
+  expect(graph.nodes.some((node) => node.id === `entry:${lesson.entryId}`)).toBe(false);
   const unexpected: string[] = [];
   page.on("request", (request) => {
     if (new URL(request.url()).pathname.includes("/memory/timeline/")) unexpected.push("timeline");
   });
   await page.getByTestId("sop-memory").click();
   await expect(page.getByTestId("team-memory-evidence")).toContainText("台球器材清单预检 · ZIP");
+  const [refresh] = await Promise.all([
+    page.waitForResponse((r) => new URL(r.url()).pathname.endsWith("/memory/graph")),
+    page.getByTestId("team-memory-refresh").click(),
+  ]);
+  expect(refresh.ok()).toBe(true);
+  expect(new URL(refresh.url()).searchParams.get("focusEntryId")).toBe(lesson.entryId);
+  await expect(page.getByTestId("team-memory-evidence")).toContainText("台球器材清单预检 · ZIP");
   await page.getByTestId("sop-origin").click();
   await expect(card.filter({ hasText: run.id.slice(0, 8) })).toBeFocused();
+  await page.getByTestId("memory-return").click();
+  await expect(page.getByTestId("team-memory-evidence")).toContainText("台球器材清单预检 · ZIP");
   expect(unexpected).toEqual([]);
 });

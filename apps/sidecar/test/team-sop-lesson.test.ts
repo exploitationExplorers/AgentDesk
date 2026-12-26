@@ -597,3 +597,56 @@ it("keeps strict legacy room readers working alongside clients that opt into SOP
   }
   expect(await f.messages()).toEqual(modern);
 });
+
+it("locates a signed experience outside the recent graph without broadening access", async () => {
+  const f = await fixture();
+  const lesson = await f.read(await f.sign());
+  const id = "entry:" + lesson.entryId;
+  const path = "/memory/graph?environment=development";
+  const focused = path + "&focusEntryId=" + lesson.entryId;
+  const get = async (url: string, token?: string) =>
+    TeamMemoryGraph.parse(await json(await f.request(url, undefined, token)));
+  expect(await get(focused)).toEqual(await get(path));
+  for (let n = 0; n < 20; n++) {
+    const draft = ProjectKnowledgeEntry.parse(
+      await json(
+        await f.request("/knowledge", {
+          title: "Rule " + n,
+          source: "rule-" + n,
+          content: "Example entry",
+        }),
+        201,
+      ),
+    );
+    await json(
+      await f.request("/knowledge/" + draft.id + "/approve", {
+        version: 1,
+        expectedLatestVersion: 1,
+        expectedReviewCount: 0,
+      }),
+    );
+  }
+  const at = encodeURIComponent(new Date().toISOString());
+  const recent = await get(path);
+  expect(recent.truncated).toBe(true);
+  expect(recent.nodes.some((node) => node.id === id)).toBe(false);
+  const view = await get(focused);
+  expect(view.nodes.filter((node) => node.kind !== "relation")).toHaveLength(20);
+  expect(view.nodes.filter((node) => node.id === id)).toHaveLength(1);
+  expect(view.nodes.slice(0, 19)).toEqual(recent.nodes.slice(0, 19));
+  expect((await get(focused + "&asOf=" + at)).nodes.some((node) => node.id === id)).toBe(true);
+  expect(await get(path)).toEqual(recent);
+  expect(await get(path + "&focusEntryId=" + randomUUID())).toEqual(recent);
+  expect((await f.request(path + "&focusEntryId=bad")).status).toBe(400);
+  expect(
+    (await get(focused.replace("development", "production"))).nodes.some((node) => node.id === id),
+  ).toBe(false);
+  await f.grant("testImport", "deny");
+  expect(await get(focused, f.member.token)).toEqual(await get(path, f.member.token));
+  expect(
+    (await get(focused + "&asOf=" + at, f.member.token)).nodes.some((node) => node.id === id),
+  ).toBe(false);
+  await f.withdraw(lesson);
+  expect(await get(focused)).toEqual(await get(path));
+  expect((await get(focused)).nodes.some((node) => node.id === id)).toBe(false);
+});

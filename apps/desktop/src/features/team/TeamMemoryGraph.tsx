@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { History, Maximize2, Minimize2, RefreshCw, RotateCcw, Sparkles } from "lucide-react";
 import {
   TeamMemoryGraph as TeamMemoryGraphSchema,
+  TeamMemoryGraphRequest,
   TeamMemoryRecallInput,
   type TeamMemoryGraph as TeamMemoryGraphData,
   type TeamMemoryGraphNode,
@@ -91,15 +92,16 @@ export function TeamMemoryGraph({
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const isHistorical = Boolean(activeAsOf);
-  const queryKey = [
-    "team",
-    roomId,
-    memberId,
-    "knowledge",
-    "memory-graph",
-    environment,
-    activeAsOf ?? "live",
-  ] as const;
+  const restoredId = restore?.selected?.id;
+  const focusEntryId =
+    restore?.environment === environment &&
+    !restore.taskId &&
+    restore.asOf === activeAsOf &&
+    restoredId?.startsWith("entry:")
+      ? TeamMemoryGraphRequest.shape.focusEntryId.safeParse(restoredId.slice(6)).data
+      : undefined;
+  const scope = ["team", roomId, memberId, "knowledge", "memory-graph"] as const;
+  const queryKey = [...scope, environment, activeAsOf ?? "live", focusEntryId] as const;
 
   const graphQuery = useQuery({
     queryKey,
@@ -111,6 +113,7 @@ export function TeamMemoryGraph({
     queryFn: async ({ signal }) => {
       const params = new URLSearchParams({ environment });
       if (activeAsOf) params.set("asOf", activeAsOf);
+      if (focusEntryId) params.set("focusEntryId", focusEntryId);
       const parsed = TeamMemoryGraphSchema.parse(
         await teamRequest<unknown>(`/memory/graph?${params}`, token, undefined, signal),
       );

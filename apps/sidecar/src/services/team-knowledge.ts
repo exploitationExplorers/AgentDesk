@@ -10,6 +10,7 @@ import {
   teamExperienceSourcePrefix,
   TeamDeliveryHistoryQuery,
   TeamMemoryGraphQuery,
+  TeamMemoryGraphRequest,
   type TeamMemoryRecallInput,
   type TeamSkillPin,
   AppError,
@@ -25,11 +26,10 @@ import { memoryTimeline } from "./team-memory-timeline";
 import { TeamExperience, type StoredDecision } from "./team-experience";
 import { reviewedContext, reviewedMemory } from "./team-memory";
 import type { TeamMemoryIndex } from "./team-memory-index";
-import { roomKnowledge, sopEntry, sopReader } from "./team-knowledge-store";
+import { roomKnowledge, sopEntry, sopReader, type TeamDocuments } from "./team-knowledge-store";
 import { SopLessons } from "./team-sop-lesson";
 import type { ProjectKnowledgeService } from "./project-knowledge";
 import { fetchTeamOpenApiSummary } from "./team-openapi-fetch";
-import type { TeamDocuments } from "./team-knowledge-store";
 import type { TeamActor, RoomRecord } from "./team-room-record";
 import { requireCapability } from "./team-access";
 import { readTaskKnowledge, type AuthorizeTaskContext } from "./team-task-context";
@@ -95,7 +95,7 @@ export class TeamKnowledge {
   }
 
   async graph(actor: TeamActor, input: unknown) {
-    const query = TeamMemoryGraphQuery.parse(input);
+    const query = TeamMemoryGraphRequest.parse(input);
     const snapshot = await this.manage(
       actor,
       async (knowledge, roomId, record) => ({

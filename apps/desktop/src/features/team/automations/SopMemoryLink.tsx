@@ -24,7 +24,10 @@ export function SopMemoryLink({
     gcTime: 0,
     mutationFn: async () => {
       const graph = TeamMemoryGraph.parse(
-        await teamRequest<unknown>("/memory/graph?environment=development", token),
+        await teamRequest<unknown>(
+          `/memory/graph?environment=development&focusEntryId=${encodeURIComponent(entryId)}`,
+          token,
+        ),
       );
       const node = graph.nodes.find((n) => n.kind === "experience" && n.id === `entry:${entryId}`);
       if (!node || graph.roomId !== roomId || graph.environment !== "development" || graph.asOf)
