@@ -1,12 +1,21 @@
 import { paintStarDust } from "./memory-star-dust";
 import { paintPlanet } from "./memory-planet";
-import type { TeamMemoryGraphEdge, TeamMemoryGraphNode } from "@agentdesk/shared";
+import type {
+  MemoryGraphNodeKind,
+  TeamMemoryGraphNode,
+  TeamMemoryGraphEdge,
+} from "@agentdesk/shared";
 
 import { placeTeamStars } from "./team-memory-hit-layout";
 
+export type OrbitNode = Pick<TeamMemoryGraphNode, "kind" | "title" | "id"> & {
+  personalKind?: MemoryGraphNodeKind;
+};
+export type OrbitEdge = Pick<TeamMemoryGraphEdge, "from" | "to">;
+
 export interface ProjectedTeamNode {
   compact: boolean;
-  node: TeamMemoryGraphNode;
+  node: OrbitNode;
   sx: number;
   sy: number;
   orbRadius: number;
@@ -14,7 +23,7 @@ export interface ProjectedTeamNode {
   depth: number;
 }
 
-const KIND_ANCHOR: Record<TeamMemoryGraphNode["kind"], { x: number; y: number; z: number }> = {
+const KIND_ANCHOR: Record<OrbitNode["kind"], { x: number; y: number; z: number }> = {
   document: { x: -0.58, y: -0.34, z: 0.24 },
   relation: { x: 0.56, y: -0.28, z: -0.24 },
   experience: { x: -0.48, y: 0.44, z: -0.2 },
@@ -22,7 +31,7 @@ const KIND_ANCHOR: Record<TeamMemoryGraphNode["kind"], { x: number; y: number; z
 };
 
 // Tuple: [coreHex, midHex, glowRgb, cloudAlpha]
-const KIND_STYLE: Record<TeamMemoryGraphNode["kind"], readonly [string, string, string, number]> = {
+const KIND_STYLE: Record<OrbitNode["kind"], readonly [string, string, string, number]> = {
   document: ["#f0f9ff", "#7dd3fc", "125,211,252", 0.11],
   relation: ["#fffbeb", "#f5c97a", "245,201,122", 0.1],
   experience: ["#e0fffb", "#22ead5", "34,234,213", 0.11],
@@ -58,7 +67,7 @@ function wrapUnit(value: number): number {
 
 export function collectTeamNeighborIds(
   focusId: string | undefined,
-  edges: readonly TeamMemoryGraphEdge[],
+  edges: readonly OrbitEdge[],
 ): Set<string> {
   const result = new Set<string>();
   if (!focusId) return result;
@@ -70,7 +79,7 @@ export function collectTeamNeighborIds(
 }
 
 export function projectTeamGraphNodes3D(
-  nodes: readonly TeamMemoryGraphNode[],
+  nodes: readonly OrbitNode[],
   width: number,
   height: number,
   rotY: number,
@@ -163,7 +172,7 @@ export function drawTeamMemoryNebulaFrame(params: {
   reducedMotion: boolean;
   brain?: boolean;
   projected: readonly ProjectedTeamNode[];
-  edges: readonly TeamMemoryGraphEdge[];
+  edges: readonly OrbitEdge[];
   neighborIds: ReadonlySet<string>;
   focusId?: string;
   selectedId?: string;
@@ -200,7 +209,7 @@ export function drawTeamMemoryNebulaFrame(params: {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  const clusters = new Map<TeamMemoryGraphNode["kind"], { sx: number; sy: number; n: number }>();
+  const clusters = new Map<OrbitNode["kind"], { sx: number; sy: number; n: number }>();
   for (const item of projected) {
     const entry = clusters.get(item.node.kind) ?? { sx: 0, sy: 0, n: 0 };
     entry.sx += item.sx;

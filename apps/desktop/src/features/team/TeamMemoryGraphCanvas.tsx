@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MemoryOrbits } from "./MemoryOrbits";
 import { Orbit, RotateCcw, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
-import type { TeamMemoryGraphEdge, TeamMemoryGraphNode } from "@agentdesk/shared";
+import type { OrbitNode, OrbitEdge } from "./team-memory-graph-projection";
 import {
   collectTeamNeighborIds,
   drawTeamMemoryNebulaFrame,
@@ -10,32 +10,44 @@ import {
 } from "./team-memory-graph-projection";
 
 interface TeamMemoryGraphCanvasProps {
-  nodes: readonly TeamMemoryGraphNode[];
-  edges: readonly TeamMemoryGraphEdge[];
+  camera?: MemoryCamera;
+  saveCamera?: (value: MemoryCamera) => void;
+  nodes: readonly OrbitNode[];
+  edges: readonly OrbitEdge[];
   selectedId?: string;
   onSelect: (id: string) => void;
 }
 
 const DEFAULT_ORBIT = { rotY: 0.24, rotX: 0.14, zoom: 1 };
+export interface MemoryCamera {
+  orbit: typeof DEFAULT_ORBIT;
+  brain: boolean;
+  expandedGroup?: string;
+}
 const CTL_BTN =
   "inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#090d1a]/82 px-2 py-1 text-[11px] text-slate-200 backdrop-blur-md hover:bg-white/10 disabled:opacity-40";
 
 export function TeamMemoryGraphCanvas({
+  camera,
+  saveCamera,
   nodes,
   edges,
   selectedId,
   onSelect,
 }: TeamMemoryGraphCanvasProps) {
   const { t } = useTranslation("team");
-  const [brain, setBrain] = useState(false);
-  const [expandedGroup, setExpandedGroup] = useState<string>();
+  const [brain, setBrain] = useState(camera?.brain ?? false);
+  const [expandedGroup, setExpandedGroup] = useState<string | undefined>(camera?.expandedGroup);
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragRef = useRef<{ active: boolean; x: number; y: number }>({ active: false, x: 0, y: 0 });
   const timeRef = useRef(0);
 
   const [hoveredId, setHoveredId] = useState<string>();
-  const [orbit, setOrbit] = useState(DEFAULT_ORBIT);
+  const [orbit, setOrbit] = useState(camera?.orbit ?? DEFAULT_ORBIT);
+  useEffect(() => {
+    saveCamera?.({ orbit, brain, expandedGroup });
+  }, [orbit, brain, expandedGroup, saveCamera]);
   const [autoOrbit, setAutoOrbit] = useState(false);
   const [size, setSize] = useState({ width: 700, height: 360 });
   const [reducedMotion, setReducedMotion] = useState(
@@ -102,7 +114,7 @@ export function TeamMemoryGraphCanvas({
 
   const groups = useMemo(() => {
     if (nodes.length <= (size.width < 520 ? 7 : 12) * orbit.zoom) return [];
-    const grouped = new Map<string, TeamMemoryGraphNode[]>();
+    const grouped = new Map<string, OrbitNode[]>();
     for (const node of nodes) {
       const list = grouped.get(node.kind) ?? [];
       list.push(node);
@@ -347,9 +359,9 @@ export function TeamMemoryGraphCanvas({
             <button
               key={node.id}
               type="button"
-              data-testid="team-memory-node"
+              data-testid={node.personalKind ? "personal-memory-node" : "team-memory-node"}
               aria-label={node.title}
-              data-node-kind={node.kind}
+              data-node-kind={node.personalKind ?? node.kind}
               aria-pressed={isSel}
               onClick={() =>
                 node.id.startsWith("cluster:") ? setExpandedGroup(node.kind) : onSelect(node.id)
