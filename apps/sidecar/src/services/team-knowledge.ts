@@ -17,7 +17,8 @@ import { TeamDeliveryArchive } from "./team-delivery-history";
 import { historicalTeamMemory } from "./team-memory-history";
 import { projectTeamMemoryGraph } from "./team-memory-graph";
 import { TeamReminders } from "./team-reminders";
-import { TeamExperience } from "./team-experience";
+import { memoryTimeline } from "./team-memory-timeline";
+import { TeamExperience, type StoredDecision } from "./team-experience";
 import { reviewedContext, reviewedMemory } from "./team-memory";
 import type { TeamMemoryIndex } from "./team-memory-index";
 import { ProjectKnowledgeService } from "./project-knowledge";
@@ -72,6 +73,28 @@ export class TeamKnowledge {
         throw new AppError(ErrorCode.NotFound, "TEAM_TASK_NOT_FOUND");
       return this.deliveryArchive(roomId).history(taskId, query);
     });
+  }
+
+  timeline(actor: TeamActor, taskId: string, raw: unknown) {
+    const query = TeamMemoryGraphQuery.parse(raw);
+    return this.manage(
+      actor,
+      async (knowledge, roomId, record) => {
+        requireCapability(record, actor.memberId, "knowledge");
+        const decision = await this.documents<StoredDecision>(`team_experience:${roomId}`).get(
+          taskId,
+        );
+        return memoryTimeline(
+          record,
+          taskId,
+          query,
+          this.deliveryArchive(roomId),
+          knowledge,
+          decision ?? undefined,
+        );
+      },
+      "approve",
+    );
   }
 
   async graph(actor: TeamActor, input: unknown) {

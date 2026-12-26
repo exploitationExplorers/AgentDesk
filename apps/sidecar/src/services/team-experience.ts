@@ -29,7 +29,7 @@ import type { AsyncDocumentRepository } from "./storage/async-ports";
 import { reviewedMemory } from "./team-memory";
 import type { RoomRecord } from "./team-room-record";
 
-interface StoredDecision {
+export interface StoredDecision {
   id: string;
   requestHash: string;
   receipt: TeamExperienceReceipt;

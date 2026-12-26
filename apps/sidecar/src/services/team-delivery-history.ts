@@ -107,6 +107,17 @@ export class TeamDeliveryArchive {
     });
   }
 
+  async timeline(taskId: string, query: TeamMemoryGraphQuery) {
+    const at = query.asOf ?? new Date().toISOString();
+    const scoped = (await this.entries({ environment: query.environment })).filter(
+      (item) => item.taskId === taskId,
+    );
+    const rows = scoped
+      .filter((item) => item.submittedAt <= at)
+      .sort((a, b) => b.attempt - a.attempt);
+    return { scoped: scoped.length > 0, rows: rows.slice(0, 20), truncated: rows.length > 20 };
+  }
+
   async history(taskId: string, query: TeamDeliveryHistoryQuery) {
     const items = (await this.entries(query))
       .filter(

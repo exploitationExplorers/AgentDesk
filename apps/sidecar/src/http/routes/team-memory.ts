@@ -24,6 +24,16 @@ export function teamMemoryRoutes(service: TeamService) {
     c.header("Cache-Control", "no-store");
     return c.json(await service.knowledge.graph(c.get("actor"), c.req.query()));
   });
+  app.get("/memory/timeline/:taskId", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(
+      await service.knowledge.timeline(
+        c.get("actor"),
+        z.uuid().parse(c.req.param("taskId")),
+        c.req.query(),
+      ),
+    );
+  });
   app.get("/memory/deliveries/:taskId", async (c) => {
     c.header("Cache-Control", "no-store");
     return c.json(
