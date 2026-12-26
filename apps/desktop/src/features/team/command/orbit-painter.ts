@@ -1,5 +1,5 @@
 const TAU = Math.PI * 2;
-const PALETTE = ["#6beed2", "#58d5ff", "#b99dff", "#f9bf70", "#7ee787", "#ff9e7d"];
+const PALETTE = ["#6beed2", "#58d5ff", "#6cbcff", "#f9bf70", "#7ee787", "#ff9e7d"];
 
 function drawDot(
   context: CanvasRenderingContext2D,
@@ -38,7 +38,7 @@ function paintStarfield(context: CanvasRenderingContext2D, radius: number, time:
       Math.cos(angle + 0.012 * time) * distance,
       Math.sin(angle + 0.012 * time) * distance,
       0.45 + (index % 4) * 0.18,
-      index % 3 ? "#58b9ce" : "#a5a4ff",
+      index % 3 ? "#58b9ce" : "#85caee",
     );
   }
   context.globalAlpha = 1;
@@ -150,7 +150,7 @@ function paintCoreSphere(context: CanvasRenderingContext2D, radius: number, time
   ribbonGrad.addColorStop(0, "#61ffcd");
   ribbonGrad.addColorStop(0.43, "#4cfcec");
   ribbonGrad.addColorStop(0.7, "#458bff");
-  ribbonGrad.addColorStop(1, "#cc95ff");
+  ribbonGrad.addColorStop(1, "#67e8f9");
   context.strokeStyle = ribbonGrad;
   context.lineWidth = 0.74;
 
@@ -204,7 +204,7 @@ function paintSaturnRings(context: CanvasRenderingContext2D, radius: number, tim
   ] as const;
   context.save();
   context.globalCompositeOperation = "lighter";
-  context.rotate(-0.48);
+  context.rotate((-24 * Math.PI) / 180);
   context.lineWidth = 1;
   for (let index = 0; index < 3; index++) {
     const rx = radius * (1.54 + 0.07 * index);
@@ -236,9 +236,10 @@ export function draw(
   height: number,
   status: string,
   time: number,
+  scale = 1,
 ) {
   context.clearRect(0, 0, width, height);
-  const radius = Math.min(82, width * 0.12, height * 0.21);
+  const radius = Math.min(82 * scale, width * 0.12 * scale, height * Math.min(0.39, 0.21 * scale));
   if (radius < 4) return;
 
   context.save();

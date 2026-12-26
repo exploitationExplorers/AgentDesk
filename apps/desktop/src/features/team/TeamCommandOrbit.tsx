@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { OrbitCanvas } from "./command/OrbitCanvas";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { draw, seat, nodeColor } from "./command/orbit-painter";
+import { seat, nodeColor } from "./command/orbit-painter";
 import { TeamAgentIcon } from "./command/TeamAgentIcon";
 import type { TeamMember, TeamTask, TeamSurfaceCheck } from "@agentdesk/shared";
 import { teamRole } from "@agentdesk/shared";
@@ -22,8 +23,6 @@ export function TeamCommandOrbit({
   onOpen: (memberId?: string) => void;
 }) {
   const { t } = useTranslation("team");
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const elapsed = useRef(0);
   const [page, setPage] = useState(0);
   const paired = members.filter((member) => member.connectedAt);
   const pages = Math.ceil(paired.length / 6);
@@ -43,49 +42,6 @@ export function TeamCommandOrbit({
       return task || (check && Date.parse(check.expiresAt) > Date.now()) ? "2" : "1";
     })
     .join("");
-  useEffect(() => {
-    const element = canvas.current;
-    const context = element?.getContext("2d");
-    if (!element || !context) return;
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    let frame = 0,
-      visible = false,
-      last = 0;
-    const paint = (now: number) => {
-      if (now - last >= 1000 / 65 || !last) {
-        if (last) elapsed.current += (now - last) / 1000;
-        draw(context, element.clientWidth, element.clientHeight, status, elapsed.current);
-        last = now;
-      }
-      if (!paused && visible && !document.hidden && !reduced.matches)
-        frame = requestAnimationFrame(paint);
-    };
-    const restart = () => {
-      cancelAnimationFrame(frame);
-      const scale = Math.min(2, devicePixelRatio);
-      element.width = element.clientWidth * scale;
-      element.height = element.clientHeight * scale;
-      context.setTransform(scale, 0, 0, scale, 0, 0);
-      last = 0;
-      paint(performance.now());
-    };
-    const resize = new ResizeObserver(restart);
-    const intersection = new IntersectionObserver((entries) => {
-      visible = !!entries[0]?.isIntersecting;
-      restart();
-    });
-    resize.observe(element);
-    intersection.observe(element);
-    document.addEventListener("visibilitychange", restart);
-    reduced.addEventListener("change", restart);
-    return () => {
-      cancelAnimationFrame(frame);
-      intersection.disconnect();
-      resize.disconnect();
-      document.removeEventListener("visibilitychange", restart);
-      reduced.removeEventListener("change", restart);
-    };
-  }, [paused, status]);
   return (
     <div className={`board ${seats.length > 4 ? "dense" : ""}`}>
       {pages > 1 && (
@@ -96,7 +52,7 @@ export function TeamCommandOrbit({
           {t("access.page", { page: current + 1, count: pages })}
         </button>
       )}
-      <canvas className="orb-canvas" ref={canvas} aria-hidden="true" />
+      <OrbitCanvas status={status} paused={paused} />
       <button aria-label={t("access.orbit")} onClick={() => onOpen()} className="core-hit" />
       <div className="core-label">
         <strong>{t("console.brain")}</strong>
