@@ -1,4 +1,28 @@
 {
+  "batch": {
+    "notice": "After a return, the requester can post your reason and the original question in project chat.",
+    "split": "Split for multiple agents",
+    "back": "Edit request",
+    "preview": "Review parallel assignments",
+    "limit": "Use 2 to 4 items per batch. Shorten the request first.",
+    "criteria": "Split at semicolons, lines or questions. Connections with accepted work on the same evidence take priority, followed by lower workload. Edit each item below.",
+    "task": "Task {{index}}",
+    "listener": "Choose a live connection",
+    "experience": "Previously approved on this evidence",
+    "insufficient": "Each task needs a different live knowledge listener.",
+    "public": "Questions and answers are public in project chat. Each listener gets only its selected brief.",
+    "confirm": "Send {{count}} tasks in parallel",
+    "stop": "Stop pending work",
+    "summary": "Parallel assignments",
+    "progress": "{{accepted}} of {{total}} accepted",
+    "repair": "Send back to original connection",
+    "feedback": "The original question and return reason will be public in chat. The evidence version stays pinned.",
+    "round": "Attempt {{count}}",
+    "previous": "Previous attempts",
+    "offline": "Original connection offline. Revision unavailable.",
+    "cap": "Two revisions already requested",
+    "duplicate": "Choose a different live connection for each task."
+  },
   "dispatch": {
     "open": "Delegate",
     "title": "Delegate analysis",

@@ -152,3 +152,114 @@
 .dispatch-layout select {
   resize: none;
 }
+
+.dispatch-items {
+  display: grid;
+  gap: 12px;
+  max-height: 49vh;
+  overflow: auto;
+  padding: 3px;
+}
+.dispatch-items fieldset {
+  display: grid;
+  gap: 6px;
+  border: 1px solid #7dd3fc40;
+  border-radius: 16px;
+  padding: 8px 12px;
+  min-width: 0;
+  background: #0620389c;
+}
+.dispatch-items legend,
+.dispatch-group h4 {
+  color: #8ae9ff;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  padding: 0 5px;
+}
+.dispatch-items :is(textarea, select) {
+  padding: 7px;
+  font-size: 12px;
+  min-width: 0;
+}
+.dispatch-group,
+.dispatch-group article {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.dispatch-group {
+  border-top: 1px solid #77dfff44;
+  padding: 8px 0 15px;
+}
+
+.dispatch-meter {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: 16px;
+  background: #012c;
+  backdrop-filter: blur(16px);
+  border: 1px solid #3bf5;
+  box-shadow: inset 0 1px #bef4;
+  color: #dff;
+}
+.dispatch-meter p {
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+  margin: 0 0 8px;
+}
+.dispatch-meter span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dispatch-meter b {
+  color: #6ef;
+  flex: none;
+}
+.dispatch-meter div,
+.dispatch-meter i {
+  border-radius: 9px;
+}
+.dispatch-meter > div {
+  height: 8px;
+  background: #0794;
+  outline: 1px solid #3bf3;
+}
+.dispatch-meter > div > div {
+  height: 100%;
+  position: relative;
+  background: linear-gradient(90deg, #08c, #6ef);
+  box-shadow: 0 0 9px #2de;
+  transition: 0.3s;
+}
+.dispatch-meter i {
+  position: absolute;
+  right: -4px;
+  top: -1px;
+  padding: 5px;
+  background: #eff;
+  box-shadow: 0 0 8px #2de;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dispatch-meter > div > div {
+    transition: none;
+  }
+}
+.dispatch-compose > .dispatch-row {
+  align-items: center;
+  gap: 12px;
+}
+@media (max-width: 700px) {
+  .dispatch-items {
+    max-height: none;
+    overflow: visible;
+  }
+  .dispatch-items :is(textarea, select) {
+    font-size: 14px;
+  }
+}

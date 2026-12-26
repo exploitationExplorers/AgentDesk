@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Cpu, Zap } from "lucide-react";
 import { GlassSurface } from "@agentdesk/ui";
-import type { DispatchBoard, DispatchRun, DispatchAction, TeamDetail } from "@agentdesk/shared";
+import type { DispatchOverview, DispatchRun, DispatchAction, TeamDetail } from "@agentdesk/shared";
 import { useTranslation } from "react-i18next";
 
 function RunCard({
@@ -43,7 +43,7 @@ export function DispatchHistory({
   locate,
   busy,
 }: {
-  board: DispatchBoard;
+  board: DispatchOverview;
   team: TeamDetail;
   send: (action: DispatchAction) => void;
   locate: (id: string) => void;
@@ -52,6 +52,92 @@ export function DispatchHistory({
   const { t } = useTranslation("team");
   const [notes, setNotes] = useState<Record<string, string>>({});
   const member = (id: string) => team.members.find((m) => m.id === id)?.name;
+  const runs = new Map(board.runs.map((run) => [run.id, run]));
+  const grouped = new Map(
+    board.batches.flatMap((batch) => batch.lanes.flat().map((id) => [id, batch] as const)),
+  );
+  const displayed = new Set<string>();
+  function group(run: DispatchRun) {
+    const batch = grouped.get(run.id);
+    if (!batch) return render(run);
+    if (displayed.has(batch.id)) return null;
+    displayed.add(batch.id);
+    const latest = batch.lanes.map((lane) => runs.get(lane.at(-1)!)!);
+    const accepted = latest.filter((r) => r.status === "accepted").length;
+    const total = latest.length;
+    const label = t("batch.progress", { accepted, total });
+    const active = latest.some((r) => r.status === "queued" || r.status === "running");
+    return (
+      <div className="dispatch-group" key={batch.id}>
+        <div className="dispatch-meter">
+          <p>
+            <span>{t("batch.summary")}</span>
+            <b>{label}</b>
+          </p>
+          <div
+            role="progressbar"
+            aria-label={t("batch.summary")}
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={accepted}
+          >
+            <div style={{ width: (accepted / total) * 100 + "%" }}>
+              <i />
+            </div>
+          </div>
+        </div>
+        {active && (run.requester === team.me.id || team.me.role === "owner") && (
+          <button
+            disabled={busy}
+            onClick={() =>
+              send({ action: "stopBatch", id: batch.id, expectedIds: latest.map((r) => r.id) })
+            }
+          >
+            {t("batch.stop")}
+          </button>
+        )}
+        {batch.lanes.map((lane, i) => {
+          const current = latest[i]!;
+          const target = current.destination;
+          const online =
+            target.kind === "listener" && board.listeners.some((l) => l.id === target.connectionId);
+          return (
+            <article key={lane[0]}>
+              <h4>
+                {t("batch.task", { index: i + 1 })} · {t("batch.round", { count: lane.length })}
+              </h4>
+              {render(current)}
+              {current.status === "returned" &&
+                current.requester === team.me.id &&
+                (lane.length >= 3 ? (
+                  <small>{t("batch.cap")}</small>
+                ) : !online ? (
+                  <small>{t("batch.offline")}</small>
+                ) : (
+                  <>
+                    <small>{t("batch.feedback")}</small>
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        send({ action: "revise", id: current.id, requestId: crypto.randomUUID() })
+                      }
+                    >
+                      {t("batch.repair")}
+                    </button>
+                  </>
+                ))}
+              {lane.length > 1 && (
+                <details>
+                  <summary>{t("batch.previous")}</summary>
+                  {lane.slice(0, -1).map((id) => render(runs.get(id)!))}
+                </details>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    );
+  }
   function render(run: DispatchRun) {
     const own = run.requester === team.me.id;
     const brief = board.briefs.find(
@@ -86,6 +172,7 @@ export function DispatchHistory({
             <small>{t("dispatch.waiting")}</small>
           ) : (
             <>
+              {grouped.has(run.id) && <small>{t("batch.notice")}</small>}
               <textarea
                 aria-label={t("dispatch.reason")}
                 placeholder={t("dispatch.reason")}
@@ -126,7 +213,7 @@ export function DispatchHistory({
     <section className="dispatch-history">
       <h3>{t("dispatch.history")}</h3>
       {board.runs.length ? (
-        board.runs.map(render)
+        board.runs.map(group)
       ) : (
         <div className="dispatch-empty">
           <svg viewBox="0 0 800 480" aria-hidden="true">

@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
-import { TeamProjectSetupGrant } from "@agentdesk/shared";
+import { planItems } from "../src/features/team/command/dispatch-plan";
+import { TeamProjectSetupGrant, type DispatchBoard, type DispatchRun } from "@agentdesk/shared";
 
 // Test the independently bundled portal and its actual server. Never trace credentials.
 test.use({ trace: "off", viewport: { width: 1440, height: 900 } });
@@ -122,6 +123,14 @@ test("a project owner and an invited member enter separate standalone sessions",
     await expect(assignments).toContainText("暂无可用的知识监听连接");
     await assignments.locator("textarea").fill("器材导入如何识别行？");
     await expect(btn(page, "确认分工")).toBeDisabled();
+    await assignments.locator("textarea").fill("器材导入规则？品牌排序字段？");
+    await btn(page, "拆分需求 · 多 Agent 并行").click();
+    const rows = assignments.locator("fieldset");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(1).locator("textarea")).toHaveValue("品牌排序字段？");
+    await expect(btn(page, "确认并行派发 2 项")).toBeDisabled();
+    await btn(page, "返回编辑").click();
+    await expect(assignments.locator("textarea")).toHaveValue("器材导入规则？品牌排序字段？");
     await page.keyboard.press("Escape");
     await expect(assignments).toBeHidden();
     await btn(page, "群聊讨论").click();
@@ -179,4 +188,40 @@ test("a project owner and an invited member enter separate standalone sessions",
     }
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("dispatch recommendations reserve specialists, break ties by workload and leave ambiguous evidence unselected", () => {
+  const board: DispatchBoard = {
+    revision: 0,
+    roomRemaining: 0,
+    memberRemaining: 0,
+    briefs: ["Catalog", "Import"].map((title) => ({
+      title,
+      id: title,
+      version: 1,
+      excerpt: "Operational guide",
+    })),
+    listeners: ["A", "B", "C"].map((id) => ({ id, name: id })),
+    runs: [],
+  };
+  const previous = (
+    connectionId: string,
+    id: string,
+    status: DispatchRun["status"] = "accepted",
+  ): DispatchRun => ({
+    id: randomUUID(),
+    requester: randomUUID(),
+    createdAt: new Date().toISOString(),
+    target: connectionId,
+    destination: { kind: "listener", connectionId },
+    question: id,
+    evidence: { id, version: 1 },
+    status,
+  });
+  board.runs = [previous("A", "Catalog"), previous("A", "Import"), previous("B", "Catalog")];
+  const plan = planItems(["Catalog", "Import", "Operational guide"], board);
+  expect(plan.map((i) => i.connectionId)).toEqual(["B", "A", "C"]);
+  expect(plan[2]?.evidence.id).toBe("");
+  board.runs = [previous("A", "Catalog", "running")];
+  expect(planItems(["Unknown"], board)[0]?.connectionId).toBe("B");
 });
