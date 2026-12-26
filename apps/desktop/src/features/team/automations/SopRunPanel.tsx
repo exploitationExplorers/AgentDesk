@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FileArchive, CheckCheck, ShieldCheck, CircleStop, Paperclip } from "lucide-react";
-import { TeamImportLimit, TeamSopRun, type TeamDetail } from "@agentdesk/shared";
+import type { LocateLesson } from "./SopMemoryLink";
+import { SopLessonReview } from "./SopLessonReview";
+import { teamCan, TeamImportLimit, TeamSopRun, type TeamDetail } from "@agentdesk/shared";
 import { teamApiUrl, TeamHttpError, teamRequest } from "../team-api";
 import { SopTimeline } from "./SopTimeline";
 
 type Props = {
+  locate: LocateLesson;
   team: TeamDetail;
   run: TeamSopRun;
   stages: readonly { title: string; caption: string }[];
@@ -15,7 +18,7 @@ type Props = {
 type StepState = "done" | "halted" | "current" | "pending";
 type Action = "source" | "resume" | "cancel";
 
-export function SopRunPanel({ team, token, run, stages, sync }: Props) {
+export function SopRunPanel({ team, token, run, stages, sync, locate }: Props) {
   const { t } = useTranslation("team", { keyPrefix: "automations" });
   const [file, setFile] = useState<File>();
   const [error, setError] = useState("");
@@ -122,6 +125,9 @@ export function SopRunPanel({ team, token, run, stages, sync }: Props) {
           <ShieldCheck size={17} />
           {t("signed")}
         </p>
+      )}
+      {status === "completed" && owner && teamCan(team.room, team.me, "knowledge") && (
+        <SopLessonReview {...{ team, token, run, locate }} />
       )}
       {active && !control && <p>{t("observer")}</p>}
       {control && upload && (

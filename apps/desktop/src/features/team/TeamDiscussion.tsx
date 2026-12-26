@@ -3,6 +3,8 @@ import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { teamCanRunCode } from "@agentdesk/shared";
 import type { TeamDetail } from "@agentdesk/shared";
+import { useSopReceipts } from "./automations/use-sop-receipts";
+import type { LocateLesson } from "./automations/SopMemoryLink";
 import { JumpToLatest } from "./TeamChatSections";
 import { TeamChatConnectionNotice } from "./TeamChatConnectionNotice";
 import { TeamChatComposer } from "./TeamChatComposer";
@@ -18,6 +20,8 @@ interface TeamDiscussionProps {
   connection: Parameters<typeof TeamChatConnectionNotice>[0]["state"];
   data: TeamDetail;
   token: string;
+  onOpenSop: (runId: string) => void;
+  onOpenLesson: LocateLesson;
   onOpenTask: (taskId: string) => void;
   onOpenMemory?: (taskId: string) => void;
   discussion: ReturnType<typeof useTeamDiscussion>;
@@ -31,9 +35,12 @@ export function TeamDiscussion({
   onMessageAction,
   token,
   onOpenTask,
+  onOpenSop,
+  onOpenLesson,
   onOpenMemory,
 }: TeamDiscussionProps) {
   const { t } = useTranslation("team");
+  const renderReceipt = useSopReceipts(data, token, onOpenSop, onOpenLesson);
   const memoryByTask = useChatExperienceStatus(data, token, Boolean(onOpenMemory));
   const owner = data.me.role === "owner";
   const canRunDiffReview = teamCanRunCode(data.room, data.me);
@@ -191,26 +198,30 @@ export function TeamDiscussion({
           <p className="team-muted">{t("chat.presence.noMatches")}</p>
         ) : null}
 
-        {visibleMessages.map((message) => (
-          <TeamChatMessageItem
-            key={message.id}
-            data={data}
-            message={message}
-            graph={graph}
-            systemLabel={systemLabel}
-            owner={owner}
-            canRunDiffReview={canRunDiffReview}
-            myConnectionIds={myConnectionIds}
-            canManage={canManageMessage(message.id)}
-            isHighlighted={highlightedMessageId === message.id}
-            memoryByTask={memoryByTask}
-            discussion={discussion}
-            onOpenTask={onOpenTask}
-            onOpenMemory={onOpenMemory}
-            onJumpToMessage={jumpToMessage}
-            onMessageAction={onMessageAction}
-          />
-        ))}
+        {visibleMessages.map((message) => {
+          if (message.sopReceipt && message.authorKind === "system" && !searchQuery.trim())
+            return renderReceipt(message);
+          return (
+            <TeamChatMessageItem
+              key={message.id}
+              data={data}
+              message={message}
+              graph={graph}
+              systemLabel={systemLabel}
+              owner={owner}
+              canRunDiffReview={canRunDiffReview}
+              myConnectionIds={myConnectionIds}
+              canManage={canManageMessage(message.id)}
+              isHighlighted={highlightedMessageId === message.id}
+              memoryByTask={memoryByTask}
+              discussion={discussion}
+              onOpenTask={onOpenTask}
+              onOpenMemory={onOpenMemory}
+              onJumpToMessage={jumpToMessage}
+              onMessageAction={onMessageAction}
+            />
+          );
+        })}
 
         <div ref={bottom} />
       </div>

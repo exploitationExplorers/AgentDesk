@@ -137,10 +137,10 @@ export function TeamWorkspace({
   const renderDiscussion = (data: TeamDetail) =>
     session && (
       <TeamDiscussion
-        connection={connection}
-        data={data}
-        discussion={discussion}
+        {...{ connection, data, discussion }}
         token={session.token}
+        onOpenSop={view.locateSop}
+        onOpenLesson={view.locateLesson}
         onOpenTask={view.locateTask}
         onOpenMemory={owner && canManageKnowledge ? view.locateExperience : undefined}
         onMessageAction={(messageAction, messageId, operationId) => {
@@ -236,7 +236,7 @@ export function TeamWorkspace({
           initialDraft={knowledgeDraft}
           experienceTaskId={view.experienceTaskId}
           canApprove={owner}
-          key={data.room.id}
+          key={[data.room.id, data.me.id, data.room.access?.revision].join(":")}
           roomId={data.room.id}
           memberId={data.me.id}
           token={session.token}
@@ -269,6 +269,8 @@ export function TeamWorkspace({
           )}
           {tab === "automations" && (
             <TeamAutomationsPanel
+              initialRunId={view.sopRunId}
+              locate={view.locateLesson}
               key={data.room.id}
               team={data}
               token={session.token}
@@ -353,13 +355,7 @@ export function TeamWorkspace({
   return (
     <div className="collaboration-page team-page">
       <TeamWorkspaceLayout
-        focused={focused}
-        session={session}
-        sessions={sessions}
-        data={data}
-        switcher={switcher}
-        tab={tab}
-        canManageKnowledge={canManageKnowledge}
+        {...{ focused, session, sessions, data, switcher, tab, canManageKnowledge }}
         navigate={(view) => {
           setCommandSource(undefined);
           setOperationSource(undefined);

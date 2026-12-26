@@ -14,9 +14,16 @@ import { teamRequest, TeamHttpError } from "../team-api";
 import { SopTimeline } from "./SopTimeline";
 import { SopWorkspace } from "./SopWorkspace";
 import { SopRunPanel } from "./SopRunPanel";
+import type { LocateLesson } from "./SopMemoryLink";
 import "./sop.css";
 
-type Props = { team: TeamDetail; token: string; refreshed: () => Promise<unknown> };
+type Props = {
+  initialRunId?: string;
+  locate: LocateLesson;
+  team: TeamDetail;
+  token: string;
+  refreshed: () => Promise<unknown>;
+};
 type Command =
   | { kind: "create"; input: TeamSopPlaybookInput }
   | { kind: "toggle"; id: string; enabled: boolean }
@@ -36,11 +43,11 @@ export function TeamAutomationsPanel(props: Props) {
   );
 }
 
-function SopPanel({ team, token, refreshed }: Props) {
+function SopPanel({ team, token, refreshed, initialRunId, locate }: Props) {
   const { t } = useTranslation("team", { keyPrefix: "automations" });
   const owner = team.me.role === "owner";
   const [editing, setEditing] = useState(false);
-  const [selected, select] = useState<string>();
+  const [selected, select] = useState(initialRunId);
   const overview = useQuery({
     queryKey: ["team", team.room.id, team.me.id, team.room.access?.revision, "automations"],
     queryFn: async ({ signal }) =>
@@ -85,7 +92,7 @@ function SopPanel({ team, token, refreshed }: Props) {
       </p>
     );
   const { playbooks, runs, compute } = overview.data;
-  const run = runs.find((r) => r.id === selected) ?? runs[0];
+  const run = selected ? runs.find((r) => r.id === selected) : runs[0];
   const creating = owner && (editing || !playbooks.length);
   const stages = [
     {
@@ -249,8 +256,10 @@ function SopPanel({ team, token, refreshed }: Props) {
             }
             busy={action.isPending}
           />
+        ) : selected && !run ? (
+          <p role="status">{t("lessons.expired")}</p>
         ) : run && run.status !== "rehearsal" ? (
-          <SopRunPanel key={run.id} {...{ run, team, token, sync }} stages={stages} />
+          <SopRunPanel key={run.id} {...{ run, team, token, sync, locate }} stages={stages} />
         ) : (
           <SopTimeline
             title={t("preview")}

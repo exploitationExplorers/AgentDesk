@@ -19,6 +19,7 @@ interface ProjectDestination {
   messageId?: string;
   taskId?: string;
   experienceTaskId?: string;
+  sopRunId?: string;
   knowledgeDraft?: ProjectKnowledgeInput;
 }
 
@@ -42,6 +43,13 @@ export function useTeamProjectView(initialView: TeamProjectView) {
     knowledgeDraft,
     setTab,
     experienceTaskId: destination.experienceTaskId,
+    sopRunId: destination.sopRunId,
+    locateSop: (sopRunId: string) => setDestination({ tab: "automations", sopRunId }),
+    locateLesson: (selected: NonNullable<MemoryBookmark["selected"]>) =>
+      setDestination({
+        tab: "knowledge",
+        memory: { environment: "development", expanded: true, selected },
+      }),
     locateTask: (taskId: string) => setDestination({ tab: "tasks", taskId }),
     locateExperience: (experienceTaskId: string) =>
       setDestination({ tab: "knowledge", experienceTaskId }),
