@@ -1,10 +1,11 @@
+import { TeamEntry } from "./portal/TeamPortalHost";
 import { useTeamMemoryEntry } from "./use-team-memory-entry";
 import { TeamConsoleView } from "./command/TeamConsoleView";
 import { TeamAtlasView } from "./atlas/TeamAtlasView";
 import { TeamAutomationsPanel } from "./automations/TeamAutomationsPanel";
 import { TeamImportMonitorPage } from "./imports/TeamImportMonitorPage";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useRef, useState, type MouseEventHandler } from "react";
+import { useEffect, useRef, useState, type MouseEventHandler } from "react";
 import { TeamRoomHeader } from "./TeamRoomHeader";
 import { TeamProjectSetupCode } from "@agentdesk/shared";
 import { TeamAccessPanel } from "./TeamAccessPanel";
@@ -30,27 +31,23 @@ import { TeamMembers } from "./TeamMembers";
 import { TeamProjectStart } from "./TeamProjectNavigation";
 import type { TeamShare } from "./TeamShareDialog";
 import { useTeamProjectView } from "./use-team-project-view";
-import { useTeamIdentities } from "./use-team-identities";
+
 import { useTeamRoomData } from "./use-team-room-data";
 import { useTeamDiscussion } from "./use-team-discussion";
 
 export function TeamPage() {
-  const { current, identities, view: initialView, change } = useTeamIdentities();
-  // Remount across identities so drafts and approvals stay scoped.
-  return (
-    <TeamWorkspace
-      key={`${current?.room.id}:${current?.member.id}`}
-      {...{ identities, initialView, change }}
-    />
-  );
+  return <TeamEntry Workspace={TeamWorkspace} />;
 }
-
 export function TeamWorkspace({
+  onPortalDenied,
+  portalEntry,
   memoryOnly,
   identities,
   initialView,
   change,
 }: {
+  onPortalDenied?: () => void;
+  portalEntry?: (mode: "invite" | "setup") => void;
   memoryOnly?: boolean;
   identities: TeamSession[];
   initialView: TeamProjectView;
@@ -64,7 +61,7 @@ export function TeamWorkspace({
   const session = identities[0];
   const selected = session?.room.id ?? "";
   const [modal, setModal] = useState<TeamWorkspaceModalKind>(
-    setup ? "create" : search.invite && (!teamHost || session) ? "join" : null,
+    !portalEntry && search.invite ? "join" : null,
   );
   const [shared, setShared] = useState<TeamShare>();
   const view = useTeamProjectView(initialView);
@@ -88,6 +85,7 @@ export function TeamWorkspace({
   };
   const createTrigger = useRef<HTMLButtonElement>(null);
   const openProjectCreation: MouseEventHandler<HTMLButtonElement> = (event) => {
+    if (portalEntry) return portalEntry("setup");
     createTrigger.current = event.currentTarget;
     setModal("create");
   };
@@ -97,6 +95,9 @@ export function TeamWorkspace({
     setModal("share");
   };
   const revoked = connection === "revoked";
+  useEffect(() => {
+    if (revoked) onPortalDenied?.();
+  }, [revoked, onPortalDenied]);
   const { data, canManageKnowledge, panel, back } = useTeamMemoryEntry({
     session,
     detail,
@@ -112,6 +113,7 @@ export function TeamWorkspace({
   );
   const taskSource = data?.messages.find((message) => message.id === taskSourceId);
   const owner = data?.me.role === "owner";
+  if (revoked && onPortalDenied) return null;
   if (panel) return panel;
   const focused = !!session && (tab === "command" || !!consoleTab);
   const error = revoked
@@ -121,13 +123,14 @@ export function TeamWorkspace({
         : detail.error) ??
       action.error ??
       discussion.error);
+  const joinProject = () => (portalEntry ? portalEntry("invite") : setModal("join"));
   const switcher = session && (
     <TeamIdentitySwitch
       current={session}
       identities={identities}
       detail={data}
       onSelect={(next) => change(next, focused ? tab : "chat")}
-      onJoin={() => setModal("join")}
+      onJoin={joinProject}
       onSignOut={isTeamHost() ? () => change() : undefined}
     />
   );
@@ -186,7 +189,7 @@ export function TeamWorkspace({
         <TeamSessionAlert
           error={error}
           onRefresh={() => void detail.refetch()}
-          onRejoin={() => setModal("join")}
+          onRejoin={joinProject}
           onRemove={() => change()}
         />
       ) : null}
@@ -341,7 +344,7 @@ export function TeamWorkspace({
     <TeamProjectStart
       invite={teamHost ? search.invite : undefined}
       onCreate={openProjectCreation}
-      onJoin={() => setModal("join")}
+      onJoin={joinProject}
       onAuthenticated={(authSessions) => {
         if (authSessions[0]) void saveSession(authSessions[0]);
       }}
@@ -367,7 +370,7 @@ export function TeamWorkspace({
           else setTab("chat");
         }}
         onCreate={openProjectCreation}
-        onJoin={() => setModal("join")}
+        onJoin={joinProject}
         onShare={openShare}
         onAgents={() => openAgents()}
       >

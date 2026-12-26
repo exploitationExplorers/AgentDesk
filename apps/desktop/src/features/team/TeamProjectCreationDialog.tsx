@@ -37,7 +37,8 @@ const projectIconClass =
 type TeamProjectCreationDialogProps = {
   existingSessions?: TeamSession[];
   onClose: () => void;
-  onCreated: (session: TeamSession) => void;
+  onCreated?: (session: TeamSession) => void;
+  onDraft?: (draft: TeamRoomSetupInput) => void;
   onOpenExisting?: (session: TeamSession) => void;
   setupCode?: string;
   returnFocus: () => void;
@@ -47,6 +48,7 @@ export function TeamProjectCreationDialog({
   existingSessions,
   onClose,
   onCreated,
+  onDraft,
   onOpenExisting,
   setupCode,
   returnFocus,
@@ -150,7 +152,7 @@ export function TeamProjectCreationDialog({
                 loading={createProject.isPending}
                 disabled={isTeamHost() && !setupCode}
               >
-                {t("projectForm.submit")}
+                {onDraft ? t("gateway.useDraft") : t("projectForm.submit")}
               </Button>
             ) : preview.status === "ready" ? (
               <Button
@@ -290,7 +292,7 @@ export function TeamProjectCreationDialog({
               needsSetup={isTeamHost() && !setupCode}
               error={createProject.error}
               onChange={setDraft}
-              onSubmit={createProject.mutate}
+              onSubmit={onDraft ?? createProject.mutate}
             />
           </section>
         </div>

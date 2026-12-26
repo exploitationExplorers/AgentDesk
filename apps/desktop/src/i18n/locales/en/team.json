@@ -936,6 +936,47 @@
       "automations": "SOP"
     }
   },
+  "gateway": {
+    "title": "Project control",
+    "kicker": "AgentDesk",
+    "lead": "Assign work, review deliveries and bring your team’s agents together in one project.",
+    "tabs": { "login": "Sign in", "invite": "Join", "setup": "Create" },
+    "heading": {
+      "login": "Open your workspace",
+      "invite": "Join a team",
+      "setup": "Set up a project"
+    },
+    "help": {
+      "login": "Use your project account. Team data and permissions stay separate from your personal workspace.",
+      "invite": "Register a project account with a one-time invitation from the owner.",
+      "setup": "Use an administrator’s setup link to create the project and its owner account. Repositories can be added later."
+    },
+    "submit": {
+      "login": "Open project control",
+      "invite": "Register and join",
+      "setup": "Create project and owner account"
+    },
+    "user": "Project username",
+    "password": "Password",
+    "creationLink": "Project setup link",
+    "detected": "One-time link detected. It will be used on submission.",
+    "advanced": "Link repositories or import a template",
+    "bound": "{{count}} repositories linked · Edit",
+    "useDraft": "Use these project settings",
+    "invalid": "Check all fields. Use 3–64 letters, numbers or . _ @ - for the username and at least 8 characters for the password.",
+    "invalidLink": "This link is invalid, expired or already used. Request a new link for this site.",
+    "taken": "Username already taken. Choose another or sign in.",
+    "credentials": "Incorrect username or password.",
+    "failed": "Could not confirm the result. Try signing in to check whether your project was created.",
+    "working": "Verifying…",
+    "resume": "Return to {{project}} · {{member}}",
+    "restore": "Checking project access…",
+    "offline": "Cannot reach the team service. Check your connection and retry.",
+    "signingOut": "Signing out…",
+    "retryLogout": "Sign-out has not been confirmed. Please retry.",
+    "denied": "No active project access. Contact your project owner.",
+    "retry": "Reconnect"
+  },
   "portal": {
     "kicker": "API-First Deterministic Core × Controlled Multi-Agent",
     "supportedAgents": "Supported official Agent bases",

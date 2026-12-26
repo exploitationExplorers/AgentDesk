@@ -10,7 +10,7 @@ import {
   type TeamBusinessRole as BusinessRole,
   type TeamDetail,
 } from "@agentdesk/shared";
-import { teamErrorMessage, teamRequest } from "../team-api";
+import { isTeamHost, teamErrorMessage, teamRequest } from "../team-api";
 
 interface Props {
   team: TeamDetail;
@@ -91,7 +91,7 @@ export function TeamMemberProvisionPanel({ team, token, refreshed }: Props) {
 
   function copyIssued() {
     if (!issued) return;
-    const portalUrl = `${window.location.origin}/#/team`;
+    const portalUrl = `${window.location.origin}${isTeamHost() ? "/team/" : "/#/team"}`;
     const text = t("onboarding.provision.copyTemplate", {
       project: team.room.name,
       role: issued.roleLabel,
@@ -291,7 +291,9 @@ export function TeamMemberProvisionPanel({ team, token, refreshed }: Props) {
                     </div>
                     <button
                       type="button"
-                      disabled={resetPwd.isPending}
+                      disabled={
+                        resetPwd.isPending || entry.revoked || entry.memberId === team.me.id
+                      }
                       onClick={() => resetPwd.mutate(entry)}
                       className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1 text-[11px] hover:bg-white/10"
                     >

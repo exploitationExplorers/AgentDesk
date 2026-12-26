@@ -936,6 +936,39 @@
       "automations": "SOP"
     }
   },
+  "gateway": {
+    "title": "团队项目中控",
+    "kicker": "AgentDesk",
+    "lead": "在同一个项目里分配任务、复核交付，让团队的 Agent 一起工作。",
+    "tabs": { "login": "登录", "invite": "受邀加入", "setup": "创建项目" },
+    "heading": { "login": "进入工作空间", "invite": "加入团队", "setup": "初始化项目" },
+    "help": {
+      "login": "使用项目账号登录。团队资料和权限与个人工作台分开管理。",
+      "invite": "用负责人发来的一次性邀请注册项目账号。",
+      "setup": "使用管理员签发的创建链接建立项目和负责人账号。稍后也可以绑定仓库。"
+    },
+    "submit": { "login": "进入中控", "invite": "注册并加入项目", "setup": "创建项目和负责人账号" },
+    "user": "项目账号",
+    "password": "密码",
+    "creationLink": "项目创建链接",
+    "detected": "已识别一次性链接，提交后使用。",
+    "advanced": "关联仓库或导入项目模板",
+    "bound": "已绑定 {{count}} 个仓库 · 修改",
+    "useDraft": "使用此项目配置",
+    "invalid": "请检查所有输入。账号需为 3–64 位英文字母、数字或 . _ @ -，密码至少 8 位。",
+    "invalidLink": "链接无效、已过期或已使用。请重新获取本站链接。",
+    "taken": "账号已被使用，请更换账号或登录。",
+    "credentials": "账号或密码不正确。",
+    "failed": "未能确认结果。请先尝试登录，确认项目是否已创建。",
+    "working": "正在验证…",
+    "resume": "返回 {{project}} · {{member}}",
+    "restore": "正在核验项目权限…",
+    "offline": "无法连接团队服务。请检查网络后再试。",
+    "signingOut": "正在退出…",
+    "retryLogout": "服务器尚未确认退出，请重试。",
+    "denied": "当前账号没有有效的项目授权，请联系负责人。",
+    "retry": "重新连接"
+  },
   "portal": {
     "kicker": "API-First 确定性引擎 × 受控多 Agent 协同",
     "supportedAgents": "支持的官方 Agent 底座",
