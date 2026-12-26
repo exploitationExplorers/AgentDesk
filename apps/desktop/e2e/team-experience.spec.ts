@@ -212,6 +212,27 @@ test("accepted work becomes development memory only after owner comparison and r
   expect(memory.handoffs).toEqual([]);
   const source = memory.knowledge?.references.find((ref) => ref.entryId !== existing.id)?.source;
   expect(source).toContain(first.task.id);
+  const graph = page.getByTestId("team-memory-graph");
+  await graph.getByTestId("memory-expand").click();
+  await graph.locator('[data-node-kind="experience"]').click();
+  await expect(graph.getByTestId("memory-active")).toBeVisible();
+  await expect(graph.getByText("已采纳为经验")).toBeVisible();
+  await graph.getByRole("button", { name: "脑图", exact: true }).click();
+  await expect(graph.getByRole("button", { name: "脑图", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await graph.locator(".flux-track").getByText("验收", { exact: true }).click();
+  await expect(graph.getByTestId("memory-frame")).toBeVisible();
+  await expect(graph.getByTestId("memory-active")).toHaveCount(0);
+  await expect(graph.getByText("已采纳为经验")).toHaveCount(0);
+  const scrubber = graph.getByRole("slider", { name: "历史回放" });
+  await scrubber.press("End");
+  await expect(graph.locator('[data-node-kind="experience"]')).toHaveCount(1);
+  await expect(graph.getByTestId("memory-active")).toHaveCount(0);
+  await graph.getByTestId("team-memory-live").click();
+  await page.keyboard.press("Escape");
+  await expect(graph.getByTestId("memory-expand")).toHaveAccessibleName("展开记忆空间");
   await page.getByRole("searchbox", { name: "输入业务关键词或任务名称" }).fill("订单同步");
   await button("查找").click();
   await expect(page.getByText(`${source} · v1`, { exact: true })).toBeVisible();
@@ -229,5 +250,9 @@ test("accepted work becomes development memory only after owner comparison and r
   await target.scrollIntoViewIfNeeded();
   expect(await target.evaluate((item) => item.scrollWidth <= item.clientWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("revoked.png") });
+  await button("项目知识").click();
+  await graph.locator('[data-node-kind="experience"]').click();
+  await expect(graph.getByTestId("team-memory-evidence")).toBeVisible();
+  await expect(graph.getByTestId("memory-active")).toHaveCount(0);
   await pause();
 });

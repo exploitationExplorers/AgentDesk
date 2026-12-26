@@ -63,3 +63,75 @@ test("the team graph follows document approval and clears stale evidence across 
   await expect(stars).toHaveCount(0);
   await expect(detail).toHaveCount(0);
 });
+
+test("groups dense memory on narrow screens without querying personal data", async ({
+  page,
+  request,
+}) => {
+  const created = await request.post("http://127.0.0.1:17950/api/team/rooms", {
+    data: {
+      name: "Dense",
+      ownerName: "Owner",
+      goal: "Projection",
+      repository: "https://example.test/graph.git",
+      baseRevision: "a".repeat(40),
+    },
+  });
+  const owner = TeamSession.parse(await created.json());
+  await page.addInitScript((session) => {
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (key === "agentdesk.team.sessions") return JSON.stringify([session]);
+      return get.call(this, key);
+    };
+    localStorage.setItem("agentdesk-ui-locale", "zh-CN");
+    localStorage.setItem("agentdesk.diskNagUntil", String(Date.now() + 3600000));
+  }, owner);
+  let personal = 0;
+  page.on("request", (r) => {
+    if (r.url().includes("/memory-os/")) personal++;
+  });
+  const kinds = ["document", "relation", "delivery"] as const;
+  const nodes = Array.from({ length: 100 }, (_, i) => ({
+    id: "entry:" + i,
+    kind: kinds[i < 20 ? 0 : i < 80 ? 1 : 2],
+    title: "Node " + i,
+    excerpt: "Excerpt " + i,
+    source: "Guide",
+    version: "1",
+    recordedAt: new Date(1700000000000 + i).toISOString(),
+  }));
+  const edges = Array.from({ length: 300 }, (_, i) => ({
+    from: "entry:" + (i % 20),
+    to: "entry:" + (20 + (i % 60)),
+    kind: "describes",
+  }));
+  const graph = TeamMemoryGraph.parse({
+    roomId: owner.room.id,
+    environment: "development",
+    nodes,
+    edges,
+    truncated: true,
+  });
+  await page.route("**/memory/graph?environment=development", (route) =>
+    route.fulfill({ json: graph }),
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/team");
+  await page.getByRole("button", { name: "项目知识", exact: true }).click();
+  const surface = page.getByTestId("team-memory-graph");
+  await surface.getByTestId("memory-expand").click();
+  const stars = surface.getByTestId("team-memory-node");
+  await expect(stars).toHaveCount(3);
+  await expect(surface.getByLabel("自动公转")).toBeDisabled();
+  const start = Date.now();
+  await stars.filter({ hasText: "展开 60 个星点" }).click();
+  await expect(stars).toHaveCount(62);
+  await surface.getByRole("button", { name: "Node 79", exact: true }).click();
+  await surface.locator(".flux-toggle").click();
+  await expect(surface.getByTestId("team-memory-evidence")).toContainText("Excerpt 79");
+  console.info("Dense interaction ms", Date.now() - start);
+  expect(await surface.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(personal).toBe(0);
+});
