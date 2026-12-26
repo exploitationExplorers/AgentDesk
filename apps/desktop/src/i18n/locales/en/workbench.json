@@ -1,5 +1,23 @@
 {
+  "orbit": {
+    "personal": "Personal",
+    "team": "Team projects",
+    "project": "Project and identity",
+    "back": "Back to memory space",
+    "loading": "Checking access…",
+    "denied": "Access could not be verified. Memories are hidden.",
+    "retry": "Retry",
+    "empty": "No active personal memories",
+    "disabled": "Personal memory is off",
+    "manage": "Manage personal memory",
+    "none": "Join a team project to explore shared memories",
+    "open": "Open team projects",
+    "recall": "Recalls · {{count}}",
+    "updated": "Updated {{time}}",
+    "choose": "Select a planet to see its memory."
+  },
   "navigation": {
+    "memory": "Memory space",
     "label": "Main navigation",
     "open": "Open main navigation",
     "close": "Close main navigation",

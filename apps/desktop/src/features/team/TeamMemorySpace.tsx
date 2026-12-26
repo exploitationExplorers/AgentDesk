@@ -10,7 +10,7 @@ import {
   type TeamMemoryGraphNode,
 } from "@agentdesk/shared";
 import { MemoryOrbits } from "./MemoryOrbits";
-import { TeamMemoryGraphCanvas } from "./TeamMemoryGraphCanvas";
+import { TeamMemoryGraphCanvas, type MemoryCamera } from "./TeamMemoryGraphCanvas";
 import { TeamMemoryEvidenceCard, formatTeamMemoryTimestamp } from "./TeamMemoryEvidenceCard";
 import { teamRequest } from "./team-api";
 import { useTeamRecall } from "./use-team-recall";
@@ -21,10 +21,12 @@ interface Props {
   graph: TeamMemoryGraph;
   selectedId?: string;
   select: (id?: string) => void;
-  track?: { taskId?: string; times: string[] };
+  track?: { taskId?: string; times?: string[] };
   seek: (iso: string, taskId?: string, times?: string[]) => void;
   before: (node: TeamMemoryGraphNode) => void;
-  locateMessage: (id: string) => void;
+  camera?: MemoryCamera;
+  saveCamera: (value: MemoryCamera) => void;
+  locateMessage: (id: string, taskId?: string) => void;
 }
 function origin(node?: TeamMemoryGraphNode) {
   if (node?.kind === "delivery") return node.source;
@@ -69,6 +71,8 @@ export function TeamMemorySpace({
   seek,
   before,
   locateMessage,
+  camera,
+  saveCamera,
 }: Props) {
   const { t, i18n } = useTranslation("team");
   const { nodes, edges, roomId, environment, asOf } = graph;
@@ -114,7 +118,8 @@ export function TeamMemorySpace({
       return value;
     },
   });
-  const history = taskId && !timeline.isError ? timeline.data : undefined;
+  const history =
+    taskId && timeline.isFetchedAfterMount && !timeline.isError ? timeline.data : undefined;
   const events = history?.events ?? [];
   const links = events.flatMap((event) => {
     const message = team.messages.find(
@@ -130,7 +135,7 @@ export function TeamMemorySpace({
         .sort((a, b) => a.at.localeCompare(b.at));
   // Only retain scrub positions from the authorized view, never later event metadata.
   const times =
-    asOf && track && (!track.taskId || (history && track.taskId === taskId))
+    asOf && track?.times && (!track.taskId || (history && track.taskId === taskId))
       ? track.times
       : ticks.map((tick) => tick.at);
   const pointer = useRef(false);
@@ -175,7 +180,7 @@ export function TeamMemorySpace({
               type="button"
               data-testid="memory-origin"
               key={message.id}
-              onClick={() => locateMessage(message.id)}
+              onClick={() => locateMessage(message.id, taskId)}
             >
               <strong>
                 {message.authorConnectionName ??
@@ -196,6 +201,8 @@ export function TeamMemorySpace({
       <div className="flux-center">
         {nodes.length ? (
           <TeamMemoryGraphCanvas
+            camera={camera}
+            saveCamera={saveCamera}
             nodes={nodes}
             edges={edges}
             selectedId={node?.id}

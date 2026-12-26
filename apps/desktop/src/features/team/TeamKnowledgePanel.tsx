@@ -1,3 +1,4 @@
+import type { MemoryBookmark } from "./use-team-project-view";
 import { GlassSurface, LiquidCard, Button } from "@agentdesk/ui";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,7 +21,8 @@ import { TeamKnowledgeOpenApiFetch } from "./TeamKnowledgeOpenApiFetch";
 
 interface KnowledgeProps {
   team: TeamDetail;
-  locateMessage: (id: string) => void;
+  restore?: MemoryBookmark;
+  locateMessage: (id: string, bookmark?: MemoryBookmark) => void;
   initialDraft?: ProjectKnowledgeInput;
   experienceTaskId?: string;
   canApprove: boolean;
@@ -33,6 +35,7 @@ const blank = { title: "", source: "", content: "" };
 export function TeamKnowledgePanel({
   team,
   locateMessage,
+  restore,
   canApprove,
   roomId,
   memberId,
@@ -364,6 +367,7 @@ export function TeamKnowledgePanel({
           </Button>
         </TeamCollectionHeader>
         <TeamMemoryGraph
+          restore={restore}
           team={team}
           locateMessage={locateMessage}
           key={`memory-graph:${roomId}:${memberId}`}

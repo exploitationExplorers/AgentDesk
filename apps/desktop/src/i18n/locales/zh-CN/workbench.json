@@ -1,5 +1,23 @@
 {
+  "orbit": {
+    "personal": "个人记忆",
+    "team": "团队项目",
+    "project": "项目与身份",
+    "back": "返回记忆空间",
+    "loading": "正在核验访问权限…",
+    "denied": "无法验证访问权限，已隐藏记忆。",
+    "retry": "重试",
+    "empty": "暂无生效的个人记忆",
+    "disabled": "个人记忆已关闭",
+    "manage": "管理个人记忆",
+    "none": "加入团队项目后可查看项目记忆",
+    "open": "前往团队项目",
+    "recall": "召回 {{count}} 次",
+    "updated": "更新于 {{time}}",
+    "choose": "选择一颗星球，查看记忆内容。"
+  },
   "navigation": {
+    "memory": "记忆空间",
     "label": "主导航",
     "open": "打开主导航",
     "close": "关闭主导航",

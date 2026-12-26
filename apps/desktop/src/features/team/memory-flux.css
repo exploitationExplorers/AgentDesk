@@ -492,3 +492,25 @@ dialog.memory-flux:modal {
     font-size: 14px;
   }
 }
+
+.studio .orbit-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px;
+  padding: 7px 14px;
+  border-radius: 99px;
+  font-size: 13px;
+  cursor: pointer;
+  align-self: flex-start;
+  flex: none;
+  color: #eaffff;
+  background: linear-gradient(#17617a, #073c51);
+  box-shadow:
+    inset 0 1px #eff6,
+    0 4px 12px #08384626;
+  border: 1px solid #97e8ff80;
+}
+.studio .orbit-back:is(:hover, :focus-visible) {
+  outline: 2px solid #1dc4e7;
+}

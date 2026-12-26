@@ -45,6 +45,7 @@ export function useTeamRoomData(
       }
     },
     enabled: !!session && !stream.revoked,
+    refetchOnMount: "always",
     networkMode: "always",
     refetchInterval: stream.state === "live" && tab === "chat" ? 10000 : 2500,
     retry: false,

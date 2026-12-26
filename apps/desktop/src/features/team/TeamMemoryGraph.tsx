@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, useRef } from "react";
+import type { MemoryBookmark } from "./use-team-project-view";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { History, Maximize2, Minimize2, RefreshCw, RotateCcw, Sparkles } from "lucide-react";
@@ -17,7 +18,8 @@ import "./memory-flux.css";
 
 interface TeamMemoryGraphProps {
   team: TeamDetail;
-  locateMessage: (id: string) => void;
+  restore?: MemoryBookmark;
+  locateMessage: (id: string, bookmark: MemoryBookmark) => void;
   roomId: string;
   memberId: string;
   token: string;
@@ -42,6 +44,7 @@ function toLocalSecondsInput(iso: string): string {
 }
 
 export function TeamMemoryGraph({
+  restore,
   team,
   locateMessage,
   roomId,
@@ -51,7 +54,19 @@ export function TeamMemoryGraph({
   const { t, i18n } = useTranslation("team");
   const displayLocale = i18n.resolvedLanguage || i18n.language;
   const surface = useRef<HTMLDialogElement>(null);
-  const [expanded, setExpanded] = useState(false);
+  const camera = useRef(restore?.camera);
+  const saveCamera = useCallback((value: MemoryBookmark["camera"]) => {
+    camera.current = value;
+  }, []);
+  const [expanded, setExpanded] = useState(restore?.expanded ?? false);
+  useEffect(() => {
+    const el = surface.current;
+    if (!restore || !el) return;
+    if (restore.expanded) {
+      el.close();
+      el.showModal();
+    } else el.scrollIntoView({ block: "nearest" });
+  }, [restore]);
   function resizeSpace() {
     const el = surface.current;
     if (!el) return;
@@ -60,12 +75,18 @@ export function TeamMemoryGraph({
     else el.showModal();
     setExpanded(!expanded);
   }
-  const [environment, setEnvironment] = useState<TeamEnv>("development");
-  const [asOfInput, setAsOfInput] = useState("");
-  const [preciseDraft, setPreciseDraft] = useState<{ input: string; iso: string }>();
-  const [activeAsOf, setActiveAsOf] = useState<string>();
-  const [track, setTrack] = useState<{ taskId?: string; times: string[] }>();
-  const [selectedId, setSelectedId] = useState<string>();
+  const [environment, setEnvironment] = useState<TeamEnv>(restore?.environment ?? "development");
+  const [asOfInput, setAsOfInput] = useState(
+    restore?.asOf ? toLocalSecondsInput(restore.asOf) : "",
+  );
+  const [preciseDraft, setPreciseDraft] = useState<{ input: string; iso: string } | undefined>(
+    restore?.asOf ? { input: asOfInput, iso: restore.asOf } : undefined,
+  );
+  const [activeAsOf, setActiveAsOf] = useState<string | undefined>(restore?.asOf);
+  const [track, setTrack] = useState<{ taskId?: string; times?: string[] } | undefined>(
+    restore?.asOf && restore.taskId && !restore.selected ? { taskId: restore.taskId } : undefined,
+  );
+  const [selection, setSelection] = useState(restore?.selected);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const isHistorical = Boolean(activeAsOf);
@@ -78,16 +99,6 @@ export function TeamMemoryGraph({
     environment,
     activeAsOf ?? "live",
   ] as const;
-
-  useEffect(() => {
-    setActiveAsOf(undefined);
-    setAsOfInput("");
-    setPreciseDraft(undefined);
-  }, [roomId, memberId]);
-
-  useEffect(() => {
-    setSelectedId(undefined);
-  }, [roomId, memberId, environment, activeAsOf]);
 
   const graphQuery = useQuery({
     queryKey,
@@ -112,18 +123,29 @@ export function TeamMemoryGraph({
 
   useEffect(() => {
     if (graphQuery.isError) {
-      setSelectedId(undefined);
+      setSelection(undefined);
       setTrack(undefined);
     }
   }, [graphQuery.isError]);
 
   const graph: TeamMemoryGraphData | undefined =
+    graphQuery.isFetchedAfterMount &&
     !graphQuery.isError &&
     graphQuery.data?.roomId === roomId &&
     graphQuery.data?.environment === environment &&
     (activeAsOf ? graphQuery.data?.asOf === activeAsOf : graphQuery.data?.asOf === undefined)
       ? graphQuery.data
       : undefined;
+
+  const selectedId = graph?.nodes.find(
+    (n) =>
+      n.id === selection?.id &&
+      n.version === selection.version &&
+      n.recordedAt === selection.recordedAt,
+  )?.id;
+  useEffect(() => {
+    if (graph && selection && !selectedId) setSelection(undefined);
+  }, [graph, selection, selectedId]);
 
   const candidateAsOf = useMemo(() => {
     const normalizedInput = toUtcIsoMillis(asOfInput);
@@ -144,7 +166,7 @@ export function TeamMemoryGraph({
       setNowMs(currentNow);
       return;
     }
-    setSelectedId(undefined);
+    setSelection(undefined);
     if (activeAsOf === candidateAsOf) {
       void graphQuery.refetch();
       return;
@@ -155,7 +177,7 @@ export function TeamMemoryGraph({
 
   function backToLive() {
     setTrack(undefined);
-    setSelectedId(undefined);
+    setSelection(undefined);
     setActiveAsOf(undefined);
     setAsOfInput("");
     setPreciseDraft(undefined);
@@ -171,7 +193,7 @@ export function TeamMemoryGraph({
   function seek(beforeIso: string, taskId?: string, times?: string[]) {
     setTrack(times ? { taskId, times } : undefined);
     const localInput = toLocalSecondsInput(beforeIso);
-    setSelectedId(undefined);
+    setSelection(undefined);
     setActiveAsOf(beforeIso);
     setAsOfInput(localInput);
     setPreciseDraft({ input: localInput, iso: beforeIso });
@@ -229,7 +251,7 @@ export function TeamMemoryGraph({
             onChange={(event) => {
               setTrack(undefined);
               setEnvironment(TeamMemoryRecallInput.shape.environment.parse(event.target.value));
-              setSelectedId(undefined);
+              setSelection(undefined);
             }}
             className="rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-xs text-slate-100"
           >
@@ -360,11 +382,27 @@ export function TeamMemoryGraph({
           track={track}
           select={(id) => {
             setTrack(undefined);
-            setSelectedId(id);
+            const node = graph.nodes.find((n) => n.id === id);
+            setSelection(
+              node
+                ? { id: node.id, version: node.version, recordedAt: node.recordedAt }
+                : undefined,
+            );
           }}
           seek={seek}
           before={replayBeforeReview}
-          locateMessage={locateMessage}
+          camera={restore?.camera}
+          saveCamera={saveCamera}
+          locateMessage={(id, taskId) =>
+            locateMessage(id, {
+              environment,
+              taskId,
+              asOf: activeAsOf,
+              selected: selectedId ? selection : undefined,
+              expanded,
+              camera: camera.current,
+            })
+          }
         />
       )}
     </dialog>

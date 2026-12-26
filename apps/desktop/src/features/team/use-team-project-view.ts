@@ -1,9 +1,21 @@
+import type { TeamMemoryRecallInput, TeamMemoryGraphNode } from "@agentdesk/shared";
+import type { MemoryCamera } from "./TeamMemoryGraphCanvas";
 import { useCallback, useEffect, useState } from "react";
 import type { ProjectKnowledgeInput } from "@agentdesk/shared";
 import type { TeamProjectView } from "./TeamProjectTabs";
 
+export interface MemoryBookmark {
+  environment: TeamMemoryRecallInput["environment"];
+  asOf?: string;
+  taskId?: string;
+  selected?: Pick<TeamMemoryGraphNode, "id" | "version" | "recordedAt">;
+  camera?: MemoryCamera;
+  expanded: boolean;
+}
+
 interface ProjectDestination {
   tab: TeamProjectView;
+  memory?: MemoryBookmark;
   messageId?: string;
   taskId?: string;
   experienceTaskId?: string;
@@ -33,7 +45,13 @@ export function useTeamProjectView(initialView: TeamProjectView) {
     locateTask: (taskId: string) => setDestination({ tab: "tasks", taskId }),
     locateExperience: (experienceTaskId: string) =>
       setDestination({ tab: "knowledge", experienceTaskId }),
-    locateMessage: (messageId: string) => setDestination({ tab: "chat", messageId }),
+    memory: destination.memory,
+    returnToMemory: () =>
+      setDestination((current) =>
+        current === destination ? { tab: "knowledge", memory: destination.memory } : current,
+      ),
+    locateMessage: (messageId: string, memory?: MemoryBookmark) =>
+      setDestination({ tab: "chat", messageId, memory }),
     prepareKnowledge: (knowledgeDraft: ProjectKnowledgeInput) =>
       setDestination({ tab: "knowledge", knowledgeDraft }),
   };

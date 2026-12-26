@@ -1,11 +1,12 @@
+import { useTeamMemoryEntry } from "./use-team-memory-entry";
 import { TeamConsoleView } from "./command/TeamConsoleView";
 import { TeamAtlasView } from "./atlas/TeamAtlasView";
 import { TeamAutomationsPanel } from "./automations/TeamAutomationsPanel";
 import { TeamImportMonitorPage } from "./imports/TeamImportMonitorPage";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type MouseEventHandler } from "react";
+import { useRef, useState, type MouseEventHandler } from "react";
 import { TeamRoomHeader } from "./TeamRoomHeader";
-import { TeamProjectSetupCode, teamCan } from "@agentdesk/shared";
+import { TeamProjectSetupCode } from "@agentdesk/shared";
 import { TeamAccessPanel } from "./TeamAccessPanel";
 import { TeamAgentMounts } from "./TeamAgentMounts";
 import type { TeamDetail, TeamSession, TeamOperationDraft } from "@agentdesk/shared";
@@ -44,16 +45,18 @@ export function TeamPage() {
   );
 }
 
-function TeamWorkspace({
+export function TeamWorkspace({
+  memoryOnly,
   identities,
   initialView,
   change,
 }: {
+  memoryOnly?: boolean;
   identities: TeamSession[];
   initialView: TeamProjectView;
   change: (next?: TeamSession, tab?: TeamProjectView) => void;
 }) {
-  const search = useSearch({ from: "/team" });
+  const search = useSearch({ from: "/team", shouldThrow: false }) ?? {};
   const teamHost = isTeamHost();
   const setup = teamHost ? TeamProjectSetupCode.safeParse(search.setup).data : undefined;
   const navigate = useNavigate();
@@ -94,7 +97,13 @@ function TeamWorkspace({
     setModal("share");
   };
   const revoked = connection === "revoked";
-  const data = revoked ? undefined : detail.data;
+  const { data, canManageKnowledge, panel, back } = useTeamMemoryEntry({
+    session,
+    detail,
+    revoked,
+    memoryOnly,
+    view,
+  });
   const discussion = useTeamDiscussion(
     session?.token,
     detail.refetch,
@@ -103,10 +112,7 @@ function TeamWorkspace({
   );
   const taskSource = data?.messages.find((message) => message.id === taskSourceId);
   const owner = data?.me.role === "owner";
-  const canManageKnowledge = !!data && teamCan(data.room, data.me, "knowledge");
-  useEffect(() => {
-    if (data && tab === "knowledge" && !canManageKnowledge) setTab("access");
-  }, [data, tab, canManageKnowledge, setTab]);
+  if (panel) return panel;
   const focused = !!session && (tab === "command" || !!consoleTab);
   const error = revoked
     ? new TeamHttpError(403)
@@ -153,6 +159,7 @@ function TeamWorkspace({
   const studio = isStudioTab(tab);
   const content = session ? (
     <>
+      {back}
       {!studio && !focused && (
         <TeamRoomHeader
           room={data?.room ?? session.room}
@@ -220,6 +227,7 @@ function TeamWorkspace({
       )}
       {data && canManageKnowledge && tab === "knowledge" && (
         <TeamKnowledgePanel
+          restore={view.memory}
           team={data}
           locateMessage={locateMessage}
           initialDraft={knowledgeDraft}
