@@ -123,3 +123,42 @@ export const TeamAutomationsOverview = z.object({
   runs: z.array(TeamSopRun),
 });
 export type TeamAutomationsOverview = z.infer<typeof TeamAutomationsOverview>;
+
+// Chat receipts identify a run, never carry archive contents or approval authority.
+export const TeamSopChatReceipt = z.strictObject({
+  runId: z.uuid(),
+  revision: z.int().positive(),
+  status: TeamSopStatus,
+  done: z.int().min(0).max(3),
+});
+export type TeamSopChatReceipt = z.infer<typeof TeamSopChatReceipt>;
+export const TeamSopLessonReview = TeamSopDecision.extend({
+  receiptId: z.uuid(),
+  action: z.enum(["approve", "dismiss"]),
+});
+export type TeamSopLessonReview = z.infer<typeof TeamSopLessonReview>;
+const lessonState = z.enum(["pending", "approved", "dismissed", "withdrawn", "inactive"]);
+export const TeamSopLesson = z.strictObject({
+  runId: z.uuid(),
+  revision: z.int().positive(),
+  receiptId: z.uuid(),
+  title: Text.max(120),
+  // Approved corrections share the existing experience-change content limit.
+  content: Text.max(4000),
+  status: lessonState,
+  entryId: Id.optional(),
+});
+export type TeamSopLesson = z.infer<typeof TeamSopLesson>;
+export const TeamSopReceiptIndex = z.strictObject({
+  roomId: Id,
+  items: z.array(
+    z.strictObject({
+      runId: z.uuid(),
+      revision: z.int().positive(),
+      expired: z.boolean(),
+      lessonStatus: lessonState.optional(),
+      entryId: Id.optional(),
+    }),
+  ),
+});
+export type TeamSopReceiptIndex = z.infer<typeof TeamSopReceiptIndex>;

@@ -11,10 +11,13 @@ import {
   TeamChatWorkflowTemplate,
 } from "./team-chat-workflow";
 export * from "./team-chat-workflow";
+import { TeamSopChatReceipt } from "./team-automation";
 import { TeamImportStage } from "./team-import";
 const Id = z.string().min(1).max(128);
 const Text = z.string().trim().min(1);
 export const TeamMessageContentLimit = 12000;
+// Strict room readers predating SOP cards accept only the original text messages.
+export const teamSopReceiptsQuery = "sopReceipts";
 export const TeamMessageInput = z.strictObject({
   requestId: Id,
   content: Text.max(TeamMessageContentLimit),
@@ -53,6 +56,7 @@ export const TeamMessage = TeamMessageInput.omit({ requestId: true }).extend({
   taskId: z.uuid().optional(),
   deliveryReview: deliveryReview.optional(),
   reviewedDiff: TeamReviewedDiff.optional(),
+  sopReceipt: TeamSopChatReceipt.optional(),
   importReceipt: z
     .object({
       id: z.uuid(),

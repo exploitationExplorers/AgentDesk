@@ -2,6 +2,7 @@ import { z } from "zod";
 import { TeamRevision, TeamTask } from "./team";
 
 export const teamExperienceSourcePrefix = "agentdesk:development/";
+export const teamSopSourcePrefix = teamExperienceSourcePrefix + "sop/";
 const delivery = z.strictObject({
   taskId: TeamTask.shape.id,
   attempt: z.int().positive(),
