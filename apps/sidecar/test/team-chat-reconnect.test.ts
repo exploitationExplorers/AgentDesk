@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { teamChatListening, TeamInboxPage } from "@agentdesk/shared";
+import { TeamChatListenerInput, teamChatListening, TeamInboxPage } from "@agentdesk/shared";
 import { getRequestListener } from "@hono/node-server";
 import { expect, it } from "vite-plus/test";
 import { openDatabase } from "../src/db/client";
@@ -15,7 +15,11 @@ import { createTeamApp } from "../src/team-app";
 
 const bundle = process.env.AGENTDESK_TEST_TEAM_CLIENT;
 const longSleep = process.env.AGENTDESK_TEST_CHAT_SLEEP === "1";
-async function until(check: () => Promise<boolean> | boolean, label: string, limit = 20000) {
+async function until(
+  check: () => Promise<boolean> | boolean,
+  label: string,
+  limit = longSleep ? 45000 : 20000,
+) {
   const end = Date.now() + limit;
   while (Date.now() < end) {
     if (await check()) return;
@@ -27,7 +31,7 @@ const worker = `
 const fs=require("node:fs");
 const {message}=JSON.parse(fs.readFileSync(0,"utf8"));
 fs.appendFileSync(process.argv[2],message.id+" "+process.pid+"\\n");
-if(message.content==="hold")setTimeout(()=>console.log("too late"),45000);
+if(message.content==="hold")setTimeout(()=>console.log("too late"),75000);
 else console.log("received "+message.seq);
 `;
 
@@ -44,6 +48,7 @@ it.skipIf(process.platform === "win32")(
       requestsWhileDown = 0,
       streams = 0;
     let replyRequests = 0;
+    const resumed: string[] = [];
     let loseInbox = true,
       loseReceipt = true;
     const server = createServer(
@@ -57,7 +62,14 @@ it.skipIf(process.platform === "win32")(
           env.incoming.destroy();
           return new Response(null, { status: 503 });
         }
+        const listener = req.url.endsWith("/chat/listener")
+          ? TeamChatListenerInput.parse(await req.clone().json())
+          : undefined;
         const response = await app.fetch(req);
+        if (response.ok && listener?.action === "resume") {
+          resumed.push(listener.requestId);
+          if (resumed.length === 1) env.incoming.socket.destroy();
+        }
         if (req.url.endsWith("/chat/events")) streams++;
         if (response.ok && loseInbox && req.url.endsWith("/chat/inbox")) {
           const page = TeamInboxPage.parse(await response.clone().json());
@@ -137,7 +149,6 @@ it.skipIf(process.platform === "win32")(
         };
         return {
           id,
-          launch,
           child: launch(),
           calls: () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []),
         };
@@ -160,6 +171,12 @@ it.skipIf(process.platform === "win32")(
       const missed = await Promise.all(
         Array.from({ length: longSleep ? 20 : 5 }, (_, i) => send("broadcast " + i)),
       );
+      if (longSleep) {
+        await delay(36000);
+        expect((await detail()).me.connections?.filter((c) => teamChatListening(c))).toHaveLength(
+          0,
+        );
+      }
       offline = false;
       await until(() => streams >= initialStreams + 2, "both SSE reconnects");
       await until(async () => {
@@ -168,6 +185,27 @@ it.skipIf(process.platform === "win32")(
           (m) => snapshot.messages.filter((r) => r.replyToId === m.id).length === 2,
         );
       }, "broadcast backlog");
+      if (longSleep) {
+        expect(resumed).toHaveLength(3);
+        expect(new Set(resumed).size).toBe(2);
+      }
+      const holdProvider = async () => {
+        const { id } = await send("hold", a.id);
+        const call = () => a.calls().find((line) => line.startsWith(id + " "));
+        await until(() => !!call(), "provider started");
+        const pid = Number(call()!.split(" ")[1]);
+        const terminated = () =>
+          until(() => {
+            try {
+              process.kill(pid, 0);
+              return false;
+            } catch (error) {
+              return error instanceof Error && "code" in error && error.code === "ESRCH";
+            }
+          }, "provider terminated");
+        return { id, terminated };
+      };
+      const interrupted = longSleep ? await holdProvider() : undefined;
       a.child.kill("SIGSTOP");
       const asleep = await send("during suspension");
       await until(() => delivered(asleep.id, 1), "independent delivery");
@@ -176,33 +214,20 @@ it.skipIf(process.platform === "win32")(
         expect(await online()).toBe(false);
       }
       a.child.kill("SIGCONT");
-      if (longSleep) {
-        await until(() => a.child.exitCode !== null, "expired listener exits");
-        expect(await delivered(asleep.id, 1)).toBe(true);
-        a.child = a.launch();
-      }
       await until(() => delivered(asleep.id, 2), "resumed catch-up");
-      const hold = await send("hold", a.id);
-      await until(
-        () => a.calls().some((line) => line.startsWith(hold.id + " ")),
-        "provider started",
-      );
-      const pid = Number(
-        a
-          .calls()
-          .find((line) => line.startsWith(hold.id + " "))!
-          .split(" ")[1],
-      );
+      expect(a.child.exitCode).toBeNull();
+      expect(await online()).toBe(true);
+      expect(resumed).toHaveLength(longSleep ? 4 : 0);
+      if (interrupted) {
+        await interrupted.terminated();
+        expect(await delivered(interrupted.id, 0)).toBe(true);
+        const task = (await detail()).messages.find((m) => m.id === interrupted.id);
+        expect(task?.deliveries?.[0]?.status).toBe("failed");
+      }
+      const hold = await holdProvider();
       await service.connections.revoke(human, a.id);
       await until(() => a.child.exitCode !== null, "revocation exits");
-      await until(() => {
-        try {
-          process.kill(pid, 0);
-          return false;
-        } catch (error) {
-          return error instanceof Error && "code" in error && error.code === "ESRCH";
-        }
-      }, "provider terminated");
+      await hold.terminated();
       const last = await send("still authorized", b.id);
       await until(() => delivered(last.id, 1), "surviving listener");
       expect(await delivered(hold.id, 0)).toBe(true);
@@ -212,7 +237,9 @@ it.skipIf(process.platform === "win32")(
           .calls()
           .map((l) => l.split(" ")[0])
           .sort(),
-      ).toEqual([first.id, ...ids, asleep.id, hold.id].sort());
+      ).toEqual(
+        [first.id, ...ids, ...(interrupted ? [interrupted.id] : []), asleep.id, hold.id].sort(),
+      );
       expect(
         b
           .calls()
@@ -246,5 +273,5 @@ it.skipIf(process.platform === "win32")(
       rmSync(root, { recursive: true, force: true });
     }
   },
-  longSleep ? 130000 : 85000,
+  longSleep ? 190000 : 85000,
 );
