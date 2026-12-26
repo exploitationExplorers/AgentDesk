@@ -38,11 +38,23 @@ export const TeamChatListenerInput = z.discriminatedUnion("action", [
   z.strictObject({
     ...InboxScope,
     connectionId: z.uuid(),
+    action: z.literal("resume"),
+    listenerId: z.uuid(),
+    requestId: z.uuid(),
+    after: z.int().nonnegative(),
+  }),
+  z.strictObject({
+    ...InboxScope,
+    connectionId: z.uuid(),
     action: z.literal("stop"),
     listenerId: z.uuid(),
   }),
 ]);
+export type TeamChatListenerInput = z.infer<typeof TeamChatListenerInput>;
 export const TeamChatListenerResult = z.strictObject({ listenerId: z.uuid() });
+export const TeamChatListenerExpired = z.object({
+  error: z.object({ code: z.literal("CONFLICT"), message: z.literal("TEAM_LISTENER_EXPIRED") }),
+});
 
 export function teamChatListening(connection: TeamAgentConnection, now = Date.now()) {
   return (
