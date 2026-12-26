@@ -25,9 +25,11 @@ import { memoryTimeline } from "./team-memory-timeline";
 import { TeamExperience, type StoredDecision } from "./team-experience";
 import { reviewedContext, reviewedMemory } from "./team-memory";
 import type { TeamMemoryIndex } from "./team-memory-index";
-import { ProjectKnowledgeService } from "./project-knowledge";
+import { roomKnowledge, sopEntry, sopReader } from "./team-knowledge-store";
+import { SopLessons } from "./team-sop-lesson";
+import type { ProjectKnowledgeService } from "./project-knowledge";
 import { fetchTeamOpenApiSummary } from "./team-openapi-fetch";
-import type { AsyncDocumentRepository } from "./storage/async-ports";
+import type { TeamDocuments } from "./team-knowledge-store";
 import type { TeamActor, RoomRecord } from "./team-room-record";
 import { requireCapability } from "./team-access";
 import { readTaskKnowledge, type AuthorizeTaskContext } from "./team-task-context";
@@ -39,9 +41,7 @@ export class TeamKnowledge {
   readonly atlas: TeamAtlasService;
   constructor(
     private readonly business: BusinessDatabase,
-    private readonly documents: <T extends { id: string }>(
-      name: string,
-    ) => AsyncDocumentRepository<T>,
+    private readonly documents: TeamDocuments,
     private readonly authorize: (
       actor: TeamActor,
       action: "knowledge" | "plan" | "approve",
@@ -52,7 +52,7 @@ export class TeamKnowledge {
   }
 
   list(actor: TeamActor) {
-    return this.manage(actor, (knowledge, roomId) => knowledge.list(roomId));
+    return this.manage(actor, (knowledge, roomId) => knowledge.list(roomId), "memory");
   }
 
   // Called inside the chat transaction after checking both members and the pinned connection.
@@ -80,16 +80,14 @@ export class TeamKnowledge {
       actor,
       async (knowledge, roomId, record) => {
         requireCapability(record, actor.memberId, "knowledge");
-        const decision = await this.documents<StoredDecision>(`team_experience:${roomId}`).get(
-          taskId,
-        );
+        const decisions = this.documents<StoredDecision>("team_experience:" + roomId);
         return memoryTimeline(
           record,
           taskId,
           query,
           this.deliveryArchive(roomId),
           knowledge,
-          decision ?? undefined,
+          await decisions.get(taskId),
         );
       },
       "approve",
@@ -98,14 +96,18 @@ export class TeamKnowledge {
 
   async graph(actor: TeamActor, input: unknown) {
     const query = TeamMemoryGraphQuery.parse(input);
-    const snapshot = await this.manage(actor, async (knowledge, roomId, record) => ({
-      roomId,
-      reviewed: query.asOf
-        ? await historicalTeamMemory(knowledge, roomId, query.environment, query.asOf)
-        : await reviewedMemory(knowledge, roomId, query.environment),
-      tasks: record.tasks,
-      history: query.asOf ? await this.deliveryArchive(roomId).approved(query) : [],
-    }));
+    const snapshot = await this.manage(
+      actor,
+      async (knowledge, roomId, record) => ({
+        roomId,
+        reviewed: query.asOf
+          ? await historicalTeamMemory(knowledge, roomId, query.environment, query.asOf)
+          : await reviewedMemory(knowledge, roomId, query.environment),
+        tasks: record.tasks,
+        history: query.asOf ? await this.deliveryArchive(roomId).approved(query) : [],
+      }),
+      "memory",
+    );
     return projectTeamMemoryGraph(
       snapshot.roomId,
       query,
@@ -194,8 +196,11 @@ export class TeamKnowledge {
   }
 
   changes(actor: TeamActor, raw?: unknown) {
-    return this.manage(actor, (knowledge, _, record) =>
-      new ExperienceChanges(record, knowledge, this.documents).access(actor, raw),
+    return this.manage(
+      actor,
+      (knowledge, _, record) =>
+        new ExperienceChanges(record, knowledge, this.documents).access(actor, raw),
+      "memory",
     );
   }
   create(actor: TeamActor, input: unknown) {
@@ -294,30 +299,28 @@ export class TeamKnowledge {
       roomId: string,
       record: RoomRecord,
     ) => Promise<T>,
-    action: "knowledge" | "plan" | "approve" = "knowledge",
+    action: "knowledge" | "plan" | "approve" | "memory" = "knowledge",
   ) {
     return this.business
       .transaction(async () => {
         if (actor.deviceId) {
           throw new AppError(ErrorCode.Forbidden, "Manage team knowledge from a browser session");
         }
-        const record = await this.authorize(actor, action);
-        return operation(this.forRoom(record.id), record.id, record);
+        const record = await this.authorize(actor, action === "memory" ? "knowledge" : action);
+        const withSop = action === "memory" && sopReader(record, actor);
+        return operation(this.forRoom(record.id, withSop), record.id, record);
       })
       .immediate();
   }
 
-  private forRoom(roomId: string) {
-    // The server resolves the room before opening a collection, independently of local projects.
-    const transaction = <T>(action: () => Promise<T>) =>
-      this.business.transaction(action).immediate();
-    return new ProjectKnowledgeService(
-      async (projectId) => {
-        if (projectId !== roomId) throw new AppError(ErrorCode.NotFound, "Team project not found");
-      },
-      this.documents(`team_knowledge:${roomId}`),
-      { transaction },
-      this.documents(`team_knowledge_conflicts:${roomId}`),
-    );
+  private forRoom(id: string, includeSop = false) {
+    return roomKnowledge(this.business, this.documents, id, includeSop);
+  }
+  sopLessons(id: string) {
+    return new SopLessons(this.forRoom(id, true), this.documents("team_sop_decisions:" + id));
+  }
+  async sopMaterials(id: string) {
+    const { eligible } = await reviewedMemory(this.forRoom(id, true), id, "development");
+    return eligible.filter(sopEntry);
   }
 }

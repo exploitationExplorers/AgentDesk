@@ -9,6 +9,20 @@ export function teamAutomationRoutes(automations: TeamAutomations) {
 
   app.get("/", async (c) => c.json(await automations.overview(c.get("actor"))));
 
+  app.get("/receipts", async (c) => c.json(await automations.receipts(c.get("actor"))));
+  app.get("/runs/:id/lesson", async (c) =>
+    c.json(await automations.lesson(c.get("actor"), z.uuid().parse(c.req.param("id")))),
+  );
+  app.post("/runs/:id/lesson", async (c) =>
+    c.json(
+      await automations.lesson(
+        c.get("actor"),
+        z.uuid().parse(c.req.param("id")),
+        await c.req.json(),
+      ),
+    ),
+  );
+
   app.post("/playbooks", async (c) =>
     c.json(await automations.createPlaybook(c.get("actor"), await c.req.json()), 201),
   );

@@ -9,6 +9,7 @@ import {
   TeamSopRun,
   TeamSopStart,
   teamExecutionText,
+  teamCan,
   type TeamSopPlaybook,
 } from "@agentdesk/shared";
 import type { AsyncDocumentRepository } from "./storage/async-ports";
@@ -56,6 +57,31 @@ export class TeamAutomations {
       false,
     );
     return TeamAutomationsOverview.parse({ ...snapshot, compute });
+  }
+
+  receipts(actor: TeamActor) {
+    return this.transaction(
+      actor,
+      ({ state, room, me }) =>
+        this.team.knowledge
+          .sopLessons(state.id)
+          .index(
+            state,
+            me.role === "owner" && teamCan(room.room, me, "knowledge") ? me.id : undefined,
+          ),
+      false,
+    );
+  }
+
+  lesson(actor: TeamActor, id: string, raw?: unknown) {
+    return this.transaction(
+      actor,
+      ({ state, room, me }) => {
+        if (me.role !== "owner" || !teamCan(room.room, me, "knowledge")) denied();
+        return this.team.knowledge.sopLessons(state.id).access(state, me.id, id, raw);
+      },
+      false,
+    );
   }
 
   async createPlaybook(actor: TeamActor, raw: unknown) {
