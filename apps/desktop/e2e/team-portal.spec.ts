@@ -118,6 +118,11 @@ test("a project owner and an invited member enter separate standalone sessions",
     await page.reload();
     await expect(page.locator(".team-console")).toBeVisible();
     await shot(page, "control");
+    await btn(page, "品牌排序").click();
+    await expect(page.locator(".rank-entry")).toContainText("当前项目尚未启用测试品牌排序连接器");
+    await expect(btn(page, "查询目录并预览")).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".rank-entry")).toBeHidden();
     await btn(page, "智能分工").click();
     const assignments = page.locator(".dispatch-layout");
     await expect(assignments).toContainText("暂无可用的知识监听连接");

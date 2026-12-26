@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { BrandRankPanel } from "./BrandRankPanel";
+import { teamCan } from "@agentdesk/shared";
 import { Dialog } from "@agentdesk/ui";
 import { suggest } from "./dispatch-plan";
 import { DispatchBatchEditor } from "./DispatchBatchEditor";
@@ -23,6 +25,9 @@ export function TeamDispatchPanel(props: Props) {
       <button className="btn-ghost" onClick={() => setOpen(true)}>
         {t("dispatch.open")}
       </button>
+      {teamCan(props.team.room, props.team.me, "testOrder") && (
+        <BrandRankPanel team={props.team} token={props.token} />
+      )}
       {open && (
         <Dialog
           open

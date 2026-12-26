@@ -1,0 +1,106 @@
+.rank-shift,
+.rank-shift div,
+.rank-shift small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rank-shift {
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background:
+    linear-gradient(#2ef, #08c) 0/3px 100% no-repeat,
+    linear-gradient(135deg, #035c, #0796);
+  border: 1px solid #3bf7;
+  backdrop-filter: blur(12px);
+  box-shadow:
+    inset 6px 0 12px #3bf6,
+    0 6px 16px #08c4;
+  color: #dff;
+  white-space: nowrap;
+}
+.rank-shift svg {
+  flex: none;
+  color: #3bf;
+}
+.rank-shift div {
+  flex: 1 1 9em;
+  min-width: 0;
+}
+.rank-shift b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rank-shift span {
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: #2ef3;
+  color: #7ef;
+  flex: none;
+}
+.rank-shift small {
+  margin-left: auto;
+}
+.rank-shift small b {
+  color: #2ef;
+}
+.rank-shift .up {
+  color: #3d9;
+}
+.rank-shift .down {
+  color: #fb4;
+}
+
+.rank-entry,
+.rank-card,
+.rank-agents:not(:empty) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.rank-entry input {
+  background: #001524af;
+  padding: 12px;
+  border: 1px solid #6ed5fa65;
+  border-radius: 12px;
+  width: 100%;
+}
+.rank-card {
+  border-radius: 18px;
+  padding: 14px;
+  border: 1px solid #a1eaff36;
+  background: linear-gradient(140deg, #0774a01f, #0c37493d);
+}
+.rank-card header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rank-card header b {
+  color: #8deaff;
+}
+.rank-card .dispatch-row {
+  flex-wrap: wrap;
+}
+.rank-result {
+  padding: 10px;
+  border-radius: 12px;
+  background: #001622a6;
+  line-height: 1.6;
+}
+.rank-result b {
+  color: #82deff;
+  font-size: 12px;
+}
+.rank-agents select {
+  font-size: 12px;
+}
+.rank-entry .rank-shift {
+  margin-top: 10px;
+}
+.team-console .hdr-actions:has(.rank-launch) {
+  flex-wrap: wrap;
+}
