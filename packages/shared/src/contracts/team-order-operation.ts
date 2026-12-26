@@ -30,6 +30,7 @@ export const TeamOrderConnectorSummary = z.object({
   direction: TeamOrderDirection,
   orderField: z.string().trim().min(1).max(80),
   writable: z.boolean(),
+  brandRank: z.boolean().optional(),
   supportsConditionalWrite: z.boolean().optional(),
   restoreOrder: z.boolean(),
   // Optional hint describing whether the upstream endpoint submits additional fields.
@@ -76,6 +77,13 @@ export const TeamOrderBlockReason = z.enum([
 ]);
 export type TeamOrderBlockReason = z.infer<typeof TeamOrderBlockReason>;
 
+export const BrandRankRequest = z.strictObject({ instruction: z.string().trim().min(1).max(200) });
+export const BrandRankPin = BrandRankRequest.extend({
+  position: z.int().positive(),
+  snapshot: z.string().regex(/^[a-f0-9]{64}$/),
+});
+export type BrandRankPin = z.infer<typeof BrandRankPin>;
+
 export const TeamOrderPreviewDetail = z.object({
   environment: TeamOperationEnvironment,
   connectorName: z.string().trim().min(1).max(100),
@@ -83,6 +91,7 @@ export const TeamOrderPreviewDetail = z.object({
   direction: TeamOrderDirection,
   orderField: z.string().trim().min(1).max(80),
   placement: TeamOrderPlacement,
+  rank: BrandRankPin.optional(),
   target: TeamOrderRecordCandidate,
   anchor: TeamOrderRecordCandidate,
   beforePosition: z.number().int().positive(),

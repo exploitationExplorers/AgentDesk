@@ -5,6 +5,7 @@ import {
   TeamOperationEnvironment,
   TeamOrderConnectorSummary,
   TeamOrderPlacement,
+  BrandRankPin,
   TeamOrderPreviewDetail,
   TeamOrderReadbackSummary,
   TeamOrderRecordId,
@@ -56,6 +57,7 @@ export const TeamOperationInput = z.discriminatedUnion("tool", [
     targetId: TeamOrderRecordId,
     anchorId: TeamOrderRecordId,
     placement: TeamOrderPlacement,
+    rank: BrandRankPin.optional(),
   }),
 ]);
 export type TeamOperationInput = z.infer<typeof TeamOperationInput>;

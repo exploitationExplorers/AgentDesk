@@ -17,7 +17,20 @@ export const DispatchBatch = z.strictObject({
   lanes: z.array(z.array(z.uuid()).min(1).max(3)).min(2).max(4),
 });
 export type DispatchBatch = z.infer<typeof DispatchBatch>;
+export const RankAssessment = z.strictObject({
+  operationId: z.uuid(),
+  stage: z.enum(["proposal", "readback"]),
+  runId: z.uuid(),
+});
+export type RankAssessment = z.infer<typeof RankAssessment>;
 export const DispatchAction = z.discriminatedUnion("action", [
+  RankAssessment.omit({ runId: true }).extend({
+    action: z.literal("rankCheck"),
+    requestId: z.uuid(),
+    connectionId: z.uuid(),
+    evidence: pin,
+    language: z.enum(["en", "zh-CN"]),
+  }),
   z.strictObject({
     action: z.literal("batch"),
     requestId: z.uuid(),
@@ -92,3 +105,8 @@ export const DispatchOverview = DispatchBoard.extend({
   batches: DispatchBatch.array().default([]),
 });
 export type DispatchOverview = z.infer<typeof DispatchOverview>;
+
+export const RankReviewBoard = DispatchBoard.extend({
+  assessments: RankAssessment.array().default([]),
+});
+export type RankReviewBoard = z.infer<typeof RankReviewBoard>;
