@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { TeamBusinessRole } from "./team-access";
 import { TeamMember, TeamSession } from "./team";
-import { TeamAccountProjectInput } from "./team-project-setup";
+import { TeamAccountProjectInput, TeamProjectSetupCode } from "./team-project-setup";
 
 const Username = z
   .string()
@@ -99,3 +99,16 @@ export const TeamAccountResetPasswordResult = z.object({
   initialPassword: z.string().min(8),
 });
 export type TeamAccountResetPasswordResult = z.infer<typeof TeamAccountResetPasswordResult>;
+
+export const TeamAccountSetupInput = TeamAccountRegisterCreateInput.extend({
+  mode: z.literal("setup"),
+  code: TeamProjectSetupCode,
+});
+export const TeamPortalInput = z.discriminatedUnion("mode", [
+  TeamAccountSetupInput,
+  TeamAccountRegisterInviteInput.extend({ inviteCode: TeamProjectSetupCode }),
+  TeamAccountLoginInput.extend({ mode: z.literal("login") }),
+]);
+export type TeamPortalInput = z.infer<typeof TeamPortalInput>;
+export const TeamPortalAccess = TeamAccountAuthResult.omit({ accountToken: true });
+export type TeamPortalAccess = z.infer<typeof TeamPortalAccess>;
