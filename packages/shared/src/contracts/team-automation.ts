@@ -15,9 +15,53 @@ export type TeamComputeStatus = z.infer<typeof TeamComputeStatus>;
 export const TeamSopGate = z.enum(["auto", "pause_confirm", "owner_approval"]);
 export type TeamSopGate = z.infer<typeof TeamSopGate>;
 
+export const TeamSopTool = z.enum(["archive.inspect", "archive.review", "archive.report"]);
+export const TeamSopStatus = z.enum([
+  "waiting_input",
+  "running",
+  "interrupted",
+  "paused",
+  "completed",
+  "failed",
+  "cancelled",
+  "rehearsal",
+]);
+export const TeamSopToggle = z.strictObject({ enabled: z.boolean() });
+export const TeamSopStart = z.strictObject({ requestId: z.uuid() });
+export const TeamSopDecision = TeamSopStart.extend({ revision: z.int().nonnegative() });
+export type TeamSopDecision = z.infer<typeof TeamSopDecision>;
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const count = z.int().nonnegative().max(5000);
+export const TeamSopEvidence = z.strictObject({
+  digest,
+  rows: z.int().positive().max(5000),
+  images: count,
+  fixes: count,
+  warnings: count,
+  duplicates: count,
+  formulas: count,
+  cells: z
+    .array(
+      z
+        .string()
+        .max(32)
+        .regex(/^[A-Z]{1,3}[1-9]\d{0,6}(?: · [A-Z]{1,3}[1-9]\d{0,6})?$/),
+    )
+    .max(8),
+});
+export type TeamSopEvidence = z.infer<typeof TeamSopEvidence>;
+export const TeamSopReceipt = z.strictObject({
+  id: z.uuid(),
+  step: z.int().min(0).max(2),
+  tool: TeamSopTool,
+  at: z.iso.datetime(),
+  by: Id,
+  digest,
+});
 export const TeamSopStepInput = z.strictObject({
   title: Text.max(160),
   gate: TeamSopGate.default("auto"),
+  tool: TeamSopTool.optional(),
 });
 export type TeamSopStepInput = z.infer<typeof TeamSopStepInput>;
 
@@ -39,7 +83,7 @@ export const TeamSopPlaybook = TeamSopPlaybookInput.extend({
   createdBy: Id,
   createdAt: z.string(),
   lastRunAt: z.string().optional(),
-  lastRunStatus: z.enum(["paused", "completed", "cancelled"]).optional(),
+  lastRunStatus: TeamSopStatus.optional(),
 });
 export type TeamSopPlaybook = z.infer<typeof TeamSopPlaybook>;
 
