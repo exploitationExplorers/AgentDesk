@@ -6,6 +6,7 @@ import { MessagesSquare, History, ArrowUpRight, Radio } from "lucide-react";
 import {
   TeamMemoryTimeline,
   teamExperienceSourcePrefix,
+  teamSopSourcePrefix,
   type TeamDetail,
   type TeamMemoryGraph,
   type TeamMemoryGraphNode,
@@ -80,7 +81,18 @@ export function TeamMemorySpace({
   const node = nodes.find((n) => n.id === selectedId);
   const owner = team.me.role === "owner";
 
-  const taskId = owner ? (origin(node) ?? (asOf ? track?.taskId : undefined)) : undefined;
+  const sop = node?.kind === "experience" && node.source.startsWith(teamSopSourcePrefix);
+  const receipt =
+    sop &&
+    !asOf &&
+    team.messages.findLast(
+      (m) =>
+        m.authorKind === "system" &&
+        m.roomId === roomId &&
+        m.sopReceipt?.status === "completed" &&
+        teamSopSourcePrefix + m.sopReceipt.runId === node.source,
+    );
+  const taskId = owner && !sop ? (origin(node) ?? (asOf ? track?.taskId : undefined)) : undefined;
   const timeline = useQuery({
     queryKey: [
       "team",
@@ -320,9 +332,22 @@ export function TeamMemorySpace({
             onReplayBeforeReview={before}
             onClose={() => choose()}
           >
-            {!asOf && owner && environment === "development" && node.kind === "experience" && (
-              <ActiveSources team={team} token={token} node={node} />
+            {receipt && (
+              <button
+                type="button"
+                data-testid="sop-origin"
+                className="flux-action flex items-center justify-center gap-2"
+                onClick={() => locateMessage(receipt.id)}
+              >
+                <MessagesSquare size={15} />
+                {t("automations.lessons.origin")}
+              </button>
             )}
+            {!sop &&
+              !asOf &&
+              owner &&
+              environment === "development" &&
+              node.kind === "experience" && <ActiveSources team={team} token={token} node={node} />}
             {!asOf && environment === "development" && node.kind === "experience" && (
               <ExperienceImpactButton
                 team={team}

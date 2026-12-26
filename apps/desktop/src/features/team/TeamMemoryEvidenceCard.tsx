@@ -1,6 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, History, Link2, X } from "lucide-react";
-import type { TeamMemoryGraphEdge, TeamMemoryGraphNode } from "@agentdesk/shared";
+import {
+  teamSopSourcePrefix,
+  type TeamMemoryGraphEdge,
+  type TeamMemoryGraphNode,
+} from "@agentdesk/shared";
 
 interface TeamMemoryEvidenceCardProps {
   children?: React.ReactNode;
@@ -46,6 +50,7 @@ export function TeamMemoryEvidenceCard({
   onClose,
 }: TeamMemoryEvidenceCardProps) {
   const { t, i18n } = useTranslation("team");
+  const sop = node.kind === "experience" && node.source.startsWith(teamSopSourcePrefix);
   const displayLocale = i18n.resolvedLanguage || i18n.language;
   const nodeMap = new Map(nodes.map((item) => [item.id, item]));
   const linked = edges.filter((edge) => edge.from === node.id || edge.to === node.id);
@@ -65,7 +70,7 @@ export function TeamMemoryEvidenceCard({
           <span
             className={`rounded-md border px-2 py-0.5 text-[10px] font-medium ${KIND_BADGE[node.kind]}`}
           >
-            {t(`memoryGraph.kinds.${node.kind}`)}
+            {sop ? t("automations.lessons.experience") : t(`memoryGraph.kinds.${node.kind}`)}
           </span>
           {isHistorical && (
             <span className="rounded-md border border-amber-400/40 bg-amber-500/12 px-1.5 py-0.5 text-[10px] text-amber-200">
@@ -105,7 +110,10 @@ export function TeamMemoryEvidenceCard({
         <div className="rounded-lg border border-white/10 bg-white/[0.03] p-2">
           <span className="block text-[10px] text-slate-400">{t("memoryGraph.source")}</span>
           <strong className="block break-all font-mono text-[10.5px] text-slate-100">
-            {node.source}
+            {sop
+              ? "SOP · " +
+                node.source.slice(teamSopSourcePrefix.length, teamSopSourcePrefix.length + 8)
+              : node.source}
           </strong>
         </div>
         <div className="rounded-lg border border-white/10 bg-white/[0.03] p-2">

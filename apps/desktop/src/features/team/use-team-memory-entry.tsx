@@ -48,6 +48,7 @@ export function useTeamMemoryEntry({ session, detail, revoked, memoryOnly, view 
       );
     return (
       <TeamMemoryGraph
+        key={[data.room.id, data.me.id, data.room.access?.revision].join(":")}
         team={data}
         token={session.token}
         memberId={data.me.id}
