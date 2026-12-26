@@ -26,6 +26,7 @@ const ROUTE_TITLE_KEY = {
   dashboard: "navigation.home",
   inbox: "navigation.inbox",
   collaboration: "navigation.collaboration",
+  memory: "navigation.memory",
   team: "navigation.collaboration",
   home: "navigation.bot",
   code: "navigation.code",

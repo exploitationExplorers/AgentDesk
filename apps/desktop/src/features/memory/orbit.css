@@ -1,0 +1,194 @@
+.orbit-space {
+  height: 100%;
+  padding: 12px;
+  overflow-y: auto;
+  color: #e6f7ff;
+  background: radial-gradient(at 20% 0, #125c7a, #03111c 70%);
+}
+.orbit-head {
+  position: sticky;
+  top: 8px;
+  z-index: 9;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: linear-gradient(#7dd3fc2e, #06b6d414);
+  border: 1px solid #bae6fd4d;
+  box-shadow:
+    inset 0 1px #e0f7ff66,
+    0 8px 22px #02121e66;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+.orbit-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: #a5f3fc;
+}
+.orbit-switch {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 99px;
+  background: #04182670;
+  border: 1px solid #7dd3fc3d;
+}
+.orbit-switch button {
+  border: 0;
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: 0 0;
+  color: #d8f5ffc2;
+  font-size: 13px;
+  cursor: pointer;
+}
+.orbit-switch [aria-pressed="true"] {
+  color: #031826;
+  font-weight: 600;
+  background: linear-gradient(#a5f3fc, #38bdf8);
+  box-shadow: 0 0 12px #22d3ee66;
+}
+.orbit-slot {
+  justify-self: end;
+}
+.orbit-project {
+  max-width: 190px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #06223699;
+  border: 1px solid #7dd3fc47;
+  color: #e0f7ff;
+  font-size: 13px;
+}
+@media (max-width: 1024px) {
+  .orbit-head {
+    grid-template-columns: 1fr auto;
+  }
+  .orbit-switch {
+    grid-column: 1/-1;
+    order: 3;
+    justify-self: center;
+  }
+  .orbit-project {
+    max-width: 156px;
+  }
+}
+.orbit-space > .team-page {
+  height: calc(100% - 80px);
+  min-height: 550px;
+  border-radius: 22px;
+  overflow: hidden;
+}
+.orbit-space > .memory-flux {
+  border-radius: 24px;
+  padding: clamp(10px, 1.5vw, 22px);
+  container: flux / inline-size;
+}
+.orbit-space .orbit-personal .flux-map {
+  height: clamp(440px, calc(100dvh - 220px), 1200px);
+}
+.orbit-space .orbit-personal .flux-proof {
+  max-height: clamp(440px, calc(100dvh - 220px), 1200px);
+}
+
+.orbit-mist a,
+.orbit-mist button {
+  color: #82e7fa;
+  text-decoration: underline;
+}
+.orbit-project {
+  color-scheme: dark;
+}
+@media (max-width: 540px) {
+  .orbit-space {
+    padding: 6px;
+  }
+  .orbit-brand {
+    font-size: 14px;
+  }
+  .orbit-head {
+    padding: 6px;
+  }
+  .orbit-slot {
+    min-width: 0;
+  }
+  .orbit-project {
+    max-width: 135px;
+    font-size: 12px;
+  }
+  .orbit-space .orbit-personal .flux-map {
+    height: 390px;
+  }
+}
+.orbit-mist,
+.orbit-personal .flux-glass {
+  color: #dff;
+  background: linear-gradient(#7df3, #0bd1);
+  border: 1px solid #bef4;
+  box-shadow:
+    inset 0 1px #eff6,
+    0 8px 20px #0126;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+.orbit-mist {
+  max-width: 440px;
+  margin: 24px auto;
+  padding: 36px 20px;
+  border-radius: 18px;
+  text-align: center;
+  font-size: 14px;
+}
+.orbit-personal {
+  position: relative;
+  margin: 8px;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid #bef4;
+  background: radial-gradient(#0794, #0129);
+}
+.orbit-personal .flux-map {
+  width: 100%;
+  height: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .orbit-space * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.orbit-space .studio[data-night] {
+  --ad-brand: #006989;
+  --studio-tint: #ceeff7;
+  --ad-brand-glow: #16b3d822;
+  background: linear-gradient(125deg, #e1f6ff, #c9eeff);
+}
+.orbit-space .studio[data-night="true"] {
+  --ad-brand: #79e6fc;
+  --studio-tint: #16445a;
+  --ad-surface: #092036;
+  --ad-bg: #061b29;
+  --ad-surface-2: #102f4b;
+  background: linear-gradient(125deg, #09273c, #061429);
+}
+.orbit-space .studio .studio-avatar,
+.orbit-space .studio .team-messages .cc-message.mine:not(.team-system) .cc-bubble,
+.orbit-space .studio .team-compose-bottom > button,
+.orbit-space .studio .studio-sections button.studio-connect {
+  background: linear-gradient(145deg, #157ea7, #035673);
+}
+.orbit-space .studio .team-orbit {
+  filter: hue-rotate(-30deg);
+}
+.orbit-space .studio > .lb-backdrop {
+  display: none;
+}

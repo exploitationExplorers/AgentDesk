@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import {
+  BrainCircuit,
   FolderGit2,
   GraduationCap,
   Code2,
@@ -34,6 +35,7 @@ const navigationGroups = [
       { to: "/dashboard", labelKey: "navigation.home", icon: House },
       { to: "/inbox", labelKey: "navigation.inbox", icon: Inbox },
       { to: "/collaboration", labelKey: "navigation.collaboration", icon: UsersRound },
+      { to: "/memory", labelKey: "navigation.memory", icon: BrainCircuit },
       { to: "/", labelKey: "navigation.bot", icon: MessageSquare },
       { to: "/code", labelKey: "navigation.code", icon: Code2 },
       { to: "/session-hub", labelKey: "navigation.sessions", icon: PanelsTopLeft },

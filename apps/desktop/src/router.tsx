@@ -28,6 +28,14 @@ const inboxRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/inbox",
 });
+const memoryRoute =
+  import.meta.env.VITE_AGENTDESK_MODE === "team"
+    ? undefined
+    : createRoute({
+        getParentRoute: () => rootRoute,
+        path: "/memory",
+        component: lazyRouteComponent(() => import("./features/memory/MemoryPage"), "MemoryPage"),
+      });
 const teamRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/team",
@@ -203,6 +211,7 @@ const routeTree = rootRoute.addChildren([
   dashboardRoute,
   inboxRoute,
   teamRoute,
+  ...(memoryRoute ? [memoryRoute] : []),
   collaborationRoute,
   projectsRoute,
   sessionHubRoute,

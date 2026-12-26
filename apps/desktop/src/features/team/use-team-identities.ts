@@ -5,11 +5,11 @@ import type { TeamSession } from "@agentdesk/shared";
 import type { TeamProjectView } from "./TeamProjectTabs";
 import { isTeamHost, readTeamIdentities, storeTeamSessions } from "./team-api";
 
-export function useTeamIdentities() {
+export function useTeamIdentities(index = 0) {
   const client = useQueryClient();
   const [identities, setIdentities] = useState(readTeamIdentities);
   const home = isTeamHost() ? "command" : "chat";
-  const current = identities[0];
+  const current = identities[index];
   const entry = useLocation({ select: (location) => location.state });
   // A navigation hint selects a view only. It must never select a different identity.
   const [view, setView] = useState<TeamProjectView>(() =>
