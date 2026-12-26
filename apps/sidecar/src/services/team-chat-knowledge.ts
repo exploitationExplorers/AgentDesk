@@ -29,6 +29,8 @@ function allowed(record: RoomRecord, message: TeamMessage, id: string) {
     sender &&
     target &&
     teamCan(record.room, sender, "knowledge") &&
+    (!record.chatKnowledge?.[message.id]?.some((pin) => pin.dispatch) ||
+      (teamCan(record.room, sender, "plan") && target.mount?.active !== false)) &&
     teamCan(record.room, target, "knowledge")
   );
 }
@@ -161,7 +163,7 @@ export class ChatKnowledge {
       .reviewedForChat(id)
       .then((entries) => materials(entries, id)));
   }
-  async beforeSave(message: TeamMessage) {
+  async beforeSave(message: TeamMessage, briefId?: string) {
     if (message.knowledgeMode) {
       const id = message.mentionConnectionIds?.[0];
       if (!id || !allowed(this.record, message, id))
@@ -169,15 +171,23 @@ export class ChatKnowledge {
       const query = terms(message.content);
       const summary = message.knowledgeMode === "summary";
       const ranked = (await this.load())
+        .filter(
+          (item) => !briefId || (item.entryId === briefId && item.source.startsWith("atlas/test/")),
+        )
         .map((item) => ({ item, score: rank(item, query, summary) }))
-        .filter((x) => !summary || x.score > 0)
+        .filter((x) => briefId || !summary || x.score > 0)
         .sort((a, b) => b.score - a.score || a.item.entryId.localeCompare(b.item.entryId))
         .slice(0, TeamChatKnowledgeLimit)
         .map((x) => x.item);
       if (!project(message, ranked))
         throw new AppError(ErrorCode.Conflict, "TEAM_CHAT_KNOWLEDGE_EMPTY");
       (this.record.chatKnowledge ??= {})[message.id] = ranked.map(
-        ({ entryId, version, reviewCount }) => ({ entryId, version, reviewCount }),
+        ({ entryId, version, reviewCount }) => ({
+          entryId,
+          version,
+          reviewCount,
+          ...(briefId ? { dispatch: true as const } : {}),
+        }),
       );
     } else if (message.authorConnectionId && message.replyToId) {
       const parent = this.record.messages.find((m) => m.id === message.replyToId);

@@ -95,21 +95,22 @@ export class TeamChatInbox {
   private publish(
     actor: TeamActor,
     create: (record: RoomRecord, member: TeamMember) => ReturnType<typeof postTeamMessage>,
+    briefId?: string,
   ) {
     return this.business
       .transaction(async () => {
         const { record, me } = await this.access(actor);
         const { message, created } = create(record, me);
         if (!created) return message;
-        await new ChatKnowledge(record, this.knowledge).beforeSave(message);
+        await new ChatKnowledge(record, this.knowledge).beforeSave(message, briefId);
         await this.save(record);
         this.business.afterCommit(() => this.notify(record.id));
         return message;
       })
       .immediate();
   }
-  post(actor: TeamActor, input: TeamMessageInput, taskId?: string) {
-    return this.publish(actor, (record) => postTeamMessage(record, actor, input, taskId));
+  post(actor: TeamActor, input: TeamMessageInput, taskId?: string, briefId?: string) {
+    return this.publish(actor, (record) => postTeamMessage(record, actor, input, taskId), briefId);
   }
   reply(actor: TeamActor, raw: unknown) {
     return this.publish(actor, (record, member) => replyTeamInbox(record, member, actor, raw));
