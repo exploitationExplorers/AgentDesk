@@ -1,3 +1,5 @@
+import { cancelSopRecalls } from "./team-sop-recall";
+import { sopEntry } from "./team-knowledge-store";
 import { createHash } from "node:crypto";
 import {
   AppError,
@@ -163,6 +165,10 @@ export class ExperienceChanges {
         if (pending.authorId === memberId && !pending.reviewerId) deny();
         requireCapability(this.record, pending.authorId, "knowledge");
         if (pending.reviewerId) requireCapability(this.record, pending.reviewerId, "knowledge");
+        if (sopEntry(entry)) {
+          requireCapability(this.record, pending.authorId, "testImport");
+          if (pending.reviewerId) requireCapability(this.record, pending.reviewerId, "testImport");
+        }
         const latest = entry.revisions.at(-1)!.version;
         await this.knowledge.revise(roomId, entryId, {
           expectedVersion: latest,
@@ -191,7 +197,9 @@ export class ExperienceChanges {
     }
     if (action === "withdraw" || action === "approve") {
       event.stopped = stopImpacted(this.record, entryId);
-      if (event.stopped.length) await this.documents<RoomRecord>("team_rooms").put(this.record);
+      if (sopEntry(entry)) cancelSopRecalls(this.record, { entryId });
+      if (event.stopped.length || sopEntry(entry))
+        await this.documents<RoomRecord>("team_rooms").put(this.record);
     }
     log.requests.push({ id: requestId, digest });
     log.events.push(event);

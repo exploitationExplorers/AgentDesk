@@ -25,6 +25,7 @@ import {
 } from "./team-chat-deliveries";
 import { postDeliveryOpinion, postTeamMessage } from "./team-discussion";
 import { ChatKnowledge } from "./team-chat-knowledge";
+import { canReadSopAnswers, isSopAnswer } from "./team-sop-recall";
 import type { TeamKnowledge } from "./team-knowledge";
 import { checkScope, readTeamInbox } from "./team-chat-read";
 import { failRule } from "./team-chat-rule";
@@ -86,6 +87,16 @@ export class TeamChatInbox {
     await this.access(actor);
   }
 
+  visibleMessages(record: RoomRecord, actor: TeamActor, purpose?: "planner") {
+    const showAnswers = !purpose && canReadSopAnswers(record, actor);
+    // Filter the snapshot without renumbering it or changing the persistent transcript.
+    return record.messages.filter((message) => {
+      if (!showAnswers && isSopAnswer(record, message)) return false;
+      if (actor.deviceId) return !!message.taskId;
+      return actor.kind !== "agent" || (!message.rule && !message.ruleRootId);
+    });
+  }
+
   constructor(
     private readonly business: BusinessDatabase,
     private readonly access: (actor: TeamActor) => Promise<{ record: RoomRecord; me: TeamMember }>,
@@ -102,7 +113,7 @@ export class TeamChatInbox {
         const { record, me } = await this.access(actor);
         const { message, created } = create(record, me);
         if (!created) return message;
-        await new ChatKnowledge(record, this.knowledge).beforeSave(message, briefId);
+        await new ChatKnowledge(record, this.knowledge).beforeSave(message, actor, briefId);
         await this.save(record);
         this.business.afterCommit(() => this.notify(record.id));
         return message;

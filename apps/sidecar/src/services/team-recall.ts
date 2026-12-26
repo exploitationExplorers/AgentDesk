@@ -5,6 +5,7 @@ import {
   teamCan,
   teamCanRunCode,
   teamExperienceSourcePrefix,
+  teamSopSourcePrefix,
   teamExecutionText,
   type TeamRecallChange,
   type TeamTask,
@@ -14,6 +15,7 @@ import {
 import type { RoomRecord } from "./team-room-record";
 import { blockAssignedTasks } from "./team-task-lease";
 import { safeExperience } from "./team-experience-lessons";
+import { cancelSopRecalls } from "./team-sop-recall";
 
 type Grant = NonNullable<RoomRecord["recall"]>[string];
 function available(record: RoomRecord, memberId: string, id: string) {
@@ -33,7 +35,20 @@ function stale(): never {
   throw new AppError(ErrorCode.Conflict, "TEAM_RECALL_CHANGED");
 }
 
+export function chatRecallRevision(record: RoomRecord, memberId: string, id: string) {
+  const grant = record.recall?.[id];
+  if (
+    grant?.enabled &&
+    grant.memberId === memberId &&
+    Number.isSafeInteger(grant.revision) &&
+    grant.revision > 0 &&
+    available(record, memberId, id)
+  )
+    return grant.revision;
+}
+
 function revoke(record: RoomRecord, id: string, grant: Grant) {
+  cancelSopRecalls(record, { connectionId: id });
   const run = grant.run;
   if (run) {
     const task = record.tasks.find(
@@ -125,7 +140,12 @@ export function startRecall(record: RoomRecord, task: TeamTask) {
 
 function safeSource(entry: ProjectKnowledgeEntry) {
   const rev = entry.revisions.find((r) => r.version === entry.approvedVersion);
-  if (!rev?.source.startsWith(teamExperienceSourcePrefix)) return false;
+  // SOPs require separate import permissions and must never enter a code task.
+  if (
+    !rev?.source.startsWith(teamExperienceSourcePrefix) ||
+    rev.source.startsWith(teamSopSourcePrefix)
+  )
+    return false;
   const text = rev.title + "\n" + rev.content;
   return (
     safeExperience(text) &&

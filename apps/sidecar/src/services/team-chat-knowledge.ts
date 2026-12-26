@@ -5,6 +5,7 @@ import {
   TeamChatExcerptLimit,
   teamCan,
   teamExecutionText,
+  teamSopSourcePrefix,
   type TeamMessage,
   type TeamMessageInput,
   type TeamInboxKnowledge,
@@ -13,8 +14,15 @@ import {
 import type { TeamActor, RoomRecord } from "./team-room-record";
 import type { TeamKnowledge } from "./team-knowledge";
 import { deliveryFor, updateDelivery } from "./team-chat-deliveries";
+import { chatRecallRevision } from "./team-recall";
+import { safeSopMaterial, sopQuestion } from "./team-sop-recall";
 
-function allowed(record: RoomRecord, message: TeamMessage, id: string) {
+function allowed(
+  record: RoomRecord,
+  message: TeamMessage,
+  id: string,
+  revision = record.chatKnowledge?.[message.id]?.[0]?.recallRevision,
+) {
   const sender = record.members.find((m) => m.id === message.authorId);
   const target = record.members.find((m) =>
     m.connections?.some((c) => c.id === id && Date.parse(c.expiresAt) > Date.now()),
@@ -29,6 +37,10 @@ function allowed(record: RoomRecord, message: TeamMessage, id: string) {
     sender &&
     target &&
     teamCan(record.room, sender, "knowledge") &&
+    (revision === undefined ||
+      (teamCan(record.room, sender, "testImport") &&
+        teamCan(record.room, target, "testImport") &&
+        chatRecallRevision(record, target.id, id) === revision)) &&
     (!record.chatKnowledge?.[message.id]?.some((pin) => pin.dispatch) ||
       (teamCan(record.room, sender, "plan") && target.mount?.active !== false)) &&
     teamCan(record.room, target, "knowledge")
@@ -153,17 +165,43 @@ function project(message: TeamMessage, items: Material[]): TeamInboxKnowledge | 
 // One short-lived reader per room transaction. No text or title is stored in the room.
 export class ChatKnowledge {
   private entries?: Promise<Material[]>;
+  private sopEntries?: Promise<Material[]>;
   constructor(
     private readonly record: RoomRecord,
     private readonly knowledge: TeamKnowledge,
   ) {}
-  private load() {
+  private load(sop = false) {
     const id = this.record.id;
+    if (sop)
+      return (this.sopEntries ??= this.knowledge
+        .sopMaterials(id)
+        .then((entries) => materials(entries.filter(safeSopMaterial), id)));
     return (this.entries ??= this.knowledge
       .reviewedForChat(id)
-      .then((entries) => materials(entries, id)));
+      .then((entries) =>
+        materials(entries, id).filter((item) => !item.source.startsWith(teamSopSourcePrefix)),
+      ));
   }
-  async beforeSave(message: TeamMessage, briefId?: string) {
+  private async recallSop(message: TeamMessage) {
+    const id = message.mentionConnectionIds?.[0];
+    const revision = id && this.record.recall?.[id]?.revision;
+    if (!id || !revision || !allowed(this.record, message, id, revision)) return;
+    // Pin only the newest approved inspection. Retries never substitute a newer entry.
+    const latest = (await this.load(true)).sort(
+      (a, b) => b.createdAt.localeCompare(a.createdAt) || a.entryId.localeCompare(b.entryId),
+    )[0];
+    if (!latest || !project({ ...message, knowledgeMode: "summary" }, [latest])) return;
+    message.knowledgeMode = "summary";
+    (this.record.chatKnowledge ??= {})[message.id] = [
+      {
+        entryId: latest.entryId,
+        version: latest.version,
+        reviewCount: latest.reviewCount,
+        recallRevision: revision,
+      },
+    ];
+  }
+  async beforeSave(message: TeamMessage, actor: TeamActor, briefId?: string) {
     if (message.knowledgeMode) {
       const id = message.mentionConnectionIds?.[0];
       if (!id || !allowed(this.record, message, id))
@@ -193,12 +231,15 @@ export class ChatKnowledge {
       const parent = this.record.messages.find((m) => m.id === message.replyToId);
       if (parent?.knowledgeMode && !(await this.context(parent, message.authorConnectionId)))
         closed();
-    }
+    } else if (!briefId && sopQuestion(actor, message)) await this.recallSop(message);
   }
   async context(message: TeamMessage, id: string) {
     const pins = this.record.chatKnowledge?.[message.id];
     if (!pins?.length || !allowed(this.record, message, id)) return;
-    const entries = await this.load();
+    const sop = pins[0]?.recallRevision !== undefined;
+    if (sop && (pins.length !== 1 || message.knowledgeMode !== "summary")) return;
+    const entries = await this.load(sop);
+    if (sop && !allowed(this.record, message, id)) return;
     const items: Material[] = [];
     for (const pin of pins) {
       const revision = entries.find(

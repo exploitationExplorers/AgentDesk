@@ -1,4 +1,4 @@
-import { teamCan, type TeamMember } from "@agentdesk/shared";
+import { teamCan, type TeamMember, type TeamSopChatReceipt } from "@agentdesk/shared";
 import type { BusinessDatabase } from "../db/business-database";
 import type { AsyncDocumentRepository } from "./storage/async-ports";
 import type { RoomRecord, TeamActor } from "./team-room-record";
@@ -26,7 +26,11 @@ export class TeamSopStore {
     private readonly business: BusinessDatabase,
     readonly storage: AsyncDocumentRepository<RoomAutomationRecord>,
     private readonly access: Access,
-    private readonly audit: (room: RoomRecord, content: string) => Promise<void>,
+    private readonly audit: (
+      room: RoomRecord,
+      content: string,
+      receipt: TeamSopChatReceipt,
+    ) => Promise<void>,
   ) {}
   register(id: string, controller: AbortController) {
     this.business.afterCommit(() => this.live.set(id, controller));
@@ -48,6 +52,7 @@ export class TeamSopStore {
       await this.audit(
         room,
         `[SOP] ${run.status} · ${step}/${run.totalSteps} · ${run.id.slice(0, 8)}${receipt ? " / " + receipt : ""}`,
+        { runId: run.id, status: run.status, revision: run.revision, done: step },
       );
     }
   }
@@ -115,7 +120,7 @@ export class TeamSopStore {
           else continue;
           changed.add(run);
         }
-        const result = action({ room, me, state, changed });
+        const result = await action({ room, me, state, changed });
         if (write || changed.size || migrated) await repo.put(state);
         await this.publish(room, changed);
         return result;

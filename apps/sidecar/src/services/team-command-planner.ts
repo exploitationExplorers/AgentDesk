@@ -69,7 +69,7 @@ export class TeamCommandPlanner {
     if (actor.kind !== "human" || actor.deviceId)
       throw new AppError(ErrorCode.Forbidden, "TEAM_ACCESS_DENIED");
     const input = TeamConversationInput.parse(raw);
-    const detail = await this.team.detail(actor);
+    const detail = await this.team.detail(actor, { purpose: "planner" });
     if (!teamCan(detail.room, detail.me, "plan"))
       throw new AppError(ErrorCode.Forbidden, "TEAM_ACCESS_DENIED");
     if (this.pending.has(actor.roomId)) throw new AppError(ErrorCode.Conflict, "TEAM_PLANNER_BUSY");
@@ -149,7 +149,7 @@ export class TeamCommandPlanner {
     const input = TeamCommandInput.parse(raw);
     if (actor.kind !== "human" || actor.deviceId)
       throw new AppError(ErrorCode.Forbidden, "TEAM_OWNER_REQUIRED");
-    const detail = await this.team.detail(actor);
+    const detail = await this.team.detail(actor, { purpose: "planner" });
     if (!teamCan(detail.room, detail.me, "plan"))
       throw new AppError(ErrorCode.Forbidden, "TEAM_OWNER_REQUIRED");
     const source = detail.messages.find(

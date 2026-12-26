@@ -9,6 +9,7 @@ import {
   type TeamExecutionPage,
   type TeamMember,
   type TeamSession,
+  type TeamSopChatReceipt,
   type TeamTask,
 } from "@agentdesk/shared";
 import type { Db } from "../db/client";
@@ -106,18 +107,25 @@ export class TeamService {
       imports,
     );
     const access = (actor: TeamActor, owner?: boolean) => this.access(actor, owner);
-    const audit = (record: RoomRecord, content: string, replyToId?: string) =>
-      this.audit(record, content, replyToId);
+    const audit = async (
+      record: RoomRecord,
+      content: string,
+      ref?: string | TeamSopChatReceipt,
+    ) => {
+      const replyToId = typeof ref === "string" ? ref : undefined;
+      const message = appendTeamMessage(record, "system", record.room.ownerId, content, {
+        replyToId,
+      });
+      if (typeof ref === "object") message.sopReceipt = ref;
+      await this.records.put(record);
+      this.business.afterCommit(() => this.chat.notify(record.id));
+    };
     this.sop = new TeamSopStore(this.business, documents("team_automations"), access, audit);
     this.execution = new TeamExecutionHistory(documents("team_execution"));
     const knowledgeAuth = knowledgeAccess(access);
     this.knowledge = new TeamKnowledge(this.business, documents, knowledgeAuth, memoryIndex);
-    this.chat = new TeamChatInbox(
-      this.business,
-      access,
-      (record) => this.records.put(record),
-      this.knowledge,
-    );
+    const put = (record: RoomRecord) => this.records.put(record);
+    this.chat = new TeamChatInbox(this.business, access, put, this.knowledge);
     this.connections = new TeamAgentConnections(
       this.business,
       this.credentials,
@@ -191,12 +199,6 @@ export class TeamService {
     return { record, me };
   }
 
-  private async audit(record: RoomRecord, content: string, replyToId?: string) {
-    appendTeamMessage(record, "system", record.room.ownerId, content, { replyToId });
-    await this.records.put(record);
-    this.business.afterCommit(() => this.chat.notify(record.id));
-  }
-
   create(raw: unknown, signal?: AbortSignal): Promise<TeamSession> {
     return this.projectSetup.create(raw, signal);
   }
@@ -225,7 +227,7 @@ export class TeamService {
     return this.membership.addRepository(actor, raw);
   }
 
-  async detail(actor: TeamActor): Promise<TeamDetail> {
+  async detail(actor: TeamActor, options?: { purpose: "planner" }): Promise<TeamDetail> {
     return this.business
       .transaction(async () => {
         const { record, me } = await this.access(actor);
@@ -236,11 +238,7 @@ export class TeamService {
           members: actor.deviceId
             ? record.members.map((member) => ({ ...member, connections: undefined }))
             : record.members,
-          messages: actor.deviceId
-            ? record.messages.filter((message) => message.taskId)
-            : actor.kind === "agent"
-              ? record.messages.filter((message) => !message.rule && !message.ruleRootId)
-              : record.messages,
+          messages: this.chat.visibleMessages(record, actor, options?.purpose),
           tasks: record.tasks.map(
             actor.kind === "agent" || actor.deviceId ? runnerTask : publicTeamTask,
           ),

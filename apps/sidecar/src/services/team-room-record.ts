@@ -32,7 +32,13 @@ export type RoomRecord = {
   chatRecipients?: Record<string, string[]>;
   chatKnowledge?: Record<
     string,
-    { entryId: string; version: number; reviewCount: number; dispatch?: true }[]
+    {
+      entryId: string;
+      version: number;
+      reviewCount: number;
+      dispatch?: true;
+      recallRevision?: number;
+    }[]
   >;
   chatListeners?: Record<
     string,
