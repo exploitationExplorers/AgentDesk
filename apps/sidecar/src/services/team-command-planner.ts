@@ -105,6 +105,7 @@ export class TeamCommandPlanner {
 
       signal.throwIfAborted();
       const result = await this.answer(model, prompt, signal);
+      await this.team.knowledge.atlas.assertCurrent(actor, knowledge?.references);
       const current = await this.team.detail(actor);
       if (
         !teamCan(current.room, current.me, "plan") ||
@@ -211,6 +212,7 @@ export class TeamCommandPlanner {
           throw new AppError(ErrorCode.BadRequest, "TEAM_PLAN_INVALID");
         }
       }
+      await this.team.knowledge.atlas.assertCurrent(actor, knowledge?.references);
       const current = await this.team.detail(actor);
       if (
         !teamCan(current.room, current.me, "plan") ||

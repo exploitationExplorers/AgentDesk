@@ -1,3 +1,4 @@
+import type { TeamActor, RoomRecord } from "./team-room-record";
 import {
   AppError,
   ErrorCode,
@@ -108,5 +109,16 @@ export function appendOperationReceipt(
       preview.order?.environment ?? (tool === "record.image.update" ? "test" : undefined),
     restoration: !!preview.restoresOperationId,
     check: check?.result ? { surface: check.surface, matches: check.result.matches } : undefined,
+  };
+}
+
+export function knowledgeAccess(
+  access: (actor: TeamActor, owner: boolean) => Promise<{ record: RoomRecord }>,
+) {
+  return async (actor: TeamActor, action: "knowledge" | "plan" | "approve") => {
+    if (actor.kind !== "human") throw new AppError(ErrorCode.Forbidden, "TEAM_HUMAN_REQUIRED");
+    const { record } = await access(actor, action === "approve");
+    if (action !== "approve") requireCapability(record, actor.memberId, action);
+    return record;
   };
 }

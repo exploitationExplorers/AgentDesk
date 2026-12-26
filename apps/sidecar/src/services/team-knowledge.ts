@@ -1,3 +1,5 @@
+import { TeamAtlasService } from "./team-atlas";
+import { atlasCommandContext } from "./team-atlas-graph";
 import { ExperienceChanges, reservedExperience } from "./team-experience-change";
 import { recordExperienceUses } from "./team-experience-impact";
 import {
@@ -31,18 +33,10 @@ import { requireCapability } from "./team-access";
 import { readTaskKnowledge, type AuthorizeTaskContext } from "./team-task-context";
 import { activeRecall, changeRecall, checkPins, recallSettings } from "./team-recall";
 
-export function knowledgeAccess(
-  access: (actor: TeamActor, owner: boolean) => Promise<{ record: RoomRecord }>,
-) {
-  return async (actor: TeamActor, action: "knowledge" | "plan" | "approve") => {
-    if (actor.kind !== "human") throw new AppError(ErrorCode.Forbidden, "TEAM_HUMAN_REQUIRED");
-    const { record } = await access(actor, action === "approve");
-    if (action !== "approve") requireCapability(record, actor.memberId, action);
-    return record;
-  };
-}
+export { knowledgeAccess } from "./team-access";
 
 export class TeamKnowledge {
+  readonly atlas: TeamAtlasService;
   constructor(
     private readonly business: BusinessDatabase,
     private readonly documents: <T extends { id: string }>(
@@ -53,7 +47,9 @@ export class TeamKnowledge {
       action: "knowledge" | "plan" | "approve",
     ) => Promise<RoomRecord>,
     private readonly index?: TeamMemoryIndex,
-  ) {}
+  ) {
+    this.atlas = new TeamAtlasService(business, documents, authorize);
+  }
 
   list(actor: TeamActor) {
     return this.manage(actor, (knowledge, roomId) => knowledge.list(roomId));
@@ -61,7 +57,8 @@ export class TeamKnowledge {
 
   // Called inside the chat transaction after checking both members and the pinned connection.
   async reviewedForChat(roomId: string) {
-    return (await reviewedMemory(this.forRoom(roomId), roomId)).eligible;
+    const { eligible } = await reviewedMemory(this.forRoom(roomId), roomId);
+    return eligible.concat(await this.atlas.briefs(roomId));
   }
 
   deliveryArchive(roomId: string) {
@@ -127,7 +124,8 @@ export class TeamKnowledge {
     const read = () =>
       this.manage(
         actor,
-        (knowledge, roomId) => reviewedMemory(knowledge, roomId, environment),
+        (knowledge, _, record) =>
+          atlasCommandContext(this.atlas, record, actor.memberId, environment, knowledge),
         "plan",
       );
     const initial = await read();
