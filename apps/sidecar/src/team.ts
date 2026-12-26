@@ -82,7 +82,9 @@ const auth = new TeamAuthService(
   sqliteDocuments<TeamAccountRecord>(database.db, "team_accounts"),
   sqliteDocuments<TeamAccountSessionRecord>(database.db, "team_account_sessions"),
 );
+const streams = new AbortController();
 const app = createTeamApp(teamService, {
+  streamShutdown: streams.signal,
   adminKey,
   plannerConfig,
   automations,
@@ -109,6 +111,8 @@ const shutdown = () => {
     void memoryIndex?.close();
     database.close();
   });
+  // Long-lived event streams otherwise keep the old server alive across upgrades.
+  streams.abort();
 };
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);

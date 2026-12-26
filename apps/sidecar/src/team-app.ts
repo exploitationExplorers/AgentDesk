@@ -26,6 +26,7 @@ export function createTeamApp(
     adminKey: string;
     webRoot?: string;
     publicOrigin?: string;
+    streamShutdown?: AbortSignal;
   },
 ) {
   const app = new Hono();
@@ -60,6 +61,7 @@ export function createTeamApp(
       plannerConfig,
       automations,
       auth: options.auth,
+      streamShutdown: options.streamShutdown,
       allowedOrigins: options.publicOrigin ? [options.publicOrigin] : [],
     }),
   );

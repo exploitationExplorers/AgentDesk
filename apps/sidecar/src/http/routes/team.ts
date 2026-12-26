@@ -40,6 +40,7 @@ export function teamRoutes(
     auth?: TeamAuthService;
     adminKey?: string;
     allowedOrigins?: string[];
+    streamShutdown?: AbortSignal;
   } = {},
 ) {
   const app = new Hono<{ Variables: { actor: TeamActor } }>();
@@ -224,7 +225,7 @@ export function teamRoutes(
       await options.planner.propose(c.get("actor"), await c.req.json(), c.req.raw.signal),
     );
   });
-  app.route("/", teamChatRoutes(service));
+  app.route("/", teamChatRoutes(service, options.streamShutdown));
   app.post("/repositories", async (c) =>
     c.json(await service.addRepository(c.get("actor"), await c.req.json()), 201),
   );
@@ -261,6 +262,7 @@ export function teamRoutes(
       c.get("actor"),
       c.req.param("id"),
       executionCursor.parse(c.req.query("after") ?? "0"),
+      options.streamShutdown,
     ),
   );
   app.post("/tasks/:id/events", async (c) =>

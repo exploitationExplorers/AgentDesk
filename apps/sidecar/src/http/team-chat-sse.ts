@@ -3,7 +3,12 @@ import { streamSSE } from "hono/streaming";
 import type { TeamActor, TeamService } from "../services/team";
 
 // The wire carries invalidations only. Reconnects always read a fresh authorized snapshot.
-export function streamTeamChat(c: Context, service: TeamService, actor: TeamActor) {
+export function streamTeamChat(
+  c: Context,
+  service: TeamService,
+  actor: TeamActor,
+  shutdown?: AbortSignal,
+) {
   c.header("X-Accel-Buffering", "no");
   return streamSSE(c, async (stream) => {
     let dirty = true;
@@ -13,13 +18,14 @@ export function streamTeamChat(c: Context, service: TeamService, actor: TeamActo
       resume?.();
     };
     const release = service.chat.subscribe(actor.roomId, wake);
-    const signal = c.req.raw.signal;
+    const signal = shutdown ? AbortSignal.any([c.req.raw.signal, shutdown]) : c.req.raw.signal;
     const abort = () => {
       stream.abort();
       resume?.();
     };
     stream.onAbort(wake);
     signal.addEventListener("abort", abort, { once: true });
+    if (signal.aborted) abort();
     let writing = false;
     const heartbeat = setInterval(() => {
       if (writing) abort();

@@ -11,6 +11,7 @@ export async function streamTeamExecution(
   actor: TeamActor,
   taskId: string,
   after: number,
+  shutdown?: AbortSignal,
 ) {
   // Fail with the normal HTTP status before opening a stream for an inaccessible task.
   await service.executionPage(actor, taskId, after);
@@ -29,7 +30,7 @@ export async function streamTeamExecution(
     // Coalesce updates while a write is in flight. The database is the replay buffer.
     const unsubscribe = service.subscribeExecution(actor, taskId, notify, abort);
     stream.onAbort(notify);
-    const signal = c.req.raw.signal;
+    const signal = shutdown ? AbortSignal.any([c.req.raw.signal, shutdown]) : c.req.raw.signal;
     signal.addEventListener("abort", abort, { once: true });
     if (signal.aborted) abort();
     const heartbeat = setInterval(() => {

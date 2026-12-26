@@ -9,9 +9,9 @@ import { z } from "zod";
 import type { TeamService, TeamActor } from "../../services/team";
 import { streamTeamChat } from "../team-chat-sse";
 
-export function teamChatRoutes(service: TeamService) {
+export function teamChatRoutes(service: TeamService, shutdown?: AbortSignal) {
   const app = new Hono<{ Variables: { actor: TeamActor } }>();
-  app.get("/chat/events", (c) => streamTeamChat(c, service, c.get("actor")));
+  app.get("/chat/events", (c) => streamTeamChat(c, service, c.get("actor"), shutdown));
   app.post("/chat/cancel", async (c) =>
     c.json(await service.chat.cancel(c.get("actor"), await c.req.json())),
   );
