@@ -6,6 +6,7 @@ import {
   type TeamOrderPlanResult,
   type TeamOrderReadbackSummary,
 } from "@agentdesk/shared";
+import { restoreRank } from "./team-brand-rank";
 import type {
   TeamOrderConnector,
   TeamOrderConnectorRegistry,
@@ -147,6 +148,7 @@ export async function readOrderRestorationPreview(
     connector: original.preview.connector,
     order: {
       ...originalOrder,
+      rank: restoreRank(connector, catalog, originalOrder),
       target: currentTarget,
       anchor: currentAnchor ?? originalOrder.anchor,
       beforePosition: currentTarget.position,
@@ -200,6 +202,12 @@ export async function verifyOrderOperation(
   }
   const order = operation.preview.order;
   const anchor = order ? catalog.find((item) => item.id === order.anchor.id) : undefined;
+  if (
+    order?.rank &&
+    (target.position !== order.rank.position ||
+      !catalog.every((r) => r.totalCount === catalog.length))
+  )
+    return undefined;
   if (order && !mutation.restoration) {
     if (!anchor) return undefined;
     const placementOk =

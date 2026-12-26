@@ -17,6 +17,9 @@ export function teamOperationRoutes(service: TeamOperations) {
   app.get("/image-records", async (c) =>
     c.json(await service.searchImageRecords(c.get("actor"), c.req.query("name"))),
   );
+  app.post("/rank-preview", async (c) =>
+    c.json(await service.previewRank(c.get("actor"), await c.req.json())),
+  );
   app.post("/order-preview", async (c) =>
     c.json(await service.previewOrder(c.get("actor"), await c.req.json())),
   );

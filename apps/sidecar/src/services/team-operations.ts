@@ -20,7 +20,6 @@ import type { TeamActor } from "./team";
 import type { TeamImageConnectorRegistry } from "./team-image-connector";
 import type { TeamOrderConnectorRegistry } from "./team-order-connector";
 import {
-  buildOrderOperationPreview,
   isOrderRestorationSource,
   orderMutation,
   orderRestoreProposal,
@@ -95,13 +94,7 @@ export class TeamOperations extends TeamOperationReads {
         })
         .immediate();
       if (existing) return existing;
-      const plan = await this.previewOrder(actor, {
-        environment: input.environment,
-        targetId: input.targetId,
-        anchorId: input.anchorId,
-        placement: input.placement,
-      });
-      const preview = buildOrderOperationPreview(plan);
+      const preview = await this.orderPreview(actor, input);
       return this.saveProposal(actor, input, async () => preview);
     }
     const proposal = await this.business
@@ -206,6 +199,7 @@ export class TeamOperations extends TeamOperationReads {
 
   async act(actor: TeamActor, id: string, raw: unknown): Promise<TeamOperation> {
     const { action } = TeamOperationAction.parse(raw);
+    const checked = action === "execute" ? await this.revalidateRank(actor, id) : undefined;
     const step = await this.business
       .transaction(async () => {
         const { history, operation } = await this.authorizedOperation(actor, id);
@@ -229,6 +223,11 @@ export class TeamOperations extends TeamOperationReads {
           }
           if (action === "execute" && operation.status === "approved") {
             if (isOrder) {
+              if (
+                operation.preview.order?.rank &&
+                checked !== operation.preview.order.rank.snapshot
+              )
+                throw new AppError(ErrorCode.Conflict, "TEAM_RANK_STALE");
               const mutation = orderMutation(actor.roomId, operation);
               this.orderConnector(actor.roomId, mutation.environment).checkWrite(mutation);
             } else {

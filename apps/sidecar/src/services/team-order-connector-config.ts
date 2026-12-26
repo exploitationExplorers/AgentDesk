@@ -39,31 +39,41 @@ export const RestCatalogConfig = z.strictObject({
 
 export type RestCatalogConfigData = z.infer<typeof RestCatalogConfig>;
 
-export const OrderConnectorConfig = z.strictObject({
-  roomId: z.string().uuid(),
-  name: z.string().trim().min(1).max(100),
-  environment: TeamOperationEnvironment,
-  enabled: z.boolean().default(true),
-  // Production environments fail closed unless explicitly authorized in host config.
-  productionAuthorized: z.boolean().default(false),
-  datasetId: z.string().uuid(),
-  endpoint: z.url({ protocol: /^https$/ }).max(2000),
-  token: z
-    .string()
-    .min(1)
-    .max(4000)
-    .regex(/^[\x21-\x7e]+$/),
-  direction: TeamOrderDirection.default("asc"),
-  orderField: z.string().trim().min(1).max(80).default("sortOrder"),
-  minOrderValue: z.number().int().default(0),
-  pageSize: z.number().int().min(1).max(MAX_PAGE_SIZE).default(20),
-  writable: z.boolean().default(false),
-  supportsConditionalWrite: z.boolean().default(true),
-  restoreOrder: z.boolean().default(false),
-  submitsFullRecord: z.boolean().default(false),
-  allowedRecordIds: z.array(TeamOrderRecordId).min(1).max(500).optional(),
-  rest: RestCatalogConfig.optional(),
-});
+export const OrderConnectorConfig = z
+  .strictObject({
+    roomId: z.string().uuid(),
+    name: z.string().trim().min(1).max(100),
+    environment: TeamOperationEnvironment,
+    enabled: z.boolean().default(true),
+    // Production environments fail closed unless explicitly authorized in host config.
+    productionAuthorized: z.boolean().default(false),
+    datasetId: z.string().uuid(),
+    brandRank: z.boolean().optional(),
+    endpoint: z.url({ protocol: /^https$/ }).max(2000),
+    token: z
+      .string()
+      .min(1)
+      .max(4000)
+      .regex(/^[\x21-\x7e]+$/),
+    direction: TeamOrderDirection.default("asc"),
+    orderField: z.string().trim().min(1).max(80).default("sortOrder"),
+    minOrderValue: z.number().int().default(0),
+    pageSize: z.number().int().min(1).max(MAX_PAGE_SIZE).default(20),
+    writable: z.boolean().default(false),
+    supportsConditionalWrite: z.boolean().optional(),
+    restoreOrder: z.boolean().default(false),
+    submitsFullRecord: z.boolean().default(false),
+    allowedRecordIds: z.array(TeamOrderRecordId).min(1).max(500).optional(),
+    rest: RestCatalogConfig.optional(),
+  })
+  .refine(
+    (c) =>
+      !c.brandRank ||
+      (c.environment === "test" &&
+        c.orderField === "sortOrder" &&
+        (!c.writable || (!c.rest && c.supportsConditionalWrite === true))),
+  )
+  .transform((c) => ({ ...c, supportsConditionalWrite: c.supportsConditionalWrite ?? true }));
 
 export type OrderConnectorConfigData = z.infer<typeof OrderConnectorConfig>;
 
@@ -98,6 +108,9 @@ export const OrderReceiptResponse = z.object({
   nonTargetFieldsPreserved: z.boolean().default(true),
 });
 
+export const BrandRankReceipt = OrderReceiptResponse.extend({
+  nonTargetFieldsPreserved: z.boolean(),
+});
 export type TeamOrderReceipt = z.infer<typeof OrderReceiptResponse>;
 
 export const orderDigest = (...parts: string[]) =>

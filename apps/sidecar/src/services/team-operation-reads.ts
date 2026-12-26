@@ -5,6 +5,7 @@ import {
   TeamOrderPreviewRequest,
   type TeamCapability,
   type TeamOperation,
+  type TeamOperationInput,
   type TeamOperationListQuery,
   type TeamOperationPage,
   type TeamRoom,
@@ -21,7 +22,9 @@ import type { TeamImageConnectorRegistry } from "./team-image-connector";
 import type { TeamOrderConnectorRegistry } from "./team-order-connector";
 import { readOperationPage, type OperationHistory } from "./team-operation-history";
 import { operationCapability, orderCapability } from "./team-access";
-import { readOrderPlan } from "./team-order-operation";
+import { previewBrandRank, rankConflict, checkRank } from "./team-brand-rank";
+import { assertApprovalNotExpired } from "./team-operation-transition";
+import { buildOrderOperationPreview, readOrderPlan } from "./team-order-operation";
 export type OperationAuthorization = (
   actor: TeamActor,
   owner: boolean,
@@ -67,6 +70,48 @@ export class TeamOperationReads {
         return readOperationPage(items, query, connector?.describe(actor.roomId), orderConnectors);
       })
       .immediate();
+  }
+
+  async previewRank(actor: TeamActor, raw: unknown) {
+    if (actor.kind !== "human" || actor.deviceId)
+      throw new AppError(ErrorCode.Forbidden, "TEAM_ACCESS_DENIED");
+    await this.authorize(actor, false, undefined, "testOrder");
+    const preview = await previewBrandRank(this.orderConnector(actor.roomId, "test"), raw);
+    await this.authorize(actor, false, undefined, "testOrder");
+    return preview;
+  }
+
+  protected async orderPreview(
+    actor: TeamActor,
+    input: Extract<TeamOperationInput, { tool: "record.order.update" }>,
+  ) {
+    const { environment, targetId, anchorId, placement, rank } = input;
+    if (!rank)
+      return buildOrderOperationPreview(
+        await this.previewOrder(actor, { environment, targetId, anchorId, placement }),
+      );
+    if (environment !== "test") rankConflict();
+    const preview = await this.previewRank(actor, { instruction: rank.instruction });
+    if (
+      preview.target.id !== targetId ||
+      preview.anchor.id !== anchorId ||
+      preview.placement !== placement ||
+      preview.rank?.snapshot !== rank.snapshot ||
+      preview.afterPosition !== rank.position
+    )
+      rankConflict();
+    return buildOrderOperationPreview({ kind: "ready", preview });
+  }
+
+  // Network reads happen outside the transaction. The write path repeats authorization and TTL checks.
+  protected async revalidateRank(actor: TeamActor, id: string) {
+    await this.authorize(actor, true);
+    const operation = (await this.history.get(actor.roomId))?.items.find((item) => item.id === id);
+    if (!operation?.preview.order?.rank || operation.status !== "approved") return;
+    await this.authorize(actor, true, undefined, "testOrder", operation.requester.memberId);
+    assertApprovalNotExpired(operation);
+    await checkRank(this.orderConnector(actor.roomId, "test"), operation);
+    return operation.preview.order.rank.snapshot;
   }
 
   async previewOrder(actor: TeamActor, raw: unknown) {

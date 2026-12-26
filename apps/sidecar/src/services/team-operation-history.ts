@@ -93,6 +93,10 @@ export function findExistingProposal(
         (existing.preview.targetId !== input.targetId ||
           existing.preview.order?.environment !== input.environment ||
           existing.preview.order?.anchor.id !== input.anchorId ||
+          (!input.restoresOperationId &&
+            (existing.preview.order?.rank?.snapshot !== input.rank?.snapshot ||
+              existing.preview.order?.rank?.instruction !== input.rank?.instruction ||
+              existing.preview.order?.rank?.position !== input.rank?.position)) ||
           existing.preview.order?.placement !== input.placement)))
   )
     throw new AppError(ErrorCode.IdempotencyConflict, "请求 ID 已用于另一项运营操作");

@@ -8,14 +8,15 @@ import {
   type TeamOrderRecordCandidate,
 } from "@agentdesk/shared";
 import type { z } from "zod";
+import { readOrderCatalog } from "./team-order-catalog";
 import { planSingleRecordOrder } from "./team-order-planner";
 import { RestCatalogAdapter } from "./team-order-rest-adapter";
 import {
   buildBlockedEnvironmentResult,
   CatalogPageResponse,
-  MAX_CATALOG_PAGES,
   OrderConnectorConfig,
   OrderReceiptResponse,
+  BrandRankReceipt,
   orderDigest,
   readOrderConnectorFile,
   readOrderConnectorJson,
@@ -102,6 +103,7 @@ export class TeamOrderConnector {
       environment: this.config.environment,
       name: this.config.name,
       enabled: active,
+      brandRank: this.config.brandRank,
       direction: this.config.direction,
       orderField: this.config.orderField,
       writable: active && this.config.writable && this.config.supportsConditionalWrite,
@@ -152,7 +154,10 @@ export class TeamOrderConnector {
     }
     const blocked = buildBlockedEnvironmentResult(this.config);
     if (blocked) return blocked;
-    const records = await this.readCatalog();
+    return this.plan(await this.readCatalog(), request);
+  }
+
+  plan(records: TeamOrderRecordCandidate[], request: TeamOrderPreviewRequest) {
     return planSingleRecordOrder(records, request, {
       environment: this.config.environment,
       connectorName: this.config.name,
@@ -199,7 +204,11 @@ export class TeamOrderConnector {
     this.check(mutation);
     if (this.restAdapter) return this.restAdapter.receipt(mutation);
     const id = orderDigest(mutation.roomId, mutation.environment, mutation.operationId);
-    const receipt = await this.getJson(`operations/${id}`, OrderReceiptResponse, true);
+    const receipt = await this.getJson(
+      `operations/${id}`,
+      this.config.brandRank ? BrandRankReceipt : OrderReceiptResponse,
+      true,
+    );
     if (!receipt) return undefined;
     if (
       receipt.id !== id ||
@@ -214,38 +223,9 @@ export class TeamOrderConnector {
 
   async readCatalog(): Promise<TeamOrderRecordCandidate[]> {
     if (this.restAdapter) return this.restAdapter.readCatalog();
-    const collected: TeamOrderRecordCandidate[] = [];
-    const seenIds = new Set<string>();
-    let totalCount = 0;
-    for (let page = 1; page <= MAX_CATALOG_PAGES; page++) {
-      const query = new URLSearchParams({
-        page: String(page),
-        pageSize: String(this.config.pageSize),
-      });
-      const response = await this.getJson(`records?${query}`, CatalogPageResponse, false);
-      if (!response) break;
-      totalCount = Math.max(totalCount, response.total);
-      for (const item of response.items) {
-        if (seenIds.has(item.id)) continue;
-        seenIds.add(item.id);
-        collected.push({
-          id: item.id,
-          name: item.name,
-          orderValue: item.orderValue,
-          position: collected.length + 1,
-          totalCount: Math.max(totalCount, collected.length + 1),
-          page: response.page,
-          revision: item.revision,
-        });
-      }
-      if (response.items.length === 0 || collected.length >= response.total) break;
-    }
-    const finalTotal = Math.max(totalCount, collected.length);
-    return collected.map((record, index) => ({
-      ...record,
-      position: index + 1,
-      totalCount: finalTotal,
-    }));
+    return readOrderCatalog(this.config.pageSize, !!this.config.brandRank, (path) =>
+      this.getJson(path, CatalogPageResponse, false),
+    );
   }
 
   private async getJson<T>(
