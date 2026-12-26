@@ -95,7 +95,20 @@ export const TeamSopRun = z.object({
   triggeredBy: Id,
   triggeredByName: z.string(),
   triggerMode: z.enum(["manual", "scheduled"]),
-  status: z.enum(["paused", "completed", "cancelled"]),
+  status: TeamSopStatus,
+  revision: z.int().nonnegative().default(0),
+  evidence: TeamSopEvidence.optional(),
+  receipts: TeamSopReceipt.array().max(3).default([]),
+  reason: z
+    .enum([
+      "disabled",
+      "access_revoked",
+      "interrupted",
+      "invalid_archive",
+      "cancelled",
+      "missing_evidence",
+    ])
+    .optional(),
   currentStepIndex: z.number().int().min(0),
   totalSteps: z.number().int().min(1),
   summary: z.string(),

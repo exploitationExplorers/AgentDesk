@@ -27,6 +27,7 @@ import type { ImportConnector } from "./team-import-connector";
 import { TeamImports } from "./team-imports";
 import type { TeamImageConnectorRegistry } from "./team-image-connector";
 import { knowledgeAccess, TeamKnowledge } from "./team-knowledge";
+import { TeamSopStore } from "./team-sop-store";
 import { TeamMembership } from "./team-membership";
 import type { TeamMemoryIndex } from "./team-memory-index";
 import { TeamMobileDevices, type TeamCredential } from "./team-mobile-devices";
@@ -52,6 +53,7 @@ export class TeamService {
   private readonly execution: TeamExecutionHistory;
   private readonly membership: TeamMembership;
   private readonly taskService: TeamTaskService;
+  readonly sop: TeamSopStore;
   readonly accountSessions: TeamAccountSessions;
   readonly dispatch: TeamDispatch;
   readonly chat: TeamChatInbox;
@@ -103,24 +105,24 @@ export class TeamService {
           .immediate(),
       imports,
     );
+    const access = (actor: TeamActor, owner?: boolean) => this.access(actor, owner);
+    const audit = (record: RoomRecord, content: string, replyToId?: string) =>
+      this.audit(record, content, replyToId);
+    this.sop = new TeamSopStore(this.business, documents("team_automations"), access, audit);
     this.execution = new TeamExecutionHistory(documents("team_execution"));
-    this.knowledge = new TeamKnowledge(
-      this.business,
-      documents,
-      knowledgeAccess((actor, owner) => this.access(actor, owner)),
-      memoryIndex,
-    );
+    const knowledgeAuth = knowledgeAccess(access);
+    this.knowledge = new TeamKnowledge(this.business, documents, knowledgeAuth, memoryIndex);
     this.chat = new TeamChatInbox(
       this.business,
-      (actor) => this.access(actor),
+      access,
       (record) => this.records.put(record),
       this.knowledge,
     );
     this.connections = new TeamAgentConnections(
       this.business,
       this.credentials,
-      (actor) => this.access(actor),
-      (record, text) => this.audit(record, text),
+      access,
+      audit,
       (roomId, credentialId) => this.execution.notifyCredentialRevoked(roomId, credentialId),
     );
     this.mobileDevices = new TeamMobileDevices(
@@ -138,21 +140,19 @@ export class TeamService {
       history: documents("team_operations"),
       imageConnector,
       orderConnector,
-      access: (actor, owner) => this.access(actor, owner),
-      audit: (record, content) => this.audit(record, content),
+      access,
+      audit,
       put: async (record) => {
         await this.records.put(record);
       },
       notify: (roomId, id, label) => this.mobileDevices.notifyApproval(roomId, id, label),
     });
-    const access = (actor: TeamActor, owner?: boolean) => this.access(actor, owner);
-    const audit = (record: RoomRecord, content: string, replyToId?: string) =>
-      this.audit(record, content, replyToId);
     this.membership = new TeamMembership({
       business: this.business,
       records: this.records,
       credentials: this.credentials,
       connections: this.connections,
+      invalidateSops: (record) => this.sop.invalidate(record),
       knowledge: this.knowledge,
       execution: this.execution,
       access,

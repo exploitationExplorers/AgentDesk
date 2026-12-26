@@ -54,13 +54,12 @@ export function teamRoutes(
       allowMethods: ["GET", "POST", "OPTIONS"],
     }),
   );
-  const archivePath = "/team-api/v1/imports/archive";
+  const archivePath =
+    /^\/team-api\/v1\/(?:imports\/archive|automations\/runs\/[a-f\d-]{36}\/source)$/;
   const limit = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.body(null, 413) });
   const jsonLimit = limit(64 * 1024),
     archiveLimit = limit(TeamImportLimit);
-  app.use("*", (c, next) =>
-    c.req.path === archivePath ? archiveLimit(c, next) : jsonLimit(c, next),
-  );
+  app.use("*", (c, next) => (archivePath.test(c.req.path) ? next() : jsonLimit(c, next)));
   app.use("*", async (c, next) => {
     c.header("Cache-Control", "no-store");
     c.header("Referrer-Policy", "no-referrer");
@@ -70,7 +69,7 @@ export function teamRoutes(
       throw new AppError(ErrorCode.Forbidden, "来源未获授权");
     if (
       c.req.method === "POST" &&
-      c.req.path !== archivePath &&
+      !archivePath.test(c.req.path) &&
       !c.req.header("content-type")?.startsWith("application/json")
     )
       throw new AppError(ErrorCode.BadRequest, "需要 JSON 请求");
@@ -114,7 +113,7 @@ export function teamRoutes(
       }
     }
     c.set("actor", actor);
-    return next();
+    return archivePath.test(c.req.path) ? archiveLimit(c, next) : next();
   });
   app.route(
     "/auth",

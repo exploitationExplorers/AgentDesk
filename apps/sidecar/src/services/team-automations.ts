@@ -1,252 +1,251 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   AppError,
   ErrorCode,
+  TeamAutomationsOverview,
+  TeamImportLimit,
+  TeamSopDecision,
   TeamSopPlaybookInput,
-  teamCan,
-  type TeamAutomationsOverview,
-  type TeamComputeStatus,
+  TeamSopRun,
+  TeamSopStart,
+  teamExecutionText,
   type TeamSopPlaybook,
-  type TeamSopRun,
 } from "@agentdesk/shared";
 import type { AsyncDocumentRepository } from "./storage/async-ports";
 import type { TeamActor, TeamService } from "./team";
 import type { TeamCommandPlanner } from "./team-command-planner";
-import { cronMinuteBucket, matchesCronExpression } from "./team-cron";
-
-export interface RoomAutomationRecord {
-  id: string;
-  playbooks: TeamSopPlaybook[];
-  runs: TeamSopRun[];
-  lastCronBuckets?: Record<string, string>;
-}
-
-const MAX_PLAYBOOKS_PER_ROOM = 30;
-const MAX_RUNS_PER_ROOM = 25;
+import { cronMinuteBucket, matchesCronExpression, validTeamCron } from "./team-cron";
+import {
+  active,
+  conflict,
+  control,
+  denied,
+  executable,
+  findRun,
+  playbook,
+  recordStep,
+  refresh,
+  remember,
+  replay,
+  start,
+  type RoomAutomationRecord,
+} from "./team-sop-run";
+import type { SopContext } from "./team-sop-store";
+import { inspectSopArchive } from "./team-sop-inspection";
+export type { RoomAutomationRecord } from "./team-sop-run";
 
 export class TeamAutomations {
-  private readonly memory = new Map<string, RoomAutomationRecord>();
-
   constructor(
     private readonly team: TeamService,
     private readonly planner?: TeamCommandPlanner,
-    private readonly store?: AsyncDocumentRepository<RoomAutomationRecord>,
+    private readonly store: AsyncDocumentRepository<RoomAutomationRecord> = team.sop.storage,
   ) {}
 
-  private async readRoom(roomId: string): Promise<RoomAutomationRecord> {
-    if (this.store) {
-      const saved = await this.store.get(roomId);
-      if (saved) return saved;
-      return { id: roomId, playbooks: [], runs: [], lastCronBuckets: {} };
-    }
-    let state = this.memory.get(roomId);
-    if (!state) {
-      state = { id: roomId, playbooks: [], runs: [], lastCronBuckets: {} };
-      this.memory.set(roomId, state);
-    }
-    return state;
+  private transaction<T>(actor: TeamActor, action: (ctx: SopContext) => T, write = true) {
+    return this.team.sop.transact(actor, this.store, action, write);
   }
 
-  private async saveRoom(record: RoomAutomationRecord): Promise<void> {
-    if (this.store) {
-      await this.store.put(record);
-      return;
-    }
-    this.memory.set(record.id, record);
-  }
-
-  async overview(actor: TeamActor): Promise<TeamAutomationsOverview> {
-    const detail = await this.team.detail(actor);
-    const compute: TeamComputeStatus = this.planner
-      ? await this.planner.computeStatus(detail.room.id)
+  async overview(actor: TeamActor) {
+    if (this.planner) await this.transaction(actor, () => undefined, false);
+    const compute = this.planner
+      ? await this.planner.computeStatus(actor.roomId)
       : { plannerConfigured: false, mode: "unconfigured" };
-    const state = await this.readRoom(detail.room.id);
-    return {
-      compute,
-      playbooks: [...state.playbooks],
-      runs: [...state.runs],
-    };
-  }
-
-  async createPlaybook(actor: TeamActor, raw: unknown): Promise<TeamSopPlaybook> {
-    if (actor.kind !== "human" || actor.deviceId) {
-      throw new AppError(ErrorCode.Forbidden, "TEAM_OWNER_REQUIRED");
-    }
-    const detail = await this.team.detail(actor);
-    if (detail.me.role !== "owner") {
-      throw new AppError(ErrorCode.Forbidden, "TEAM_OWNER_REQUIRED");
-    }
-    const input = TeamSopPlaybookInput.parse(raw);
-    if (input.triggerKind === "cron" && !input.cronExpression?.trim()) {
-      throw new AppError(ErrorCode.BadRequest, "CRON_EXPRESSION_REQUIRED");
-    }
-    const state = await this.readRoom(detail.room.id);
-    if (state.playbooks.length >= MAX_PLAYBOOKS_PER_ROOM) {
-      throw new AppError(ErrorCode.Conflict, "TEAM_SOP_LIMIT_REACHED");
-    }
-    const playbook: TeamSopPlaybook = {
-      ...input,
-      cronExpression: input.triggerKind === "cron" ? input.cronExpression?.trim() : undefined,
-      id: randomUUID(),
-      roomId: detail.room.id,
-      enabled: true,
-      createdBy: detail.me.id,
-      createdAt: new Date().toISOString(),
-    };
-    state.playbooks.unshift(playbook);
-    await this.saveRoom(state);
-    return playbook;
-  }
-
-  async togglePlaybook(actor: TeamActor, playbookId: string): Promise<TeamSopPlaybook> {
-    if (actor.kind !== "human" || actor.deviceId) {
-      throw new AppError(ErrorCode.Forbidden, "TEAM_OWNER_REQUIRED");
-    }
-    const detail = await this.team.detail(actor);
-    if (detail.me.role !== "owner") {
-      throw new AppError(ErrorCode.Forbidden, "TEAM_OWNER_REQUIRED");
-    }
-    const state = await this.readRoom(detail.room.id);
-    const playbook = state.playbooks.find((item) => item.id === playbookId);
-    if (!playbook) throw new AppError(ErrorCode.NotFound, "TEAM_SOP_NOT_FOUND");
-    playbook.enabled = !playbook.enabled;
-    await this.saveRoom(state);
-    return { ...playbook };
-  }
-
-  async runPlaybook(actor: TeamActor, playbookId: string): Promise<TeamSopRun> {
-    if (actor.kind !== "human" || actor.deviceId) {
-      throw new AppError(ErrorCode.Forbidden, "TEAM_AUTOMATION_DENIED");
-    }
-    const detail = await this.team.detail(actor);
-    const canRun =
-      detail.me.role === "owner" ||
-      teamCan(detail.room, detail.me, "testImport") ||
-      teamCan(detail.room, detail.me, "testOrder") ||
-      teamCan(detail.room, detail.me, "plan");
-    if (!canRun) {
-      throw new AppError(ErrorCode.Forbidden, "TEAM_AUTOMATION_DENIED");
-    }
-    const state = await this.readRoom(detail.room.id);
-    const playbook = state.playbooks.find((item) => item.id === playbookId);
-    if (!playbook) throw new AppError(ErrorCode.NotFound, "TEAM_SOP_NOT_FOUND");
-    if (!playbook.enabled) throw new AppError(ErrorCode.Conflict, "TEAM_SOP_DISABLED");
-
-    const run = this.buildRun(
-      playbook,
-      detail.room.id,
-      detail.me.id,
-      detail.me.name,
-      playbook.triggerKind === "cron" ? "scheduled" : "manual",
+    const snapshot = await this.transaction(
+      actor,
+      ({ state }) => ({ playbooks: state.playbooks, runs: state.runs }),
+      false,
     );
-    this.recordRun(state, playbook, run);
-    await this.saveRoom(state);
-
-    await this.team.message(actor, {
-      requestId: randomUUID(),
-      content: `[SOP · ${playbook.title}] ${run.summary}`,
-    });
-    return { ...run };
+    return TeamAutomationsOverview.parse({ ...snapshot, compute });
   }
 
-  async resumeRun(actor: TeamActor, runId: string): Promise<TeamSopRun> {
-    if (actor.kind !== "human" || actor.deviceId) {
-      throw new AppError(ErrorCode.Forbidden, "TEAM_AUTOMATION_DENIED");
-    }
-    const detail = await this.team.detail(actor);
-    const state = await this.readRoom(detail.room.id);
-    const run = state.runs.find((item) => item.id === runId);
-    if (!run) throw new AppError(ErrorCode.NotFound, "TEAM_SOP_RUN_NOT_FOUND");
-    if (run.status !== "paused") throw new AppError(ErrorCode.Conflict, "TEAM_SOP_RUN_NOT_PAUSED");
-
-    const playbook = state.playbooks.find((item) => item.id === run.sopId);
-    const step = playbook?.steps[run.currentStepIndex];
-    if (step?.gate === "owner_approval" && detail.me.role !== "owner") {
-      throw new AppError(ErrorCode.Forbidden, "TEAM_OWNER_REQUIRED");
-    }
-    if (detail.me.role !== "owner" && run.triggeredBy !== detail.me.id) {
-      throw new AppError(ErrorCode.Forbidden, "TEAM_AUTOMATION_DENIED");
-    }
-
-    const finishedAt = new Date().toISOString();
-    run.status = "completed";
-    run.currentStepIndex = run.totalSteps - 1;
-    run.finishedAt = finishedAt;
-    run.summary = `Confirmed by ${detail.me.name} and completed all ${run.totalSteps} SOP steps.`;
-    if (playbook) {
-      playbook.lastRunAt = finishedAt;
-      playbook.lastRunStatus = "completed";
-    }
-    await this.saveRoom(state);
-
-    await this.team.message(actor, {
-      requestId: randomUUID(),
-      content: `[SOP · ${run.sopTitle}] ${run.summary}`,
+  async createPlaybook(actor: TeamActor, raw: unknown) {
+    return this.transaction(actor, ({ me, state }) => {
+      if (me.role !== "owner") denied();
+      const input = TeamSopPlaybookInput.parse(raw);
+      if (input.triggerKind === "cron" && !validTeamCron(input.cronExpression ?? ""))
+        throw new AppError(ErrorCode.BadRequest, "CRON_EXPRESSION_REQUIRED");
+      if (input.steps.some((s) => s.tool) && !executable(input))
+        throw new AppError(ErrorCode.BadRequest, "TEAM_SOP_TEMPLATE_INVALID");
+      if (
+        [input.title, input.summary, ...input.steps.map((s) => s.title)].some(
+          (v) => teamExecutionText(v) !== v,
+        )
+      )
+        throw new AppError(ErrorCode.BadRequest, "TEAM_SOP_UNSAFE_TEXT");
+      if (state.playbooks.length >= 30) conflict("TEAM_SOP_LIMIT_REACHED");
+      const book: TeamSopPlaybook = {
+        ...input,
+        id: randomUUID(),
+        roomId: state.id,
+        createdBy: me.id,
+        createdAt: new Date().toISOString(),
+        enabled: true,
+        cronExpression: input.triggerKind === "cron" ? input.cronExpression?.trim() : undefined,
+      };
+      state.playbooks.unshift(book);
+      return book;
     });
-    return { ...run };
   }
 
-  /** Evaluates enabled cron playbooks across all rooms with minute-bucket deduplication. */
-  async tickScheduled(now: Date = new Date()): Promise<TeamSopRun[]> {
-    const records = this.store ? await this.store.list() : [...this.memory.values()];
-    const bucket = cronMinuteBucket(now);
-    const triggered: TeamSopRun[] = [];
-    for (const state of records) {
-      const buckets = state.lastCronBuckets ?? (state.lastCronBuckets = {});
-      let dirty = false;
-      for (const playbook of state.playbooks) {
-        if (!playbook.enabled || playbook.triggerKind !== "cron" || !playbook.cronExpression) {
-          continue;
+  togglePlaybook(actor: TeamActor, id: string, enabled: boolean) {
+    return this.transaction(actor, ({ me, state, changed }) => {
+      if (me.role !== "owner") denied();
+      const book = playbook(state, id);
+      book.enabled = enabled;
+      if (!book.enabled)
+        for (const run of state.runs) {
+          if (run.sopId !== id || !active(run)) continue;
+          refresh(state, run, "cancelled", "disabled");
+          changed.add(run);
         }
-        if (buckets[playbook.id] === bucket) continue;
-        if (!matchesCronExpression(playbook.cronExpression, now)) continue;
-        const run = this.buildRun(playbook, state.id, playbook.createdBy, "Cron", "scheduled", now);
-        this.recordRun(state, playbook, run);
-        buckets[playbook.id] = bucket;
-        dirty = true;
-        triggered.push({ ...run });
+      return book;
+    });
+  }
+
+  runPlaybook(actor: TeamActor, id: string, raw: unknown = {}) {
+    return this.transaction(actor, ({ me, state, changed }) => {
+      const book = playbook(state, id);
+      // Unbound legacy templates are inert even when called by older clients.
+      const key = executable(book) ? TeamSopStart.parse(raw).requestId : randomUUID();
+      const fingerprint = JSON.stringify([me.id, "start", id]);
+      const previous = replay(state, key, fingerprint);
+      if (previous) return TeamSopRun.parse(previous);
+      const run = start(state, book, me);
+      remember(state, key, fingerprint, run);
+      changed.add(run);
+      return TeamSopRun.parse(run);
+    });
+  }
+
+  decide(actor: TeamActor, id: string, raw: unknown, action: "resume" | "cancel") {
+    const { requestId, revision } = TeamSopDecision.parse(raw);
+    return this.transaction(actor, ({ me, state, changed }) => {
+      const run = findRun(state, id);
+      control(run, me);
+      const fingerprint = JSON.stringify([me.id, action, id, revision]);
+      if (replay(state, requestId, fingerprint)) return TeamSopRun.parse(run);
+      if (!active(run) || run.revision !== revision) conflict();
+      if (action === "cancel") refresh(state, run, "cancelled", "cancelled");
+      else {
+        if (run.status !== "paused" || ![1, 2].includes(run.currentStepIndex)) conflict();
+        recordStep(state, run, me);
       }
-      if (dirty) await this.saveRoom(state);
+      remember(state, requestId, fingerprint, run);
+      changed.add(run);
+      return TeamSopRun.parse(run);
+    });
+  }
+
+  async authorizeSource(actor: TeamActor, id: string) {
+    await this.transaction(actor, ({ state, me }) => control(findRun(state, id), me), false);
+  }
+
+  async inspect(
+    actor: TeamActor,
+    id: string,
+    input: TeamSopDecision,
+    bytes: Buffer,
+    signal: AbortSignal,
+  ) {
+    if (!bytes.length || bytes.length > TeamImportLimit)
+      throw new AppError(ErrorCode.BadRequest, "TEAM_SOP_ARCHIVE_SIZE");
+    const { requestId, revision } = TeamSopDecision.parse(input);
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    const fingerprint = JSON.stringify([actor.memberId, "inspect", id, revision, digest]);
+    const controller = new AbortController();
+    const previous = await this.transaction(actor, ({ state, me, changed }) => {
+      const run = findRun(state, id);
+      control(run, me);
+      if (replay(state, requestId, fingerprint)) return TeamSopRun.parse(run);
+      if (
+        !["waiting_input", "interrupted"].includes(run.status) ||
+        run.revision !== revision ||
+        (run.sourceDigest && run.sourceDigest !== digest)
+      )
+        conflict();
+      if (state.runs.some((r) => r.status === "running")) conflict("TEAM_SOP_BUSY");
+      run.sourceDigest = digest;
+      refresh(state, run, "running");
+      remember(state, requestId, fingerprint, run);
+      this.team.sop.register(id, controller);
+      changed.add(run);
+    });
+    if (previous) return previous;
+    // The transaction releases the room while inspecting the bounded archive.
+    const inspection = AbortSignal.any([signal, controller.signal, AbortSignal.timeout(60000)]);
+    try {
+      const summary = await inspectSopArchive(bytes, inspection).catch(() => undefined);
+      return await this.transaction(actor, ({ state, me, changed }) => {
+        const run = findRun(state, id);
+        if (
+          run.status !== "running" ||
+          run.revision !== revision + 1 ||
+          run.sourceDigest !== digest
+        )
+          conflict();
+        if (inspection.aborted) refresh(state, run, "interrupted", "interrupted");
+        else if (!summary) refresh(state, run, "failed", "invalid_archive");
+        else {
+          run.evidence = { ...summary, digest };
+          recordStep(state, run, me);
+        }
+        changed.add(run);
+        return TeamSopRun.parse(run);
+      });
+    } finally {
+      this.team.sop.release(id, controller);
     }
+  }
+
+  async tickScheduled(now = new Date()) {
+    const triggered: TeamSopRun[] = [];
+    const bucket = cronMinuteBucket(now);
+    for (const record of await this.store.list())
+      for (const candidate of record.playbooks) {
+        if (
+          !candidate.enabled ||
+          !executable(candidate) ||
+          candidate.triggerKind !== "cron" ||
+          !candidate.cronExpression ||
+          !matchesCronExpression(candidate.cronExpression, now) ||
+          record.lastCronBuckets?.[candidate.id] === bucket
+        )
+          continue;
+        const actor: TeamActor = {
+          roomId: record.id,
+          memberId: candidate.createdBy,
+          kind: "human",
+        };
+        try {
+          const result = await this.transaction(actor, ({ me, state, changed }) => {
+            if (me.role !== "owner") denied();
+            const book = playbook(state, candidate.id);
+            const buckets = (state.lastCronBuckets ??= {});
+            if (
+              !book.enabled ||
+              !executable(book) ||
+              book.createdBy !== me.id ||
+              book.triggerKind !== "cron" ||
+              book.cronExpression !== candidate.cronExpression ||
+              buckets[book.id] === bucket
+            )
+              return;
+            buckets[book.id] = bucket;
+            // Scheduling can request a new archive, never supply it or approve it.
+            if (state.runs.some((r) => r.sopId === book.id && active(r))) return;
+            const run = start(state, book, me, now);
+            changed.add(run);
+            return TeamSopRun.parse(run);
+          });
+          if (result) triggered.push(result);
+        } catch (error) {
+          if (!(
+            error instanceof AppError &&
+            (error.code === ErrorCode.Forbidden || error.code === ErrorCode.Conflict)
+          ))
+            throw error;
+        }
+      }
     return triggered;
-  }
-
-  private buildRun(
-    playbook: TeamSopPlaybook,
-    roomId: string,
-    triggeredBy: string,
-    triggeredByName: string,
-    triggerMode: "manual" | "scheduled",
-    nowDate: Date = new Date(),
-  ): TeamSopRun {
-    const now = nowDate.toISOString();
-    const pauseIndex = playbook.steps.findIndex(
-      (step) => step.gate === "pause_confirm" || step.gate === "owner_approval",
-    );
-    const paused = pauseIndex >= 0;
-    return {
-      id: randomUUID(),
-      sopId: playbook.id,
-      sopTitle: playbook.title,
-      roomId,
-      triggeredBy,
-      triggeredByName,
-      triggerMode,
-      status: paused ? "paused" : "completed",
-      currentStepIndex: paused ? pauseIndex : playbook.steps.length - 1,
-      totalSteps: playbook.steps.length,
-      summary: paused
-        ? `Paused at step ${pauseIndex + 1}/${playbook.steps.length}: ${playbook.steps[pauseIndex]!.title}`
-        : `Completed all ${playbook.steps.length} SOP steps safely.`,
-      startedAt: now,
-      finishedAt: paused ? undefined : now,
-    };
-  }
-
-  private recordRun(state: RoomAutomationRecord, playbook: TeamSopPlaybook, run: TeamSopRun): void {
-    playbook.lastRunAt = run.startedAt;
-    playbook.lastRunStatus = run.status;
-    state.runs.unshift(run);
-    if (state.runs.length > MAX_RUNS_PER_ROOM) state.runs.length = MAX_RUNS_PER_ROOM;
   }
 }

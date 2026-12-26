@@ -54,3 +54,25 @@ export function cronMinuteBucket(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
+
+export function validTeamCron(expression: string) {
+  const fields = expression.trim().split(/\s+/);
+  const bounds = [
+    [0, 59],
+    [0, 23],
+    [1, 31],
+    [1, 12],
+    [0, 6],
+  ] as const;
+  return (
+    fields.length === bounds.length &&
+    bounds.every(([min, max], i) =>
+      fields[i]!.split(",").every((part) => {
+        if (/^\*(?:\/[1-9]\d?)?$/.test(part)) return true;
+        if (!/^\d{1,2}(?:-\d{1,2}(?:\/[1-9]\d?)?)?$/.test(part)) return false;
+        const [start, end = start] = part.split("/")[0]!.split("-").map(Number);
+        return start! >= min && end! <= max && start! <= end!;
+      }),
+    )
+  );
+}

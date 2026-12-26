@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { TeamAutomationsOverview, TeamDetail, TeamSession } from "@agentdesk/shared";
+import { TeamAutomationsOverview, TeamDetail, TeamSession, TeamSopRun } from "@agentdesk/shared";
 import { buildModel } from "@agentdesk/agent-core";
 import { openDatabase } from "../src/db/client";
 import { sqliteDocuments } from "../src/services/storage/async-documents";
@@ -83,7 +84,7 @@ describe("team automations and compute status", () => {
     });
     expect(res.status).toBe(200);
     const raw = await res.text();
-    expect(raw).not.toContain(secretKey);
+    expect(raw.includes(secretKey)).toBe(false);
     const overview = TeamAutomationsOverview.parse(JSON.parse(raw));
     expect(overview.compute).toEqual({
       plannerConfigured: true,
@@ -93,7 +94,7 @@ describe("team automations and compute status", () => {
     });
   });
 
-  it("enforces owner RBAC for SOP creation, runs pause-confirm gate and posts chat receipts", async () => {
+  it("isolates legacy templates and treats their unbound steps as rehearsals", async () => {
     const { app, owner, member, otherOwner } = await setup(false);
     const payload = {
       title: "Catalog preflight SOP",
@@ -142,28 +143,24 @@ describe("team automations and compute status", () => {
     });
     expect(crossRun.status).toBe(404);
 
-    // Owner runs SOP -> pauses at step 2 -> resumes -> completes and posts chat receipts.
+    // A title and a gate are insufficient proof that any tool actually ran.
     const runRes = await app.request(`/team-api/v1/automations/playbooks/${created.id}/run`, {
       method: "POST",
       headers: { Authorization: `Bearer ${owner.token}`, "Content-Type": "application/json" },
       body: JSON.stringify({}),
     });
     expect(runRes.status).toBe(201);
-    const run = (await runRes.json()) as { id: string; status: string; currentStepIndex: number };
-    expect(run.status).toBe("paused");
-    expect(run.currentStepIndex).toBe(1);
+    const run = TeamSopRun.parse(await runRes.json());
+    expect(run.status).toBe("rehearsal");
+    expect(run.evidence).toBeUndefined();
 
     const resumeRes = await app.request(`/team-api/v1/automations/runs/${run.id}/resume`, {
       method: "POST",
       headers: { Authorization: `Bearer ${owner.token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({}),
+      body: JSON.stringify({ revision: run.revision, requestId: randomUUID() }),
     });
-    expect(resumeRes.status).toBe(200);
-    const resumed = (await resumeRes.json()) as { status: string };
-    expect(resumed.status).toBe("completed");
-
-    // Verify real chat receipts were posted into Project Alpha's discussion stream.
-    const roomDetail = TeamDetail.parse(
+    expect(resumeRes.ok).toBe(false);
+    const room = TeamDetail.parse(
       await (
         await app.request("/team-api/v1/room", {
           headers: { Authorization: `Bearer ${owner.token}` },
@@ -171,13 +168,21 @@ describe("team automations and compute status", () => {
       ).json(),
     );
     expect(
-      roomDetail.messages.some((message) =>
-        message.content.includes("[SOP · Catalog preflight SOP]"),
+      room.messages.some(
+        (m) => m.content.includes(payload.title) && m.content.includes("completed"),
       ),
-    ).toBe(true);
+    ).toBe(false);
+    const overview = TeamAutomationsOverview.parse(
+      await (
+        await app.request("/team-api/v1/automations", {
+          headers: { Authorization: `Bearer ${owner.token}` },
+        })
+      ).json(),
+    );
+    expect(overview.runs.map((entry) => entry.status)).toEqual(["rehearsal"]);
   });
 
-  it("persists playbooks and runs in SQLite across restarts and deduplicates cron ticks", async () => {
+  it("keeps legacy cron inert across restarts and migrates simulated completions", async () => {
     const { db, close } = openDatabase(":memory:");
     cleanup.push(close);
     const service = new TeamService(db);
@@ -233,14 +238,19 @@ describe("team automations and compute status", () => {
     expect(matchesCronExpression("0 9 * * *", new Date(2026, 11, 17, 9, 1, 0))).toBe(false);
 
     const nineAm = new Date(2026, 11, 17, 9, 0, 0);
-    const firstTick = await automations2.tickScheduled(nineAm);
-    expect(firstTick).toHaveLength(1);
-    expect(firstTick[0]?.triggerMode).toBe("scheduled");
+    expect(await automations2.tickScheduled(nineAm)).toEqual([]);
+    const { id } = (await createdRes.json()) as { id: string };
+    await automations2.runPlaybook(await service.authenticate(owner.token), id);
 
-    // Same minute bucket must not double-fire.
-    const secondTick = await automations2.tickScheduled(new Date(2026, 11, 17, 9, 0, 45));
-    expect(secondTick).toHaveLength(0);
-
+    // Old servers wrote a completion without a revision or tool receipts.
+    const stored = (await store.get(owner.room.id))!;
+    const legacy = stored.runs[0]!;
+    Reflect.deleteProperty(legacy, "revision");
+    Reflect.deleteProperty(legacy, "receipts");
+    legacy.status = "completed";
+    stored.playbooks[0]!.lastRunStatus = "completed";
+    stored.playbooks[0]!.lastRunAt = new Date(Date.parse(legacy.startedAt) + 1000).toISOString();
+    await store.put(stored);
     const overview = TeamAutomationsOverview.parse(
       await (
         await app2.request("/team-api/v1/automations", {
@@ -250,5 +260,8 @@ describe("team automations and compute status", () => {
     );
     expect(overview.playbooks).toHaveLength(1);
     expect(overview.runs).toHaveLength(1);
+    expect(overview.playbooks[0]?.lastRunStatus).toBe("rehearsal");
+    expect(overview.runs[0]).toMatchObject({ status: "rehearsal", receipts: [] });
+    expect((await store.get(owner.room.id))?.runs[0]?.status).toBe("rehearsal");
   });
 });

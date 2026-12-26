@@ -1,3 +1,4 @@
+import { TeamImportLimit, TeamSopDecision, TeamSopToggle } from "@agentdesk/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { TeamActor } from "../../services/team";
@@ -13,16 +14,52 @@ export function teamAutomationRoutes(automations: TeamAutomations) {
   );
 
   app.post("/playbooks/:id/toggle", async (c) =>
-    c.json(await automations.togglePlaybook(c.get("actor"), z.uuid().parse(c.req.param("id")))),
+    c.json(
+      await automations.togglePlaybook(
+        c.get("actor"),
+        z.uuid().parse(c.req.param("id")),
+        TeamSopToggle.parse(await c.req.json()).enabled,
+      ),
+    ),
   );
 
   app.post("/playbooks/:id/run", async (c) =>
-    c.json(await automations.runPlaybook(c.get("actor"), z.uuid().parse(c.req.param("id"))), 201),
+    c.json(
+      await automations.runPlaybook(
+        c.get("actor"),
+        z.uuid().parse(c.req.param("id")),
+        await c.req.json(),
+      ),
+      201,
+    ),
   );
 
-  app.post("/runs/:id/resume", async (c) =>
-    c.json(await automations.resumeRun(c.get("actor"), z.uuid().parse(c.req.param("id")))),
-  );
+  app.post("/runs/:id/source", async (c) => {
+    if (c.req.header("content-type") !== "application/zip") return c.body(null, 415);
+    const id = z.uuid().parse(c.req.param("id"));
+    const input = TeamSopDecision.parse({
+      ...c.req.query(),
+      revision: z.string().regex(/^\d+$/).transform(Number).parse(c.req.query("revision")),
+    });
+    await automations.authorizeSource(c.get("actor"), id);
+    const bytes = await c.req.arrayBuffer();
+    if (bytes.byteLength > TeamImportLimit) return c.body(null, 413);
+    return c.json(
+      await automations.inspect(c.get("actor"), id, input, Buffer.from(bytes), c.req.raw.signal),
+    );
+  });
+  for (const action of ["resume", "cancel"] as const) {
+    app.post(`/runs/:id/${action}`, async (c) =>
+      c.json(
+        await automations.decide(
+          c.get("actor"),
+          z.uuid().parse(c.req.param("id")),
+          await c.req.json(),
+          action,
+        ),
+      ),
+    );
+  }
 
   return app;
 }

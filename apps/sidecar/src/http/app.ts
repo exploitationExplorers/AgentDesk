@@ -17,7 +17,7 @@ import {
   type TeamAccountRecord,
   type TeamAccountSessionRecord,
 } from "../services/team-auth";
-import { TeamAutomations, type RoomAutomationRecord } from "../services/team-automations";
+import { TeamAutomations } from "../services/team-automations";
 import { TeamCommandPlanner } from "../services/team-command-planner";
 import {
   TeamPlannerConfigService,
@@ -113,11 +113,7 @@ export function createApp(container: Container, options: { webRoot?: string } = 
     container.team,
     async () => (await container.providers.resolve("orchestrator"))[0],
   );
-  const teamAutomations = new TeamAutomations(
-    container.team,
-    planner,
-    sqliteDocuments<RoomAutomationRecord>(container.dbHandle.db, "team_automations"),
-  );
+  const teamAutomations = new TeamAutomations(container.team, planner);
   const teamAuth = new TeamAuthService(
     container.team,
     sqliteDocuments<TeamAccountRecord>(container.dbHandle.db, "team_accounts"),
