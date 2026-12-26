@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  TeamMemoryTimeline,
   TeamExperienceLessons,
   TeamExperienceQueue,
   TeamExperienceIndex,
@@ -87,7 +88,12 @@ async function setup() {
     });
   const sources = (token?: string) => request("?view=lessons&taskId=" + taskId, undefined, token);
   const rooms = new Collection<RoomRecord>(db.db, "team_rooms");
+  const timeline = (query: string, token = owner.token) =>
+    app.request("/team-api/v1/memory/timeline/" + taskId + "?" + query, {
+      headers: { Authorization: "Bearer " + token },
+    });
   return {
+    timeline,
     actor,
     agent,
     taskId,
@@ -241,4 +247,66 @@ it("does not let an unrelated summary mask a duplicate report or publish on dism
   expect((await request("/review", { ...identity, action: "dismiss" })).ok).toBe(true);
   expect((await sources()).status).toBe(409);
   expect(await service.knowledge.list(actor)).toHaveLength(1);
+});
+
+it("scopes the read-only timeline to owner, room, environment, attempt and decision time", async () => {
+  const { actor, service, agent, rooms, timeline, report, submit, decide, taskId } = await setup();
+  const old = await report("private first report");
+  await service.review(actor, taskId, {
+    action: "revise",
+    expectedDelivery: { revision, attempt: 1 },
+    note: "private reason",
+    evidenceMessageId: old.id,
+  });
+  const first = (
+    await service.knowledge.deliveryHistory(actor, taskId, { environment: "development" })
+  ).entries[0]!;
+  await new Promise((resolve) => setTimeout(resolve, 4));
+  await submit();
+  const reply = await report("private final report\n经验：" + lesson, 2);
+  await decide(2);
+  const input = { taskId, revision, attempt: 2, lessonMessageIds: [reply.id], content: lesson };
+  const { fingerprint } = await service.knowledge.previewExperience(actor, input);
+  const receipt = await service.knowledge.reviewExperience(actor, {
+    ...input,
+    action: "approve",
+    fingerprint,
+  });
+  const live = "environment=development";
+  const response = await timeline(live);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  const result = TeamMemoryTimeline.parse(await response.json());
+  expect(result.events.map((e) => e.kind)).toEqual([
+    "submit",
+    "review",
+    "revise",
+    "submit",
+    "review",
+    "approve",
+    "experience",
+  ]);
+  expect(result.events[1]).toMatchObject({ messageId: old.id, cited: true, attempt: 1 });
+  expect(result.events[4]).toMatchObject({ messageId: reply.id, adopted: true, attempt: 2 });
+  expect(result.events.at(-1)?.entryId).toBe(receipt.entryId);
+  expect(JSON.stringify(result)).not.toMatch(/private|切换城市|password|token/iu);
+  const past = TeamMemoryTimeline.parse(
+    await (await timeline(live + "&asOf=" + first.decidedAt)).json(),
+  );
+  expect(past.events).toEqual(result.events.slice(0, 3));
+  expect((await timeline("environment=test")).status).toBe(404);
+  expect((await timeline(live + "&asOf=2099-01-01T00:00:00.000Z")).status).toBe(400);
+  expect((await timeline(live, agent.token)).status).toBe(403);
+  const member = await service.join({ code: (await service.invite(actor)).code, name: "member" });
+  const phone = await service.mobileDevices.pair({
+    code: (await service.mobileDevices.issueCode(actor)).code,
+    name: "phone",
+  });
+  expect((await timeline(live, member.token)).status).toBe(403);
+  expect((await timeline(live, phone.token)).status).toBe(403);
+  expect((await timeline(live, (await service.create(project)).token)).status).toBe(404);
+  rooms.update(actor.roomId, (r) => ({
+    ...r,
+    messages: r.messages.filter((m) => m.id !== reply.id),
+  }));
+  expect(JSON.stringify(await (await timeline(live)).json())).not.toContain(reply.id);
 });
