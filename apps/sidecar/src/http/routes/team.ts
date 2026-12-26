@@ -1,5 +1,5 @@
 import { teamMemoryRoutes } from "./team-memory";
-import { TeamImportLimit } from "@agentdesk/shared";
+import { TeamImportLimit, teamSopReceiptsQuery } from "@agentdesk/shared";
 import { teamImportRoutes } from "./team-imports";
 import { teamAuthRoutes } from "./team-auth";
 import { teamAutomationRoutes } from "./team-automations";
@@ -177,7 +177,15 @@ export function teamRoutes(
       await service.operations.act(c.get("actor"), z.uuid().parse(c.req.param("id")), input),
     );
   });
-  app.get("/room", async (c) => c.json(await service.detail(c.get("actor"))));
+  app.get("/room", async (c) => {
+    const detail = await service.detail(c.get("actor"));
+    const requested = c.req.queries(teamSopReceiptsQuery);
+    if (requested?.length === 1 && requested[0] === "1") return c.json(detail);
+    const messages = detail.messages.map((message) =>
+      message.sopReceipt ? { ...message, sopReceipt: undefined } : message,
+    );
+    return c.json({ ...detail, messages });
+  });
   app.post("/access", async (c) =>
     c.json(await service.changeAccess(c.get("actor"), await c.req.json())),
   );

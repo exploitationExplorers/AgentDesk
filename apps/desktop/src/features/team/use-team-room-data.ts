@@ -1,6 +1,11 @@
 import { useEffect, useReducer } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { TeamDetail, type TeamSession, type TeamTaskInput } from "@agentdesk/shared";
+import {
+  TeamDetail,
+  teamSopReceiptsQuery,
+  type TeamSession,
+  type TeamTaskInput,
+} from "@agentdesk/shared";
 import { TeamHttpError, teamRequest } from "./team-api";
 import type { TeamProjectView } from "./TeamProjectTabs";
 import { useTeamChatStream } from "./use-team-chat-stream";
@@ -21,7 +26,7 @@ export function useTeamRoomData(
       try {
         const room = TeamDetail.parse(
           await teamRequest<unknown>(
-            "/room",
+            `/room?${teamSopReceiptsQuery}=1`,
             session.token,
             undefined,
             AbortSignal.any([signal, AbortSignal.timeout(15000)]),

@@ -74,7 +74,10 @@ test("memory space checks personal policy, isolates projects and drops revoked e
   await expect(space).not.toContainText("北岸验收单");
   await button("南岸规则").click();
   await expect(space).toContainText("南岸验收单");
-  await page.route("**/team-api/v1/room", (route) => route.fulfill({ status: 403, json: {} }));
+  await page.route(
+    (url) => url.pathname === "/team-api/v1/room",
+    (route) => route.fulfill({ status: 403, json: {} }),
+  );
   await expect(space).toContainText("已隐藏记忆", { timeout: 6500 });
   await expect(space).not.toContainText("南岸验收单");
   await page.evaluate(() =>
