@@ -15,10 +15,11 @@ import type { Db } from "../db/client";
 import { businessDatabase, type BusinessDatabase } from "../db/business-database";
 import { sqliteDocuments } from "./storage/async-documents";
 import type { AsyncDocumentRepository, TaskPersistence } from "./storage/async-ports";
+import { TeamAccountSessions } from "./team-account-sessions";
 import { TeamAgentConnections, currentConnection } from "./team-agent-connections";
 import { TeamChatInbox } from "./team-chat-inbox";
 import { reconcileWorkflows } from "./team-chat-workflow";
-import { authenticateTeamCredential } from "./team-credential";
+import { authenticateTeamCredential, isCurrentTeamCredential } from "./team-credential";
 import { appendTeamMessage } from "./team-discussion";
 import { TeamExecutionHistory } from "./team-execution-history";
 import type { ImportConnector } from "./team-import-connector";
@@ -50,6 +51,7 @@ export class TeamService {
   private readonly execution: TeamExecutionHistory;
   private readonly membership: TeamMembership;
   private readonly taskService: TeamTaskService;
+  readonly accountSessions: TeamAccountSessions;
   readonly chat: TeamChatInbox;
   readonly connections: TeamAgentConnections;
   readonly projectSetup: TeamProjectSetup;
@@ -74,6 +76,12 @@ export class TeamService {
     this.credentials =
       persistence?.documents<TeamCredential>("team_credentials") ??
       sqliteDocuments(db, "team_credentials");
+    this.accountSessions = new TeamAccountSessions(
+      this.business,
+      this.records,
+      this.credentials,
+      (name) => persistence?.documents(name) ?? sqliteDocuments(db, name),
+    );
     this.projectSetup = new TeamProjectSetup(
       this.business,
       this.records,
@@ -169,18 +177,8 @@ export class TeamService {
     actor: TeamActor,
     owner = false,
   ): Promise<{ record: RoomRecord; me: TeamMember }> {
-    if (actor.credentialId) {
-      const credential = await this.credentials.get(actor.credentialId);
-      if (
-        !credential ||
-        credential.expiresAt <= Date.now() ||
-        credential.roomId !== actor.roomId ||
-        credential.memberId !== actor.memberId ||
-        (credential.kind === "agent" &&
-          (credential.connectionId ?? credential.memberId) !== actor.connectionId)
-      )
-        fail("团队凭证已撤销或过期", ErrorCode.Unauthorized);
-    }
+    if (!(await isCurrentTeamCredential(this.credentials, actor)))
+      fail("团队凭证已撤销或过期", ErrorCode.Unauthorized);
     const record = await this.records.get(actor.roomId);
     const me = record?.members.find((member) => member.id === actor.memberId && !member.revoked);
     if (!record || !me) fail("无权访问此项目", ErrorCode.Forbidden);

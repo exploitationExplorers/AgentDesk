@@ -51,18 +51,21 @@ export class TeamProjectSetup {
   }
 
   async createWithGrant(raw: unknown, signal?: AbortSignal): Promise<TeamSession> {
+    const commit = await this.prepareGrant(raw, signal);
+    return this.business.transaction(commit).immediate();
+  }
+
+  // Resolve remote metadata before acquiring the account and project write transaction.
+  async prepareGrant(raw: unknown, signal?: AbortSignal) {
     const { code, project } = TeamProjectSetupInput.parse(raw);
     await this.requireActive(code);
     const input = await resolveCreationInput(project, signal);
-    return this.business
-      .transaction(async () => {
-        signal?.throwIfAborted();
-        // Recheck after the remote repository lookup and consume with the room write.
-        const grant = await this.requireActive(code);
-        await this.grants.delete(grant.id);
-        return this.saveRoom(input);
-      })
-      .immediate();
+    return async () => {
+      signal?.throwIfAborted();
+      const grant = await this.requireActive(code);
+      await this.grants.delete(grant.id);
+      return this.saveRoom(input);
+    };
   }
 
   async create(raw: unknown, signal?: AbortSignal): Promise<TeamSession> {

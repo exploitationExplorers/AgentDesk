@@ -1,8 +1,6 @@
 import { randomBytes, randomInt } from "node:crypto";
 import type { TeamBusinessRole, TeamCapability } from "@agentdesk/shared";
-import type { AsyncDocumentRepository } from "./storage/async-ports";
 import type { TeamActor, TeamService } from "./team";
-import type { TeamAccountSessionRecord } from "./team-auth";
 
 const ROLE_PREFIX: Record<TeamBusinessRole, string> = {
   operations: "ops",
@@ -60,6 +58,12 @@ export async function applyProvisionRoleDefaults(
   });
   for (const capability of ROLE_DEFAULT_ALLOW[role]) {
     const current = await team.detail(ownerActor);
+    if (
+      current.room.access?.rules.some(
+        (rule) => rule.role === role && rule.capability === capability,
+      )
+    )
+      continue;
     await team.changeAccess(ownerActor, {
       kind: "grant",
       revision: current.room.access?.revision ?? 0,
@@ -67,22 +71,5 @@ export async function applyProvisionRoleDefaults(
       capability,
       grant: "allow",
     });
-  }
-}
-
-export async function revokeSessionsForAccount(
-  sessionsStore: AsyncDocumentRepository<TeamAccountSessionRecord> | undefined,
-  sessionsMem: Map<string, TeamAccountSessionRecord>,
-  accountId: string,
-): Promise<void> {
-  if (sessionsStore) {
-    const all = await sessionsStore.list();
-    for (const item of all) {
-      if (item.accountId === accountId) await sessionsStore.delete(item.id);
-    }
-    return;
-  }
-  for (const [key, item] of sessionsMem.entries()) {
-    if (item.accountId === accountId) sessionsMem.delete(key);
   }
 }

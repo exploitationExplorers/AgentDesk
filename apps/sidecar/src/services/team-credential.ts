@@ -54,3 +54,19 @@ export async function authenticateTeamCredential(
     deviceId: credential.device?.id,
   };
 }
+
+export async function isCurrentTeamCredential(
+  credentials: AsyncDocumentRepository<TeamCredential>,
+  actor: TeamActor,
+) {
+  if (!actor.credentialId) return true;
+  const credential = await credentials.get(actor.credentialId);
+  return (
+    !!credential &&
+    credential.expiresAt > Date.now() &&
+    credential.roomId === actor.roomId &&
+    credential.memberId === actor.memberId &&
+    (credential.kind !== "agent" ||
+      (credential.connectionId ?? credential.memberId) === actor.connectionId)
+  );
+}
