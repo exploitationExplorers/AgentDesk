@@ -41,6 +41,7 @@ export const ProjectKnowledgeEntry = z.object({
   id: z.string(),
   projectId: z.string(),
   revisions: z.array(ProjectKnowledgeRevision).min(1),
+  withdrawnAt: z.iso.datetime().optional(),
   approvedVersion: z.number().int().positive().nullable(),
   reviews: z.array(ProjectKnowledgeReview).default([]),
   updatedAt: z.string(),

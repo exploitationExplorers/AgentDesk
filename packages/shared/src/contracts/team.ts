@@ -2,6 +2,7 @@ import { TeamAgentConnection, TeamWorkerCapabilities, TeamWorkerFields } from ".
 export * from "./team-agent";
 export * from "./team-diff-review";
 export * from "./team-recall";
+export * from "./team-experience-change";
 import { TeamMessage } from "./team-message";
 export * from "./team-message";
 import { TeamAccessPolicy, TeamBusinessRole, TeamMount } from "./team-access";
