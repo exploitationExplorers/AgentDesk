@@ -13,7 +13,8 @@ import {
   summarizeCommandRequestProgress,
 } from "./command/command-request-progress";
 import { teamCan, type ProjectKnowledgeInput, type TeamOperationDraft } from "@agentdesk/shared";
-import { teamRequest } from "./team-api";
+import { TeamDispatchPanel } from "./command/TeamDispatchPanel";
+import { isTeamHost, teamRequest } from "./team-api";
 import { isTeamWorkerOnline } from "./team-task-display";
 import { TeamCommandOrbit } from "./TeamCommandOrbit";
 import { useTeamReminders } from "./use-team-reminders";
@@ -132,6 +133,17 @@ export function TeamCommandCenter({
             <div className="stage-sub">{t("console.subtitle")}</div>
           </div>
           <div className="hdr-actions">
+            {isTeamHost() &&
+              teamCan(team.room, team.me, "plan") &&
+              teamCan(team.room, team.me, "knowledge") && (
+                <TeamDispatchPanel
+                  key={[team.room.id, team.me.id, team.room.access?.revision].join(":")}
+                  team={team}
+                  token={token}
+                  locate={locateMessage}
+                />
+              )}
+
             <button className="btn-ghost" aria-pressed={paused} onClick={() => setPaused(!paused)}>
               {t(paused ? "console.play" : "console.pause")}
             </button>

@@ -117,6 +117,13 @@ test("a project owner and an invited member enter separate standalone sessions",
     await page.reload();
     await expect(page.locator(".team-console")).toBeVisible();
     await shot(page, "control");
+    await btn(page, "智能分工").click();
+    const assignments = page.locator(".dispatch-layout");
+    await expect(assignments).toContainText("暂无可用的知识监听连接");
+    await assignments.locator("textarea").fill("器材导入如何识别行？");
+    await expect(btn(page, "确认分工")).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(assignments).toBeHidden();
     await btn(page, "群聊讨论").click();
     await btn(page, "邀请成员").click();
     await page.addStyleTag({
