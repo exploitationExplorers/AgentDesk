@@ -115,11 +115,39 @@ test("owner inspects a real archive, reviews it and signs the SOP receipt in pro
   await expect(completed).toHaveCount(3);
 
   await page.getByRole("button", { name: "群聊讨论", exact: true }).first().click();
-  const activity = page.locator("details > summary").filter({ hasText: "[SOP]" }).last();
-  await expect(page.getByText("[SOP] completed · 3/3 ·").first()).toBeVisible();
-  if (await activity.isVisible()) await activity.click();
+  const card = page.locator(".sop-orbit-wrap");
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText("待审核入库");
+  await card.locator("summary").click();
+  await expect(card.getByText("[SOP] completed · 3/3 ·")).toBeVisible();
   for (const receipt of signed.receipts) {
-    await expect(page.getByText(receipt.id.slice(0, 8)).last()).toBeVisible();
+    await expect(card.getByText(receipt.id.slice(0, 8))).toBeVisible();
   }
   await expect(page.getByText(/CUE-10[12]|equipment\.xlsx|catalog\.zip/)).toHaveCount(0);
+  // A newer run must not steal the receipt's deep link.
+  const next = await request.post(
+    `http://127.0.0.1:17950/team-api/v1/automations/playbooks/${book.id}/run`,
+    {
+      headers: { Authorization: "Bearer " + owner.token },
+      data: { requestId: crypto.randomUUID() },
+    },
+  );
+  expect(next.ok()).toBe(true);
+  await card
+    .filter({ hasText: run.id.slice(0, 8) })
+    .getByTestId("sop-open")
+    .click();
+  await expect(page.locator(".p47-meta")).toContainText(run.id.slice(0, 8));
+  await expect(page.locator(".sop-lesson")).toContainText("2 行器材");
+  await submit("sop-approve", `/runs/${run.id}/lesson`);
+  await expect(page.locator(".sop-lesson")).toContainText("已存为经验");
+  const unexpected: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.includes("/memory/timeline/")) unexpected.push("timeline");
+  });
+  await page.getByTestId("sop-memory").click();
+  await expect(page.getByTestId("team-memory-evidence")).toContainText("台球器材清单预检 · ZIP");
+  await page.getByTestId("sop-origin").click();
+  await expect(card.filter({ hasText: run.id.slice(0, 8) })).toBeFocused();
+  expect(unexpected).toEqual([]);
 });
