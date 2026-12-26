@@ -12,7 +12,26 @@ export const DispatchItem = z.strictObject({
   connectionId: z.uuid(),
 });
 export type DispatchItem = z.infer<typeof DispatchItem>;
+export const DispatchBatch = z.strictObject({
+  id: z.uuid(),
+  lanes: z.array(z.array(z.uuid()).min(1).max(3)).min(2).max(4),
+});
+export type DispatchBatch = z.infer<typeof DispatchBatch>;
 export const DispatchAction = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("batch"),
+    requestId: z.uuid(),
+    items: DispatchItem.array()
+      .min(2)
+      .max(4)
+      .refine((items) => new Set(items.map((item) => item.connectionId)).size === items.length),
+  }),
+  z.strictObject({ action: z.literal("revise"), id: z.uuid(), requestId: z.uuid() }),
+  z.strictObject({
+    action: z.literal("stopBatch"),
+    id: z.uuid(),
+    expectedIds: z.uuid().array().min(2).max(4),
+  }),
   z.strictObject({
     action: z.literal("send"),
     requestId: z.uuid(),
@@ -68,3 +87,8 @@ export const DispatchBoard = z.strictObject({
   runs: DispatchRun.array(),
 });
 export type DispatchBoard = z.infer<typeof DispatchBoard>;
+
+export const DispatchOverview = DispatchBoard.extend({
+  batches: DispatchBatch.array().default([]),
+});
+export type DispatchOverview = z.infer<typeof DispatchOverview>;
