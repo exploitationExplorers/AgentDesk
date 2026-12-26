@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { Hono } from "hono";
 import type { SidecarConfig } from "./config";
 import { createContainer, type Container } from "./container";
+import { TeamAutomations } from "./services/team-automations";
 import { createApp } from "./http/app";
 import { applyProxy, resolveProxy } from "./proxy";
 
@@ -39,13 +40,30 @@ export async function startSidecar(
       ) as Server;
       server.once("error", reject);
     });
-    if (options.schedule !== false) container.scheduler.start();
+    let cronTimer: NodeJS.Timeout | undefined;
+    let tick: Promise<void> | undefined;
+    if (options.schedule !== false) {
+      container.scheduler.start();
+      const automations = new TeamAutomations(container.team);
+      cronTimer = setInterval(() => {
+        if (tick) return;
+        tick = automations
+          .tickScheduled()
+          .then(() => undefined)
+          .catch(() => console.error("[team] scheduled SOP tick failed"))
+          .finally(() => {
+            tick = undefined;
+          });
+      }, 60_000);
+      cronTimer.unref();
+    }
     let closing: Promise<void> | undefined;
     return {
       container,
       port,
       close: () =>
         (closing ??= (async () => {
+          clearInterval(cronTimer);
           container.scheduler.stop();
           container.mesh.close();
           try {
@@ -61,6 +79,7 @@ export async function startSidecar(
               server.closeIdleConnections();
             });
           } finally {
+            await tick;
             await container.dispose();
           }
         })()),
