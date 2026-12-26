@@ -13,6 +13,7 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { z } from "zod";
 import { AppError, ErrorCode, TeamMobileApprovalInput } from "@agentdesk/shared";
+import { teamDispatchRoutes } from "./team-dispatch";
 import type { TeamCommandPlanner } from "../../services/team-command-planner";
 import type { TeamService, TeamActor } from "../../services/team";
 import { teamOperationRoutes } from "./team-operations";
@@ -211,6 +212,7 @@ export function teamRoutes(
   app.route("/knowledge", teamKnowledgeRoutes(service.knowledge));
   // Desktop model access requires the additional local session in /api/team/conversation.
   if (options.adminKey && planner) {
+    app.route("/", teamDispatchRoutes(service, planner));
     app.post("/conversation", async (c) =>
       c.json(await planner.converse(c.get("actor"), await c.req.json(), c.req.raw.signal)),
     );

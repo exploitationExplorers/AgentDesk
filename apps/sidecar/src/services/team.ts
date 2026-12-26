@@ -21,6 +21,7 @@ import { TeamChatInbox } from "./team-chat-inbox";
 import { reconcileWorkflows } from "./team-chat-workflow";
 import { authenticateTeamCredential, isCurrentTeamCredential } from "./team-credential";
 import { appendTeamMessage } from "./team-discussion";
+import { TeamDispatch } from "./team-dispatch";
 import { TeamExecutionHistory } from "./team-execution-history";
 import type { ImportConnector } from "./team-import-connector";
 import { TeamImports } from "./team-imports";
@@ -52,6 +53,7 @@ export class TeamService {
   private readonly membership: TeamMembership;
   private readonly taskService: TeamTaskService;
   readonly accountSessions: TeamAccountSessions;
+  readonly dispatch: TeamDispatch;
   readonly chat: TeamChatInbox;
   readonly connections: TeamAgentConnections;
   readonly projectSetup: TeamProjectSetup;
@@ -71,22 +73,22 @@ export class TeamService {
     this.business =
       persistence?.business ??
       businessDatabase((db as Db & { $client: Database.Database }).$client);
-    this.records =
-      persistence?.documents<RoomRecord>("team_rooms") ?? sqliteDocuments(db, "team_rooms");
-    this.credentials =
-      persistence?.documents<TeamCredential>("team_credentials") ??
-      sqliteDocuments(db, "team_credentials");
+    const documents = <T extends { id: string }>(name: string) =>
+      persistence?.documents<T>(name) ?? sqliteDocuments<T>(db, name);
+    this.records = documents("team_rooms");
+    this.credentials = documents("team_credentials");
+    this.dispatch = new TeamDispatch(this, this.business, documents("team_dispatch"));
     this.accountSessions = new TeamAccountSessions(
       this.business,
       this.records,
       this.credentials,
-      (name) => persistence?.documents(name) ?? sqliteDocuments(db, name),
+      documents,
     );
     this.projectSetup = new TeamProjectSetup(
       this.business,
       this.records,
       this.credentials,
-      persistence?.documents("team_project_setup") ?? sqliteDocuments(db, "team_project_setup"),
+      documents("team_project_setup"),
     );
     this.imports = new TeamImports(
       (actor, change) =>
@@ -101,12 +103,10 @@ export class TeamService {
           .immediate(),
       imports,
     );
-    this.execution = new TeamExecutionHistory(
-      persistence?.documents("team_execution") ?? sqliteDocuments(db, "team_execution"),
-    );
+    this.execution = new TeamExecutionHistory(documents("team_execution"));
     this.knowledge = new TeamKnowledge(
       this.business,
-      (name) => persistence?.documents(name) ?? sqliteDocuments(db, name),
+      documents,
       knowledgeAccess((actor, owner) => this.access(actor, owner)),
       memoryIndex,
     );
@@ -135,7 +135,7 @@ export class TeamService {
     this.operations = createRoomOperations({
       resolveSkill: (roomId, pin) => this.knowledge.skill(roomId, pin),
       business: this.business,
-      history: persistence?.documents("team_operations") ?? sqliteDocuments(db, "team_operations"),
+      history: documents("team_operations"),
       imageConnector,
       orderConnector,
       access: (actor, owner) => this.access(actor, owner),
