@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { once as nextEvent } from "node:events";
 import {
   TeamChatListenerResult,
@@ -6,7 +7,12 @@ import {
 } from "@agentdesk/shared";
 import { setTimeout as delay } from "node:timers/promises";
 import { cliTranslation } from "../i18n/i18n.js";
-import { teamRequest, TeamRequestError, type TeamConnection } from "./client.js";
+import {
+  teamRequest,
+  TeamRequestError,
+  TeamListenerExpiredError,
+  type TeamConnection,
+} from "./client.js";
 import { listenerFailure, reportListener } from "./chat-diagnostics.js";
 import { createChatWakeup } from "./chat-events.js";
 import {
@@ -136,16 +142,24 @@ export async function listenTeamChat(
   process.once("SIGTERM", stop);
   if (managed) process.once("disconnect", stop);
   let listenerId: string | undefined;
-  const lifecycle = async (action: "start" | "stop", signal: AbortSignal) => {
+  type Recovery = { requestId: string; after: number };
+  const lifecycle = async (
+    action: "start" | "stop" | "resume",
+    signal: AbortSignal,
+    recovery?: Recovery,
+  ) => {
     const { roomId, memberId, connectionId, server, token } = connection;
     const response = await teamRequest<unknown>(
       server,
       token,
       "/chat/listener",
-      { roomId, memberId, connectionId, action, listenerId },
+      { roomId, memberId, connectionId, action, listenerId, ...recovery },
       signal,
     );
-    return TeamChatListenerResult.parse(response).listenerId;
+    const result = TeamChatListenerResult.safeParse(response);
+    if (!result.success || (action === "resume" && result.data.listenerId === listenerId))
+      throw new TeamRequestError(409);
+    return result.data.listenerId;
   };
   let revoked: TeamRequestError | undefined;
   let interval = FALLBACK_POLL_MS;
@@ -185,13 +199,28 @@ export async function listenTeamChat(
           stop();
         },
       });
+    let recovery: Recovery | undefined;
     while (!shutdown.signal.aborted) {
       let handled = false;
       try {
+        if (recovery) {
+          // Reuse the same request ID across transport failures after the server rotated the lease.
+          listenerId = await lifecycle("resume", shutdown.signal, recovery);
+          scoped.listenerId = listenerId;
+          recovery = undefined;
+        }
         handled = await dispatch(scoped, adapter, shutdown.signal, timeouts);
         interval = FALLBACK_POLL_MS;
       } catch (error) {
         if (shutdown.signal.aborted) break;
+        if (
+          error instanceof TeamListenerExpiredError &&
+          listenerId &&
+          scoped.cursor !== undefined
+        ) {
+          recovery = { requestId: randomUUID(), after: scoped.cursor };
+          continue;
+        }
         if (permanent(error)) throw error;
         if (once) throw new Error(catalog.chatFailed);
         console.error(catalog.chatFailed);

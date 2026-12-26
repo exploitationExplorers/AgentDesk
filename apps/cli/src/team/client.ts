@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import {
   TeamChatCursorHeader,
+  TeamChatListenerExpired,
   TeamChatReplyConflict,
   TeamChatRuleHeader,
   TeamChatWorkflowHeader,
@@ -50,6 +51,11 @@ export class TeamRequestError extends Error {
     super(cliTranslation("team-command").translate("requestFailed", { status }));
   }
 }
+export class TeamListenerExpiredError extends TeamRequestError {
+  constructor() {
+    super(409);
+  }
+}
 export async function teamRequest<T>(
   server: string,
   token: string | undefined,
@@ -75,10 +81,16 @@ export async function teamRequest<T>(
     body: data === undefined ? undefined : JSON.stringify(data),
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
-  if (response.status === 409 && path === "/chat/reply") {
+  if (response.status === 409 && ["/chat/inbox", "/chat/progress", "/chat/reply"].includes(path)) {
     // Never put arbitrary upstream diagnostics into errors or MCP transcripts.
-    const conflict = TeamChatReplyConflict.safeParse(await response.json().catch(() => undefined));
-    throw new TeamRequestError(409, conflict.data?.error.message);
+    // A dropped body is a transport failure, not a confirmed permanent conflict.
+    const body: unknown = await response.json().catch((error: unknown) => {
+      if (error instanceof SyntaxError) return undefined;
+      throw error;
+    });
+    if (TeamChatListenerExpired.safeParse(body).success) throw new TeamListenerExpiredError();
+    const conflict = path === "/chat/reply" ? TeamChatReplyConflict.safeParse(body) : undefined;
+    throw new TeamRequestError(409, conflict?.data?.error.message);
   }
   if (!response.ok) throw new TeamRequestError(response.status);
   return (await response.json()) as T;

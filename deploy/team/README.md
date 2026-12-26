@@ -217,6 +217,7 @@ agentdesk-team chat-listen --data-dir ~/.agentdesk-review --runner-config ~/.age
 - Codex 本机供应商（包括中转站）：先用 `agentdesk-team chat-probe --auto-reply codex-local` 单独验证，或配对后直接用 `agentdesk-team chat-listen --data-dir ~/.agentdesk-review --auto-reply codex-local`。由 Codex 自己使用默认用户配置。连接端不复制模型密钥，关闭通知、插件、工具和搜索，并逐次核对 MCP 列表；检查未通过就停止。仅在信任本机供应商和配置时启用，桌面会话不会自动共享聊天历史。
 - 预设还支持 `codex`（默认 CLI 登录，忽略用户配置）和 `antigravity`（独立 agy CLI）。启动预设或运行 chat-probe 会发送一次固定提示，可能消耗模型额度；仅在通过后监听器才开始收件。探测本身不验证群配对或回执。停止用 Ctrl+C。不要同时传 --runner-config 和 --auto-reply。
 - 文件方式仍支持 `{"adapter":"codex","autoReply":true}`（默认登录）及 `{"adapter":"codex-local","autoReply":true}`（本机供应商，含探测）。
+- 断网或休眠超过 35 秒后，仍在运行的监听进程可用原监听标识和收件进度申请恢复。服务端重新校验权限，首次收件轮询成功后才显示在线。已启动的回答不会自动重跑，未确认领取的消息会按当前权限重新读取。手动停止、撤权或更换监听后，旧进程无法恢复。先升级团队服务，再升级 CLI。旧服务拒绝恢复时，确认没有其他监听后可手动重新启动。
 - Antigravity：使用支持 `--no-server`、`--settings`、流式输入及 `agy login --status` 的官方 CLI，执行 `agy login`。配置 `{"adapter":"antigravity","autoReply":true}`。可用 `agy models` 查看本机可用的模型，在配置中添加 `model` 指定 Gemini。连接端用独立进程、严格权限和单轮 JSON 输入，只发送成功的最终回复。各厂商的账号与额度独立，实际模型和计费以厂商返回为准。
 - 两个内置适配器均可在本机配置中指定 `command` 绝对路径、`model` 和 `timeoutMs`，不接受自定义 `args`。启动自检未通过时不领取消息；已经领取后执行失败的消息需用 MCP 复核。为两个连接分别配对、分别启动监听，向二者广播无敏感内容的测试消息，确认原消息下出现两个不同连接的引用回复。CLI 另开会话，不接管已有桌面聊天记录；开发任务仍走 `team work` 的独立授权。
 - 网页发消息时可选一个主答连接和一个不同的复核连接（`reviewConnectionId`）。只有主答成功回复后，指定的复核连接才收到首答和 `message.originalRequest`（脱敏正文 `content` 和截断标志 `truncated`，最多 4,000 字符）。复核连接被撤销时保留首答，不转发到替代连接。升级时先更新服务端，再更新连接端和网页；旧版接收端可能忽略原文。原文和首答都只供讨论，不代表工具授权。
