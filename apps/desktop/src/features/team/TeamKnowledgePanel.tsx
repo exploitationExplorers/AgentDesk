@@ -1,3 +1,4 @@
+import { ExperienceImpactButton } from "./ExperienceImpactButton";
 import type { MemoryBookmark } from "./use-team-project-view";
 import { GlassSurface, LiquidCard, Button } from "@agentdesk/ui";
 import { useRef, useState } from "react";
@@ -47,7 +48,7 @@ export function TeamKnowledgePanel({
   const client = useQueryClient();
   const queryKey = ["team", roomId, memberId, "knowledge"];
   const [draft, setDraft] = useState<ProjectKnowledgeInput>(initialDraft ?? blank);
-  const [editing, setEditing] = useState<{ id: string; version: number; fixedSource: boolean }>();
+  const [editing, setEditing] = useState<{ id: string; version: number }>();
   const [reading, setReading] = useState(false);
   const [fileError, setFileError] = useState(false);
   const [openApiSummary, setOpenApiSummary] = useState<OpenApiSummaryResult>();
@@ -121,7 +122,8 @@ export function TeamKnowledgePanel({
       },
       {
         name: t("knowledge.pending"),
-        matches: (entry) => entry.approvedVersion !== entry.revisions.at(-1)?.version,
+        matches: (entry) =>
+          !entry.withdrawnAt && entry.approvedVersion !== entry.revisions.at(-1)?.version,
       },
     ],
     (entry) => {
@@ -234,7 +236,6 @@ export function TeamKnowledgePanel({
         <input
           disabled={busy}
           required
-          readOnly={editing?.fixedSource}
           maxLength={1000}
           value={draft.source}
           onChange={(event) => setDraft({ ...draft, source: event.target.value })}
@@ -291,7 +292,11 @@ export function TeamKnowledgePanel({
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">
                     {latest.title} · {t("knowledge.version", { version: latest.version })} ·{" "}
-                    {approved ? t("knowledge.approved") : t("knowledge.pending")}
+                    {entry.withdrawnAt
+                      ? t("impact.withdrawn")
+                      : approved
+                        ? t("knowledge.approved")
+                        : t("knowledge.pending")}
                   </span>
                   <span className="mt-1 block truncate text-xs text-muted">{latest.source}</span>
                 </span>
@@ -299,44 +304,43 @@ export function TeamKnowledgePanel({
               </summary>
               <p className="max-h-72 overflow-auto whitespace-pre-wrap">{latest.content}</p>
               <div className="mt-4 flex flex-wrap gap-3">
-                {canApprove && !approved && (
-                  <button
-                    className="cc-primary"
-                    disabled={busy}
-                    onClick={() =>
-                      change.mutate({
-                        path: `/knowledge/${entry.id}/approve`,
-                        body: {
-                          version: latest.version,
-                          expectedLatestVersion: latest.version,
-                          expectedReviewCount: entry.reviews.length,
-                        },
-                      })
-                    }
-                  >
-                    <CheckCircle2 size={15} />
-                    {t("knowledge.approve")}
-                  </button>
+                {latest.source.startsWith(teamExperienceSourcePrefix) ? (
+                  <ExperienceImpactButton team={team} token={token} entryId={entry.id} />
+                ) : (
+                  <>
+                    {canApprove && !approved && (
+                      <button
+                        className="cc-primary"
+                        disabled={busy}
+                        onClick={() =>
+                          change.mutate({
+                            path: `/knowledge/${entry.id}/approve`,
+                            body: {
+                              version: latest.version,
+                              expectedLatestVersion: latest.version,
+                              expectedReviewCount: entry.reviews.length,
+                            },
+                          })
+                        }
+                      >
+                        <CheckCircle2 size={15} />
+                        {t("knowledge.approve")}
+                      </button>
+                    )}
+                    <button
+                      className="cc-outline-button"
+                      disabled={busy || !!draft.content || !!draft.title || !!draft.source}
+                      onClick={() => {
+                        setEditing({ id: entry.id, version: latest.version });
+                        const { title, source, content } = latest;
+                        setDraft({ title, source, content });
+                        input.current?.focus();
+                      }}
+                    >
+                      {t("knowledge.edit")}
+                    </button>
+                  </>
                 )}
-                <button
-                  className="cc-outline-button"
-                  disabled={busy || !!draft.content || !!draft.title || !!draft.source}
-                  onClick={() => {
-                    setEditing({
-                      id: entry.id,
-                      version: latest.version,
-                      fixedSource: latest.source.startsWith(teamExperienceSourcePrefix),
-                    });
-                    setDraft({
-                      title: latest.title,
-                      source: latest.source,
-                      content: latest.content,
-                    });
-                    input.current?.focus();
-                  }}
-                >
-                  {t("knowledge.edit")}
-                </button>
               </div>
             </details>
           </GlassSurface>

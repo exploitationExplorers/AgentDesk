@@ -1,3 +1,4 @@
+import { ExperienceImpactButton } from "./ExperienceImpactButton";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
@@ -321,6 +322,14 @@ export function TeamMemorySpace({
           >
             {!asOf && owner && environment === "development" && node.kind === "experience" && (
               <ActiveSources team={team} token={token} node={node} />
+            )}
+            {!asOf && environment === "development" && node.kind === "experience" && (
+              <ExperienceImpactButton
+                team={team}
+                token={token}
+                entryId={node.id.slice(6)}
+                seek={seek}
+              />
             )}
             {taskId && timeline.isError && <p>{t("memoryGraph.unavailable")}</p>}
             {history?.truncated && <p>{t("memoryGraph.truncated")}</p>}

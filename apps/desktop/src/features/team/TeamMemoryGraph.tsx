@@ -1,3 +1,4 @@
+import { ExperienceImpactButton } from "./ExperienceImpactButton";
 import type { MemoryBookmark } from "./use-team-project-view";
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -244,6 +245,9 @@ export function TeamMemoryGraph({
           >
             {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </button>
+          {!activeAsOf && environment === "development" && (
+            <ExperienceImpactButton team={team} token={token} seek={seek} />
+          )}
           <select
             data-testid="team-memory-environment"
             aria-label={t("memoryGraph.environment")}

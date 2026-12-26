@@ -1,0 +1,249 @@
+.tide-w,
+.tide-dialog {
+  box-sizing: border-box;
+  border: 1px solid #3bf5;
+  border-radius: 16px;
+  padding: 14px;
+  background: linear-gradient(145deg, #035d, #012e);
+  box-shadow:
+    inset 0 1px #eff6,
+    0 12px 28px #012a;
+  backdrop-filter: blur(16px);
+  color: #cef;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.tide-w,
+.tide-l,
+.tide-r div,
+.tide-columns {
+  display: grid;
+  gap: 10px;
+}
+.tide-h,
+.tide-r,
+.tide-r i,
+.tide-actions,
+.tide-actions button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tide-h {
+  color: #3bf;
+  font-size: 13px;
+}
+.tide-w b,
+.tide-dialog b {
+  color: #eff;
+}
+.tide-l {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tide-r,
+.tide-columns > article,
+.tide-columns > label,
+.tide-e,
+.tide-actions button {
+  border: 1px solid #3bf5;
+  border-radius: 12px;
+  background: #0575;
+  box-shadow: inset 0 1px #eff4;
+  padding: 8px 12px;
+  min-width: 0;
+}
+.tide-r div {
+  min-width: 0;
+  gap: 2px;
+}
+.tide-r span {
+  color: #9df;
+  font-size: 11px;
+}
+.tide-r i {
+  flex: none;
+  padding: 5px;
+  border-radius: 7px;
+  color: #6ef;
+  background: #0bf3;
+}
+.tide-r:hover,
+.tide-a,
+.tide-actions button:hover {
+  border-color: #2de;
+  background: #0898;
+  box-shadow: 0 0 14px #2de5;
+}
+.tide-a i {
+  color: #023;
+  background: #2de;
+}
+.tide-e {
+  text-align: center;
+  border-style: dashed;
+  color: #9df;
+}
+.tide-actions {
+  flex-wrap: wrap;
+  justify-content: end;
+  padding-top: 8px;
+  border-top: 1px solid #3bf4;
+}
+.tide-actions button {
+  cursor: pointer;
+  color: #eff;
+  font: inherit;
+}
+.tide-actions :focus-visible {
+  outline: 2px solid #2de;
+}
+.tide-dialog {
+  color-scheme: dark;
+  width: min(900px, 94vw);
+  max-height: 92dvh;
+  border: 1px solid #8deaff66;
+  border-radius: 28px;
+  padding: clamp(14px, 2vw, 28px);
+  background: radial-gradient(at 12% 0%, #0d465b, #061c2ff7 65%);
+  color: #e4f7ff;
+  margin: auto;
+  box-shadow:
+    inset 0 1px #fffffe66,
+    0 24px 80px #00131fa8;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.tide-dialog::backdrop {
+  background: #010d1b99;
+  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
+}
+.tide-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-block: 16px;
+}
+.tide-actions,
+.tide-heading,
+.tide-heading h3,
+.tide-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tide-actions {
+  justify-content: end;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.tide-heading {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.tide-heading h3 {
+  font-size: 19px;
+  font-weight: 650;
+}
+.tide-open,
+.tide-heading button {
+  background: linear-gradient(145deg, #115774, #093248);
+  color: #c4fbff;
+  font-size: 12px;
+  border-radius: 18px;
+  border: 1px solid #6adfff66;
+  box-shadow: inset 0 1px #bff3;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+.tide-dialog :is(input, textarea, select, article p) {
+  display: block;
+  width: 100%;
+  border-radius: 14px;
+  color: #ebfaff;
+  background: #031728bf;
+  border: 1px solid #82ddee50;
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tide-dialog select {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tide-dialog :is(textarea, article p) {
+  height: 128px;
+  margin-top: 7px;
+  overflow: auto;
+  resize: vertical;
+}
+.tide-dialog label,
+.tide-dialog h4 {
+  display: block;
+  color: #9fe9fa;
+  font-size: 13px;
+}
+.tide-dialog label {
+  margin-top: 8px;
+}
+.tide-columns label {
+  margin-top: 0;
+}
+.tide-dialog .tide-w {
+  align-content: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  max-height: 260px;
+  overflow: auto;
+}
+.tide-dialog .tide-r span {
+  display: block;
+  color: #b3d7e5;
+  font-size: 12px;
+  margin-top: 3px;
+}
+.tide-dialog :is([role="alert"], [role="status"]) {
+  margin-top: 10px;
+  color: #ffdf9e;
+}
+.tide-dialog .tide-actions button {
+  border: 1px solid #7de5ff66;
+  border-radius: 18px;
+  color: #d9faff;
+  background: #164462;
+}
+.tide-dialog .tide-actions button:last-child:not([data-testid="experience-withdraw"]) {
+  color: #051d2d;
+  background: linear-gradient(145deg, #95f4ed, #49b9ef);
+}
+.tide-dialog .tide-actions [data-testid="experience-withdraw"] {
+  background: #483223;
+  color: #ffc8b6;
+}
+.tide-dialog button:disabled {
+  opacity: 0.48;
+}
+.tide-dialog :focus-visible {
+  outline: 2px solid #82e9ff;
+  outline-offset: 2px;
+}
+.tide-open:hover,
+.tide-dialog button:hover:not(:disabled) {
+  filter: brightness(1.2);
+}
+@media (max-width: 680px) {
+  .tide-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tide-dialog :is(textarea, article p) {
+    height: 96px;
+  }
+  .tide-actions button {
+    flex: auto;
+  }
+}
