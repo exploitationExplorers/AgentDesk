@@ -18,6 +18,7 @@ test("memory camera controls and project navigation isolate the personal graph",
   });
   const owner = TeamSession.parse(await response.json());
   await page.addInitScript((session) => {
+    localStorage.setItem("agentdesk.diskNagUntil", String(Date.now() + 3600000));
     localStorage.setItem("agentdesk-ui-locale", "zh-CN");
     localStorage.setItem("agentdesk.team.sessions", JSON.stringify([session]));
   }, owner);

@@ -222,6 +222,17 @@ test("accepted work becomes development memory only after owner comparison and r
     "aria-pressed",
     "true",
   );
+  await graph.getByRole("button", { name: "放大星图" }).click();
+  const camera = await graph.locator(".flux-map").innerText();
+  await graph.getByTestId("memory-origin").first().click();
+  await expect(page.locator('[id^="team-message-"]:focus')).toHaveCount(1);
+  await page.getByTestId("memory-return").click();
+  await expect(graph.getByTestId("memory-active")).toBeVisible();
+  await expect(graph.getByRole("button", { name: "脑图", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(graph.locator(".flux-map")).toHaveText(camera, { useInnerText: true });
   await graph.locator(".flux-track").getByText("验收", { exact: true }).click();
   await expect(graph.getByTestId("memory-frame")).toBeVisible();
   await expect(graph.getByTestId("memory-active")).toHaveCount(0);
@@ -229,6 +240,12 @@ test("accepted work becomes development memory only after owner comparison and r
   const scrubber = graph.getByRole("slider", { name: "历史回放" });
   await scrubber.press("End");
   await expect(graph.locator('[data-node-kind="experience"]')).toHaveCount(1);
+  await expect(graph.getByTestId("memory-active")).toHaveCount(0);
+  const at = await graph.getByTestId("team-memory-as-of").inputValue();
+  await graph.getByTestId("memory-origin").first().click();
+  await page.getByTestId("memory-return").click();
+  await expect(graph.getByTestId("team-memory-as-of")).toHaveValue(at);
+  await expect(graph.getByTestId("memory-frame")).toBeVisible();
   await expect(graph.getByTestId("memory-active")).toHaveCount(0);
   await graph.getByTestId("team-memory-live").click();
   await page.keyboard.press("Escape");
