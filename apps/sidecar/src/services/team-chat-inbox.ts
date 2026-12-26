@@ -163,13 +163,10 @@ export class TeamChatInbox {
     return this.business
       .transaction(async () => {
         const { record, me } = await this.access(actor);
-        const result = changeListener(
-          record,
-          currentConnection(me, actor),
-          input.action === "stop" ? input.listenerId : undefined,
-        );
-        await this.save(record);
-        return result;
+        const result = changeListener(record, currentConnection(me, actor), input);
+        if (result.changed) await this.save(record);
+        if (result.deliveryFailed) this.business.afterCommit(() => this.notify(record.id));
+        return { listenerId: result.listenerId };
       })
       .immediate();
   }

@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { teamChatListening, TeamChatListenerResult } from "@agentdesk/shared";
+import {
+  TeamChatCursorHeader,
+  TeamChatListenerExpired,
+  TeamChatListenerResult,
+  teamChatListening,
+  TeamInboxPage,
+} from "@agentdesk/shared";
 import { expect, it, vi } from "vite-plus/test";
 import { openDatabase } from "../src/db/client";
 import { TeamService } from "../src/services/team";
@@ -123,3 +129,147 @@ it("limits retries to one current reservation without exposing a different or re
     db.close();
   }
 });
+
+async function resumeFixture(service: TeamService) {
+  const owner = await service.create({ name: "Resume", goal: "Recover", ownerName: "Lin" });
+  const human = await service.authenticate(owner.token);
+  const pair = await service.pair({ code: (await service.pairCode(human)).code, name: "One" });
+  const agent = await service.authenticate(pair.token);
+  const scope = {
+    roomId: agent.roomId,
+    memberId: agent.memberId,
+    connectionId: agent.connectionId!,
+  };
+  const app = createTeamApp(service, { adminKey: randomUUID() });
+  const post = (path: string, body: object, token = pair.token) =>
+    app.request("/team-api/v1/chat/" + path, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+        [TeamChatCursorHeader]: "1",
+      },
+      body: JSON.stringify({ ...scope, ...body }),
+    });
+  const listener = async (body: object) => {
+    const response = await post("listener", body);
+    expect(response.status).toBe(200);
+    return TeamChatListenerResult.parse(await response.json()).listenerId;
+  };
+  const poll = async (listenerId: string, after = 0) => {
+    const response = await post("inbox", { mode: "listen", listenerId, after });
+    expect(response.status).toBe(200);
+    const page = TeamInboxPage.parse(await response.json());
+    expect(page.cursorAccepted).toBe(true);
+    return page;
+  };
+  const connection = async () => (await service.detail(human)).me.connections![0]!;
+  return { post, listener, poll, connection, human, scope, owner };
+}
+
+it("only resumes the last expired lease in its own scope and waits for a poll to show online", async () => {
+  const db = openDatabase(":memory:");
+  const clock = vi.spyOn(Date, "now");
+  try {
+    const service = new TeamService(db.db);
+    const { listener, connection, poll, post, human, scope, owner } = await resumeFixture(service);
+    const listenerId = await listener({ action: "start" });
+    const resume = { action: "resume", listenerId, requestId: randomUUID(), after: 0 };
+    await poll(listenerId);
+    expect((await post("listener", resume)).status).toBe(409);
+    clock.mockReturnValue(Date.parse((await connection()).listenerExpiresAt!));
+    expect((await post("listener", resume, owner.token)).status).toBe(403);
+    for (const key of Object.keys(scope))
+      expect((await post("listener", { ...resume, [key]: randomUUID() })).status).toBe(403);
+    for (const key of ["listenerId", "requestId", "after"])
+      expect((await post("listener", { ...resume, [key]: undefined })).status).toBe(400);
+    expect((await post("listener", { ...resume, listenerId: randomUUID() })).status).toBe(409);
+    expect((await post("listener", { ...resume, after: 1 })).status).toBe(409);
+    const [current, retry] = await Promise.all([listener(resume), listener(resume)]);
+    expect(current).not.toBe(listenerId);
+    expect(retry).toBe(current);
+    expect((await post("listener", { ...resume, listenerId: current })).status).toBe(409);
+    expect(teamChatListening(await connection())).toBe(false);
+    await listener({ action: "stop", listenerId });
+    await poll(current);
+    expect(await listener(resume)).toBe(current);
+    expect(teamChatListening(await connection())).toBe(true);
+    await listener({ action: "stop", listenerId: current });
+    clock.mockReturnValue(Date.now() + 60_000);
+    expect((await post("listener", resume)).status).toBe(409);
+    expect((await post("listener", { ...resume, listenerId: current })).status).toBe(409);
+    const replaced = await listener({ action: "start" });
+    const latest = await listener({ action: "start" });
+    clock.mockReturnValue(Date.now() + 60_000);
+    expect((await post("listener", { ...resume, listenerId: replaced })).status).toBe(409);
+    await service.connections.revoke(human, scope.connectionId);
+    expect((await post("listener", { ...resume, listenerId: latest })).status).toBe(401);
+  } finally {
+    clock.mockRestore();
+    db.close();
+  }
+});
+
+it.each(["after", "seq"] as const)(
+  "rotates once for competing resumes at claim.%s and rejects late receipts",
+  async (cursor) => {
+    const db = openDatabase(":memory:");
+    const clock = vi.spyOn(Date, "now");
+    try {
+      const service = new TeamService(db.db);
+      const { listener, connection, poll, post, human, scope } = await resumeFixture(service);
+      const listenerId = await listener({ action: "start" });
+      const send = (content: string) =>
+        service.message(human, {
+          requestId: randomUUID(),
+          mentionConnectionIds: [scope.connectionId],
+          content,
+        });
+      const first = await send("first");
+      const after = (await poll(listenerId)).after;
+      expect(after).toBe(first.seq);
+      const reply = { listenerId, messageId: first.id, content: "done" };
+      expect((await post("reply", reply)).status).toBe(200);
+      const second = await send("second");
+      const { seq } = second;
+      expect((await poll(listenerId, after)).after).toBe(seq);
+      clock.mockReturnValue(Date.parse((await connection()).listenerExpiresAt!));
+      const resume = { action: "resume", listenerId, after: { after, seq }[cursor] };
+      const invalid = { ...resume, after: 0, requestId: randomUUID() };
+      const rejected = await post("listener", invalid);
+      expect(rejected.status).toBe(409);
+      expect(await rejected.json()).toMatchObject({ error: { message: "TEAM_CHAT_CURSOR" } });
+      const requests = [randomUUID(), randomUUID()].map((requestId) => ({ ...resume, requestId }));
+      let notifications = 0;
+      const unsubscribe = service.chat.subscribe(scope.roomId, () => notifications++);
+      const results = await Promise.all(requests.map((body) => post("listener", body)));
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      const winner = results.findIndex((r) => r.ok);
+      const current = TeamChatListenerResult.parse(await results[winner]!.json()).listenerId;
+      expect(await listener(requests[winner]!)).toBe(current);
+      unsubscribe();
+      expect(notifications).toBe(cursor === "seq" ? 1 : 0);
+      const changed = { ...requests[winner], after: cursor === "after" ? seq : after };
+      expect((await post("listener", changed)).status).toBe(409);
+      const late = { listenerId, messageId: second.id };
+      for (const response of [
+        await post("inbox", { listenerId, mode: "listen", after }),
+        await post("progress", late),
+        await post("reply", { ...late, content: "late" }),
+      ]) {
+        expect(response.status).toBe(409);
+        TeamChatListenerExpired.parse(await response.json());
+      }
+      const page = await poll(current, resume.after);
+      expect(page.after).toBe(seq);
+      expect(page.messages.map((m) => m.id)).toEqual(cursor === "after" ? [second.id] : []);
+      const detail = await service.detail(human);
+      const delivery = detail.messages.find((m) => m.id === second.id)?.deliveries?.[0];
+      expect(delivery?.status).toBe(cursor === "after" ? "running" : "failed");
+      expect((await poll(current, seq)).messages).toEqual([]);
+    } finally {
+      clock.mockRestore();
+      db.close();
+    }
+  },
+);
