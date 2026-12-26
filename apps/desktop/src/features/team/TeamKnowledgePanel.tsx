@@ -7,6 +7,7 @@ import {
   ProjectKnowledgeEntry,
   ProjectKnowledgeInput,
   summarizeOpenApiDocument,
+  type TeamDetail,
   type OpenApiSummaryResult,
 } from "@agentdesk/shared";
 import { TeamCollectionHeader, useTeamCollection } from "./TeamCollection";
@@ -18,6 +19,8 @@ import { TeamMemoryLookup } from "./TeamMemoryLookup";
 import { TeamKnowledgeOpenApiFetch } from "./TeamKnowledgeOpenApiFetch";
 
 interface KnowledgeProps {
+  team: TeamDetail;
+  locateMessage: (id: string) => void;
   initialDraft?: ProjectKnowledgeInput;
   experienceTaskId?: string;
   canApprove: boolean;
@@ -28,6 +31,8 @@ interface KnowledgeProps {
 const blank = { title: "", source: "", content: "" };
 
 export function TeamKnowledgePanel({
+  team,
+  locateMessage,
   canApprove,
   roomId,
   memberId,
@@ -125,12 +130,6 @@ export function TeamKnowledgePanel({
     <>
       {" "}
       <TeamMemoryLookup key={`${roomId}:${memberId}`} roomId={roomId} token={token} />
-      <TeamMemoryGraph
-        key={`memory-graph:${roomId}:${memberId}`}
-        roomId={roomId}
-        memberId={memberId}
-        token={token}
-      />
       {canApprove && (
         <TeamExperienceReview
           initialTaskId={experienceTaskId}
@@ -364,6 +363,14 @@ export function TeamKnowledgePanel({
             {t("connect.editor")}
           </Button>
         </TeamCollectionHeader>
+        <TeamMemoryGraph
+          team={team}
+          locateMessage={locateMessage}
+          key={`memory-graph:${roomId}:${memberId}`}
+          roomId={roomId}
+          memberId={memberId}
+          token={token}
+        />
         {filters}
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <section className="min-w-0 space-y-3">

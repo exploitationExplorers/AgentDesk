@@ -1,0 +1,494 @@
+.memory-flux {
+  color: #e8f5ff;
+  font-family: system-ui, sans-serif;
+  background: radial-gradient(at 16% 10%, #0d2b49, #061629 52%, #040d1a);
+}
+.flux-map {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  border: 1px solid #9df3;
+  background:
+    radial-gradient(1.2px at 18px 24px, #effb, #0000) 0 0/150px 130px,
+    radial-gradient(1px at 78px 66px, #7df9, #0000) 0 0/190px 160px,
+    radial-gradient(1.3px at 112px 32px, #fd88, #0000) 0 0/230px 190px,
+    radial-gradient(at 72% 24%, #3bf2, #0000 62%),
+    radial-gradient(at 22% 80%, #fb21, #0000 55%),
+    linear-gradient(160deg, #0a223ae6, #040d1af7);
+  box-shadow:
+    inset 0 1px #dff3,
+    0 20px 56px #0009;
+}
+.flux-glass,
+.flux-planet > span {
+  -webkit-backdrop-filter: var(--b);
+  backdrop-filter: var(--b);
+}
+.flux-glass {
+  --b: blur(20px) saturate(155%);
+  border-radius: 20px;
+  border: 1px solid #bef4;
+  background: linear-gradient(145deg, #1640666b, #07182c8f);
+  box-shadow:
+    inset 0 1px #eff6,
+    inset 0 -1px #fb23,
+    0 12px 32px #0008;
+}
+.flux-planet {
+  --p: var(--tone, #56ccf2);
+  position: absolute;
+  padding: 0;
+  font: inherit;
+  border: 1px solid #dff7;
+  border-radius: 50%;
+  cursor: pointer;
+  background:
+    radial-gradient(at 30% 26%, #fffd, #0000 54%),
+    radial-gradient(at 70% 72%, #041224a6, #0000 64%), var(--p);
+  box-shadow:
+    inset 0 1px 2px #fffa,
+    0 0 20px color-mix(in srgb, var(--p) 50%, #0000);
+  transition:
+    scale 0.22s,
+    box-shadow 0.22s,
+    border-color 0.22s;
+}
+.flux-planet:hover {
+  z-index: 2;
+  scale: 1.08;
+  box-shadow:
+    inset 0 1px 3px #fffc,
+    0 0 24px var(--p),
+    0 0 10px #fb25;
+}
+.flux-planet:active {
+  scale: 0.97;
+}
+.flux-planet[aria-pressed="true"] {
+  z-index: 3;
+  scale: 1.12;
+  border-color: #fd8e;
+  box-shadow:
+    inset 0 1px 3px #ffed,
+    0 0 0 3px #fb25,
+    0 0 28px var(--p);
+}
+.flux-planet:focus-visible {
+  z-index: 4;
+  outline: 2px solid #fbbf24;
+  outline-offset: 4px;
+}
+.flux-planet > span {
+  --b: blur(8px);
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  translate: -50%;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: #effe;
+  background: #05122299;
+  border: 1px solid #9df3;
+  pointer-events: none;
+}
+.flux-planet:is(:hover, [aria-pressed="true"]) > span {
+  color: #fff7df;
+  border-color: #fb28;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flux-planet {
+    transition: none;
+  }
+  .flux-planet:is(:hover, :active, [aria-pressed="true"]) {
+    scale: none;
+  }
+}
+dialog.memory-flux {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  border-radius: 25px;
+  padding: 18px;
+  border: 1px solid #91e2ff40;
+  margin: 12px 0 22px;
+  container: flux / inline-size;
+  color-scheme: dark;
+  box-shadow: 0 20px 52px #02182426;
+}
+dialog.memory-flux:modal {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  width: 100vw;
+  overflow: auto;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  align-content: start;
+  padding: clamp(10px, 1.5vw, 24px);
+}
+.memory-flux::backdrop {
+  background: #020e18;
+}
+.memory-flux .flux-action,
+.flux-map button:not(.flux-planet) {
+  border-radius: 30px;
+  background: #18384b80;
+  border: 1px solid #bef3;
+  padding: 8px;
+  color: #d3eff7;
+}
+.memory-flux button {
+  cursor: pointer;
+}
+.memory-flux button:focus-visible {
+  outline: 2px solid #96f8ef;
+  outline-offset: 2px;
+}
+.memory-flux button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.memory-flux .flux-layout {
+  display: flex;
+  gap: 14px;
+  min-width: 0;
+  align-items: stretch;
+}
+.memory-flux .flux-center {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+.memory-flux .flux-map {
+  height: clamp(420px, 51dvh, 590px);
+  isolation: isolate;
+}
+.memory-flux:modal .flux-map {
+  height: clamp(395px, calc(100dvh - 316px), 1050px);
+}
+.memory-flux .flux-proof,
+.memory-flux .flux-messages {
+  flex: 0 0 min(25%, 324px);
+  min-width: 0;
+  overflow: auto;
+  max-height: clamp(540px, 65dvh, 710px);
+  scrollbar-width: thin;
+}
+.memory-flux:modal :is(.flux-proof, .flux-messages) {
+  max-height: max(510px, calc(100dvh - 188px));
+}
+.memory-flux .flux-proof aside {
+  min-height: 100%;
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+.flux-messages {
+  padding: 18px;
+}
+.flux-messages h4,
+.flux-track strong,
+.flux-messages strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.flux-messages h4 {
+  padding-bottom: 14px;
+  border-bottom: 1px solid #def2;
+}
+.flux-messages svg,
+.flux-track svg,
+.flux-events strong {
+  color: #93f2ed;
+}
+.flux-messages button,
+.flux-events button {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  font-size: 13px;
+  gap: 5px;
+  padding: 14px 0;
+  overflow-wrap: anywhere;
+}
+.flux-messages button + button {
+  border-top: 1px solid #def2;
+}
+.flux-messages button span {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.7;
+  color: #dbedf4;
+}
+.flux-messages em {
+  color: #ffd696;
+  font-size: 11px;
+  font-style: normal;
+}
+.flux-messages small,
+.flux-events small {
+  color: #a3bdcc;
+  font-size: 11px;
+}
+.flux-track {
+  min-width: 0;
+  padding: 14px 18px;
+  font-size: 12px;
+  color: #c5dfeb;
+}
+.flux-track input {
+  width: 100%;
+  accent-color: #72e7da;
+  margin: 10px 0;
+  height: 6px;
+  cursor: pointer;
+}
+.flux-track button {
+  white-space: nowrap;
+  font-size: 11px;
+}
+.flux-track button:hover,
+.flux-messages button:hover strong,
+.flux-events button:hover strong {
+  color: #ffe3a8;
+}
+.flux-events button {
+  padding: 5px 0 5px 14px;
+  border-left: 1px solid #89e1ee54;
+  position: relative;
+  font-size: 12px;
+}
+.flux-events button:before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: 12px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #7ff5e9;
+  box-shadow: 0 0 9px #7dfb;
+}
+.memory-flux .flux-planet {
+  background: transparent;
+  --tone: #43ddec85;
+  border-color: #b5ffff44;
+}
+.memory-flux .flux-planet > span {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.flux-toggle {
+  display: none;
+}
+@container flux (width < 960px) {
+  .memory-flux .flux-layout {
+    flex-direction: column;
+  }
+  .memory-flux .flux-messages {
+    display: flex;
+    gap: 8px;
+    flex: 0 0 auto;
+    padding: 8px 12px;
+    align-items: center;
+  }
+  .flux-messages h4,
+  .flux-messages small,
+  .flux-messages span,
+  .flux-messages em {
+    display: none !important;
+  }
+  .flux-messages button {
+    flex: 0 0 auto;
+    width: auto;
+    border: 0 !important;
+    padding: 4px 8px;
+  }
+  .memory-flux .flux-proof {
+    flex: 0 0 auto;
+    width: 100%;
+    max-height: 360px;
+  }
+  .memory-flux:modal .flux-proof {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    max-height: 43dvh;
+    background: #061827ed;
+    border-radius: 20px;
+  }
+  .memory-flux:modal .flux-toggle {
+    display: block;
+    width: 100%;
+    position: sticky;
+    top: 0;
+    background: #123342;
+    z-index: 1;
+  }
+  .memory-flux:modal .flux-proof[data-open="false"] aside {
+    display: none;
+  }
+  .memory-flux .flux-map {
+    height: 410px;
+  }
+  .memory-flux:modal .flux-map {
+    height: max(340px, calc(100dvh - 415px));
+  }
+}
+@media (max-width: 600px) {
+  dialog.memory-flux {
+    padding: 9px;
+  }
+  .memory-flux .flux-planet > span {
+    font-size: 10px;
+    max-width: 100px;
+  }
+  .memory-flux .flux-action {
+    padding: 6px;
+  }
+  .flux-track {
+    padding: 12px;
+  }
+}
+
+.memory-flux [data-testid="team-memory-environment"],
+.memory-flux [data-testid="team-memory-refresh"],
+.memory-flux [data-testid="team-memory-replay"],
+.memory-flux input[type="datetime-local"] {
+  color: #def !important;
+  background: #132d3f !important;
+  border: 1px solid #abf0ff40 !important;
+  border-radius: 14px;
+  box-shadow: none;
+}
+.memory-flux [data-testid="team-memory-live"] {
+  background: #96ece3;
+  color: #072229;
+  border: 0;
+  box-shadow: none;
+}
+.flux-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.memory-flux .flux-header svg {
+  color: #83efe0;
+}
+.flux-header p {
+  font-size: 12px;
+  opacity: 0.83;
+}
+.memory-flux .flux-event-core {
+  position: relative;
+  display: grid;
+  place-content: center;
+  width: clamp(82px, 18cqi, 148px);
+  aspect-ratio: 1;
+  text-align: center;
+  border-radius: 50%;
+  border: 1px solid #ffe2ad;
+  background:
+    radial-gradient(at 35% 6%, #ffffdcdb, transparent 50%),
+    radial-gradient(circle, #331904 0%, #57290c 44%, #b95826 63%, #ffcf85 70%);
+  box-shadow:
+    0 0 30px #ffa8406e,
+    0 0 80px #eb6a2244,
+    inset 0 0 8px #fff;
+}
+.flux-event-core strong {
+  font-size: 18px;
+  color: white;
+}
+.flux-event-core small {
+  font-size: 11px;
+  color: #ffe6ac;
+}
+.flux-map > .flux-planet {
+  background: radial-gradient(at 28% 12%, #fff, #3596aa 26%, #07223c 58%, #77eaff);
+  border: 1px solid #aef;
+}
+.memory-flux .flux-proof {
+  border-radius: 20px;
+}
+.memory-flux .flux-proof .flux-events small {
+  font-variant-numeric: tabular-nums;
+}
+.memory-flux .flux-proof .flux-events button:first-child small {
+  padding-left: 0;
+}
+.memory-flux .flux-map .flux-planet[aria-pressed="true"] {
+  scale: 1.02;
+}
+.memory-flux .flux-map .flux-planet span {
+  color: #eefbff;
+}
+.memory-flux .flux-track input {
+  appearance: none;
+  background: linear-gradient(90deg, #136177, #81ebd8);
+  height: 3px;
+  border-radius: 99px;
+}
+@container flux (width < 700px) {
+  .flux-header p {
+    display: none;
+  }
+  .flux-picker label > span {
+    display: none;
+  }
+  .flux-picker input {
+    max-width: 145px;
+  }
+  .memory-flux .flux-track {
+    font-size: 11px;
+  }
+  .memory-flux .flux-map [role="toolbar"] {
+    max-width: 66%;
+    top: 8px;
+  }
+  .memory-flux .flux-map button:not(.flux-planet) {
+    padding: 6px;
+  }
+  .memory-flux .flux-messages {
+    font-size: 11px;
+    justify-content: start;
+  }
+  .memory-flux .flux-messages button {
+    font-size: 11px;
+  }
+  .memory-flux:modal .flux-proof[data-open="true"] {
+    position: absolute;
+    inset: auto 8px 8px;
+    width: auto;
+    box-shadow: 0 -8px 32px #021019cb;
+  }
+  .memory-flux:modal .flux-toggle {
+    padding: 10px;
+  }
+}
+@container flux (width > 960px) {
+  .memory-flux .flux-picker {
+    justify-content: center;
+    background: #0b213159;
+    border-radius: 20px;
+    padding: 5px;
+  }
+  .memory-flux:modal .flux-header {
+    padding: 0 4px;
+  }
+  .memory-flux .flux-messages button {
+    font-size: 14px;
+  }
+}

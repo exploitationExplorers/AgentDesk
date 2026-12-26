@@ -220,6 +220,8 @@ function TeamWorkspace({
       )}
       {data && canManageKnowledge && tab === "knowledge" && (
         <TeamKnowledgePanel
+          team={data}
+          locateMessage={locateMessage}
           initialDraft={knowledgeDraft}
           experienceTaskId={view.experienceTaskId}
           canApprove={owner}

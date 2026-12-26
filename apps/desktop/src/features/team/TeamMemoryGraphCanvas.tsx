@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { MemoryOrbits } from "./MemoryOrbits";
 import { Orbit, RotateCcw, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
 import type { TeamMemoryGraphEdge, TeamMemoryGraphNode } from "@agentdesk/shared";
 import {
@@ -26,6 +27,8 @@ export function TeamMemoryGraphCanvas({
   onSelect,
 }: TeamMemoryGraphCanvasProps) {
   const { t } = useTranslation("team");
+  const [brain, setBrain] = useState(false);
+  const [expandedGroup, setExpandedGroup] = useState<string>();
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragRef = useRef<{ active: boolean; x: number; y: number }>({ active: false, x: 0, y: 0 });
@@ -97,10 +100,47 @@ export function TeamMemoryGraphCanvas({
     return () => window.clearInterval(timer);
   }, [autoOrbit, reducedMotion, docVisible, inView]);
 
+  const groups = useMemo(() => {
+    if (nodes.length <= (size.width < 520 ? 7 : 12) * orbit.zoom) return [];
+    const grouped = new Map<string, TeamMemoryGraphNode[]>();
+    for (const node of nodes) {
+      const list = grouped.get(node.kind) ?? [];
+      list.push(node);
+      grouped.set(node.kind, list);
+    }
+    return [...grouped.values()];
+  }, [nodes, size.width, orbit.zoom]);
+  const display = useMemo(
+    () =>
+      !groups.length
+        ? nodes
+        : groups.flatMap((group) =>
+            group[0]!.kind === expandedGroup ||
+            group.some((n) => n.id === selectedId) ||
+            group.length === 1
+              ? group
+              : [
+                  {
+                    ...group[0]!,
+                    id: "cluster:" + group[0]!.kind,
+                    title: t("memoryGraph.cluster", { count: group.length }),
+                  },
+                ],
+          ),
+    [groups, nodes, expandedGroup, selectedId, t],
+  );
   const projected = useMemo(
     () =>
-      projectTeamGraphNodes3D(nodes, size.width, size.height, orbit.rotY, orbit.rotX, orbit.zoom),
-    [nodes, size.width, size.height, orbit.rotY, orbit.rotX, orbit.zoom],
+      projectTeamGraphNodes3D(
+        display,
+        size.width,
+        size.height,
+        orbit.rotY,
+        orbit.rotX,
+        orbit.zoom,
+        brain,
+      ),
+    [display, size.width, size.height, orbit.rotY, orbit.rotX, orbit.zoom, brain],
   );
 
   useEffect(() => {
@@ -118,6 +158,7 @@ export function TeamMemoryGraphCanvas({
     const draw = (dt: number) => {
       if (!reducedMotion) timeRef.current += dt;
       drawTeamMemoryNebulaFrame({
+        brain,
         ctx,
         width: size.width,
         height: size.height,
@@ -140,13 +181,15 @@ export function TeamMemoryGraphCanvas({
     let prev = performance.now();
     const tick = (now: number) => {
       const dt = Math.min(0.06, Math.max(0, (now - prev) / 1000));
+      raf = requestAnimationFrame(tick);
+      if (now - prev < 30) return;
       prev = now;
       draw(dt);
-      raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [
+    brain,
     size.width,
     size.height,
     orbit.rotY,
@@ -202,13 +245,30 @@ export function TeamMemoryGraphCanvas({
           zoom: Math.max(0.65, Math.min(1.85, Number((prev.zoom * factor).toFixed(3)))),
         }));
       }}
-      className="relative h-[340px] overflow-hidden rounded-2xl border border-white/12 bg-[#04060c] select-none sm:h-[390px]"
+      className="flux-map relative h-[340px] overflow-hidden rounded-2xl border border-white/12 bg-[#04060c] select-none sm:h-[390px]"
     >
       <canvas
         ref={canvasRef}
         className="absolute inset-0 block h-full w-full cursor-grab active:cursor-grabbing"
       />
 
+      <MemoryOrbits brain={brain} />
+      <div className="absolute left-3 top-3 z-40 flex gap-1 text-xs">
+        {[false, true].map((view) => (
+          <button
+            key={String(view)}
+            type="button"
+            aria-pressed={brain === view}
+            style={{
+              color: brain === view ? "#93fff8" : undefined,
+              background: brain === view ? "#1e5965" : undefined,
+            }}
+            onClick={() => setBrain(view)}
+          >
+            {t(view ? "memoryGraph.brain" : "memoryGraph.galaxy")}
+          </button>
+        ))}
+      </div>
       <div
         role="toolbar"
         aria-label={t("memoryGraph.navLabel")}
@@ -266,6 +326,7 @@ export function TeamMemoryGraphCanvas({
           type="button"
           aria-label={t("memoryGraph.resetView")}
           onClick={() => {
+            setExpandedGroup(undefined);
             setAutoOrbit(false);
             setOrbit(DEFAULT_ORBIT);
           }}
@@ -281,7 +342,7 @@ export function TeamMemoryGraphCanvas({
           const isHov = node.id === activeHoveredId;
           const isNb = neighborIds.has(node.id);
           const dimmed = Boolean(focusId) && !isSel && !isHov && !isNb;
-          const dy = Math.ceil(orbRadius) + 14;
+          const diameter = compact ? 24 : Math.max(24, orbRadius * 2);
           return (
             <button
               key={node.id}
@@ -289,7 +350,10 @@ export function TeamMemoryGraphCanvas({
               data-testid="team-memory-node"
               aria-label={node.title}
               data-node-kind={node.kind}
-              onClick={() => onSelect(node.id)}
+              aria-pressed={isSel}
+              onClick={() =>
+                node.id.startsWith("cluster:") ? setExpandedGroup(node.kind) : onSelect(node.id)
+              }
               onPointerEnter={() => {
                 if (!dragRef.current.active) setHoveredId(node.id);
               }}
@@ -297,27 +361,17 @@ export function TeamMemoryGraphCanvas({
               onFocus={() => setHoveredId(node.id)}
               onBlur={() => setHoveredId((prev) => (prev === node.id ? undefined : prev))}
               style={{
+                width: diameter,
+                height: diameter,
+                opacity: dimmed ? 0.82 : 1,
                 left: `${sx}px`,
                 top: `${sy}px`,
                 transform: "translate(-50%, -50%)",
                 zIndex: isSel || isHov ? 30 : isNb ? 22 : 10,
               }}
-              className="pointer-events-auto absolute h-6 w-6 rounded-full focus:outline-none"
+              className="flux-planet pointer-events-auto"
             >
-              <span
-                style={{ transform: `translate(-50%, calc(-50% + ${dy}px))` }}
-                className={`${compact ? (isSel || isHov ? "pointer-events-none" : "sr-only") : "pointer-events-auto"} absolute top-1/2 left-1/2 max-w-[144px] truncate rounded-md border px-1.5 py-0.5 text-[10.5px] leading-tight whitespace-nowrap backdrop-blur-md transition-opacity duration-200 motion-reduce:transition-none ${
-                  dimmed ? "opacity-35" : "opacity-100"
-                } ${
-                  isSel || isHov
-                    ? "border-white/60 bg-[#111931]/95 font-semibold text-white"
-                    : isNb
-                      ? "border-amber-300/55 bg-[#1b160c]/90 text-amber-100"
-                      : node.kind === "relation"
-                        ? "border-amber-400/45 bg-[#1a1409]/85 text-amber-100"
-                        : "border-white/14 bg-[#080b14]/80 text-slate-200 hover:border-white/30"
-                }`}
-              >
+              <span className={compact && !isSel && !isHov ? "sr-only" : undefined}>
                 {node.title}
               </span>
             </button>

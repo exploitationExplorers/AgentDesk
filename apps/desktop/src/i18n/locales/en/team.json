@@ -44,6 +44,29 @@
     "error": "Unable to load team memory. Check your project permissions and retry."
   },
   "memoryGraph": {
+    "expand": "Expand memory space",
+    "collapse": "Collapse memory space",
+    "galaxy": "Galaxy",
+    "brain": "Brain",
+    "messages": "Project chat",
+    "active": "Active recall · {{names}}",
+    "timeline": "History",
+    "adopted": "Used in lesson",
+    "cited": "Revision evidence",
+    "unavailable": "Delivery history unavailable",
+    "cluster": "Show {{count}} nodes",
+    "events": {
+      "request": "Request",
+      "submit": "Submit",
+      "review": "Review",
+      "revise": "Return",
+      "approve": "Accept",
+      "cancel": "Cancel",
+      "experience": "Saved",
+      "document": "Reviewed",
+      "delivery": "Delivery",
+      "relation": "Relation"
+    },
     "title": "Team memory constellation",
     "description": "Explore reviewed project documents, delivery lessons, approved deliveries, and unverified relation clues by environment. Select a star to trace its source.",
     "environment": "Graph environment",
@@ -89,7 +112,7 @@
       "backToLive": "Back to live",
       "beforeReview": "View before this review",
       "bannerTitle": "Historical replay view (as of {{time}})",
-      "bannerNote": "Replayed by review record time, not business effective time. Read-only mode omits task deliveries; select any star to inspect its historical version and excerpt.",
+      "bannerNote": "Only reviews and delivery snapshots available at this time are shown.",
       "futureError": "Future timestamps cannot be replayed. Choose the current time or an earlier review timestamp.",
       "empty": "No reviewed documents or delivery lessons existed at this timestamp."
     }

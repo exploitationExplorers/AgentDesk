@@ -3,6 +3,7 @@ import { AlertTriangle, History, Link2, X } from "lucide-react";
 import type { TeamMemoryGraphEdge, TeamMemoryGraphNode } from "@agentdesk/shared";
 
 interface TeamMemoryEvidenceCardProps {
+  children?: React.ReactNode;
   node: TeamMemoryGraphNode;
   nodes: readonly TeamMemoryGraphNode[];
   edges: readonly TeamMemoryGraphEdge[];
@@ -15,7 +16,7 @@ interface TeamMemoryEvidenceCardProps {
 const KIND_BADGE: Record<TeamMemoryGraphNode["kind"], string> = {
   document: "border-cyan-400/40 bg-cyan-400/12 text-cyan-200",
   relation: "border-amber-400/45 bg-amber-400/12 text-amber-200",
-  experience: "border-violet-400/40 bg-violet-400/12 text-violet-200",
+  experience: "border-sky-400/40 bg-sky-400/12 text-sky-200",
   delivery: "border-emerald-400/40 bg-emerald-400/12 text-emerald-200",
 };
 
@@ -35,6 +36,7 @@ export function formatTeamMemoryTimestamp(iso: string, locale?: string): string 
 }
 
 export function TeamMemoryEvidenceCard({
+  children,
   node,
   nodes,
   edges,
@@ -56,7 +58,7 @@ export function TeamMemoryEvidenceCard({
     <aside
       data-testid="team-memory-evidence"
       aria-label={t("memoryGraph.evidenceTitle")}
-      className="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-white/12 bg-[#0b0f1b] p-3.5 text-xs text-slate-100"
+      className="flux-glass flex min-w-0 flex-col gap-2.5 rounded-2xl border border-white/12 bg-[#0b0f1b] p-3.5 text-xs text-slate-100"
     >
       <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -98,6 +100,7 @@ export function TeamMemoryEvidenceCard({
         </p>
       </div>
 
+      {children}
       <div className="grid grid-cols-2 gap-1.5 text-[11px]">
         <div className="rounded-lg border border-white/10 bg-white/[0.03] p-2">
           <span className="block text-[10px] text-slate-400">{t("memoryGraph.source")}</span>

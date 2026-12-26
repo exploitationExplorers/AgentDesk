@@ -44,6 +44,29 @@
     "error": "暂时无法读取团队记忆，请核对项目权限后重试。"
   },
   "memoryGraph": {
+    "expand": "展开记忆空间",
+    "collapse": "收起记忆空间",
+    "galaxy": "星系",
+    "brain": "脑图",
+    "messages": "项目群聊",
+    "active": "正在召回 · {{names}}",
+    "timeline": "历史回放",
+    "adopted": "已采纳为经验",
+    "cited": "退回依据",
+    "unavailable": "此交付的历史记录暂不可用",
+    "cluster": "展开 {{count}} 个星点",
+    "events": {
+      "request": "需求",
+      "submit": "提交",
+      "review": "复核",
+      "revise": "退回",
+      "approve": "验收",
+      "cancel": "取消",
+      "experience": "入库",
+      "document": "资料审核",
+      "delivery": "交付",
+      "relation": "关系线索"
+    },
     "title": "团队记忆星图",
     "description": "按环境展示当前项目已审资料、交付经验、已通过交付及待核对关系线索；点选星点可溯源原文与版本。",
     "environment": "星图环境",
@@ -89,7 +112,7 @@
       "backToLive": "回到实时",
       "beforeReview": "查看审核前瞬间",
       "bannerTitle": "当前为历史回放视图（截至 {{time}}）",
-      "bannerNote": "按审核记录时间回放，不是业务生效时间；历史模式为只读且不展示任务交付，可点选星点核对历史版本与原文。",
+      "bannerNote": "仅显示该时点前的审核结果和交付快照。",
       "futureError": "不能选择未来时间，请选择当前或更早的审核时点。",
       "empty": "该历史时点下暂无已审核的资料或交付经验。"
     }
