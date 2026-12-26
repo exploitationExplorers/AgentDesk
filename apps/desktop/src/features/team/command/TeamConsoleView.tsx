@@ -33,16 +33,15 @@ export function TeamConsoleView({
     )
     .slice(-20)
     .reverse();
+  const full = active === "imports" || active === "atlas";
   return (
-    <section
-      className={`team-console app-shell min-h-0 ${panel} ${active === "imports" ? "monitor-layout" : ""}`}
-    >
+    <section className={`team-console app-shell min-h-0 ${panel} ${full ? "monitor-layout" : ""}`}>
       <CommandNavigation
         {...navigation}
         active={active}
-        toggle={active === "imports" ? () => navigate("command") : toggle}
+        toggle={full ? () => navigate("command") : toggle}
       />
-      {active === "imports" ? (
+      {full ? (
         children
       ) : (
         <>
@@ -50,25 +49,13 @@ export function TeamConsoleView({
             <div className="stage-header">
               <div>
                 <h1>
-                  {t(
-                    active === "atlas"
-                      ? "atlas.title"
-                      : active === "automations"
-                        ? "automations.title"
-                        : "page.tabs.access",
-                  )}
+                  {t(active === "automations" ? "automations.title" : "page.tabs.access")}
                   <span className={"cloud-tag"}>
                     {t("console.mounted", { count: agents.length })}
                   </span>
                 </h1>
                 <div className={"stage-sub"}>
-                  {t(
-                    active === "atlas"
-                      ? "atlas.subtitle"
-                      : active === "automations"
-                        ? "automations.subtitle"
-                        : "access.help",
-                  )}
+                  {t(active === "automations" ? "automations.subtitle" : "access.help")}
                 </div>
               </div>
             </div>

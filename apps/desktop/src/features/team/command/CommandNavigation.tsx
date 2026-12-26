@@ -158,7 +158,7 @@ export function CommandNavigation({
             <small className="rail-connect-hint">{t("connect.hint")}</small>
           </span>
         </button>
-        {active !== "imports" && (
+        {active !== "imports" && active !== "atlas" && (
           <button onClick={toggle}>
             <span className="rail-glyph" aria-hidden="true">
               ◫

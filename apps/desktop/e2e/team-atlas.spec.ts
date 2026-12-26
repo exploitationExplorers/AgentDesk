@@ -1,0 +1,62 @@
+import { expect, test } from "@playwright/test";
+test.use({ trace: "off" });
+test("compares project evidence and clears the selected topic on withdrawal", async ({ page }) => {
+  test.setTimeout(75000);
+  await page.addInitScript(() => localStorage.setItem("agentdesk-ui-locale", "zh-CN"));
+  await page.goto("/#/team");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("创建项目群").click();
+  const create = page.getByRole("dialog", { name: "创建团队项目" });
+  await create.getByRole("button", { name: /手动创建/ }).click();
+  await create.getByLabel("项目名称", { exact: true }).fill("目录维护");
+  await create.getByLabel("你的名字").fill("项目负责人");
+  await create.getByLabel("项目目标").fill("复核测试规则");
+  await create.getByLabel("共享仓库地址").fill("https://example.test/store/web.git");
+  await create.getByLabel("起始提交 SHA").fill("a".repeat(40));
+  await create.getByRole("button", { name: "创建项目群", exact: true }).click();
+  await expect(create).toBeHidden();
+  if (!(await page.locator(".team-console").count())) await button("项目中控").first().click();
+  await page.locator(".rail button").filter({ hasText: "图谱" }).click();
+  const submit = async (source: string, topic: string, value: string) => {
+    await button("导入资料").click();
+    const form = page.locator(".ba-form");
+    await form.locator("[name=source]").fill(source);
+    const field = form.locator("[name=topic]");
+    if (await field.isEditable()) await field.fill(topic);
+    await form.locator("[name=content]").fill(value);
+    await button("提取证据并送审").click();
+    await expect(form).toBeHidden();
+  };
+  const approve = async () => {
+    await button("批准此版本").click();
+    await expect(button("批准此版本")).toBeHidden();
+  };
+  await submit("orders.md", "品牌排序", "字段：排序值 = 整数");
+  await approve();
+  await submit("rows.md", "器材导入", "规则：行标识 = 行号");
+  await approve();
+  await submit("rows.md", "器材导入", "规则：行标识 = 行号");
+  await expect(page.locator(".ba-notice")).toContainText("版本未变化");
+  await submit("rows.md", "器材导入", "规则：行标识 = 批次与行号");
+  await expect(page.locator(".ba-alert")).toContainText("行标识");
+  await expect(page.locator(".ba-proof-ex")).toHaveCount(2);
+  await approve();
+  await page.getByRole("searchbox").fill("行标识");
+  await button("行标识").click();
+  await expect(page.locator(".ba-proof-ex")).toContainText("批次与行号");
+  await page.getByRole("searchbox").clear();
+  await page.locator(".ba-withdraw").click();
+  await button("确认撤回并停止引用").click();
+  await expect(page.locator(".ba-sun")).toHaveText("品牌排序");
+  await expect(page.locator(".ba-heading h2")).toHaveText("品牌排序");
+  await expect(page.locator(".ba-proof-ex")).toContainText("整数");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button("排序值").click();
+  const sheet = page.getByRole("dialog", { name: "节点证据" });
+  await expect(sheet).toContainText("排序值");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(
+    page.locator(".ba").evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).resolves.toBe(true);
+});
