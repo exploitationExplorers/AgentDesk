@@ -1,3 +1,4 @@
+import { teamPortalRoutes } from "./team-portal";
 import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { AppError, ErrorCode } from "@agentdesk/shared";
@@ -20,6 +21,7 @@ function bearer(header: string | undefined): string {
 export function teamAuthRoutes(auth: TeamAuthService, team: TeamService, adminKey?: string) {
   const app = new Hono();
 
+  if (adminKey) app.route("/portal", teamPortalRoutes(auth));
   app.post("/register", async (c) => {
     const adminHeader = c.req.header("x-team-admin-key") ?? "";
     const adminAuthorized = Boolean(adminKey && safeEqual(adminHeader, adminKey));
