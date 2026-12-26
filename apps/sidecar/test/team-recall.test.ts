@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, it, expect } from "vite-plus/test";
-import { TeamRecallSettings } from "@agentdesk/shared";
+import { TeamRecallSettings, TeamExperienceChanges } from "@agentdesk/shared";
 import { openDatabase, type DbHandle } from "../src/db/client";
 import { TeamService } from "../src/services/team";
 import type { TeamMemoryIndex } from "../src/services/team-memory-index";
@@ -88,6 +88,7 @@ async function setup(index?: TeamMemoryIndex) {
     receipt,
     delivery,
     request,
+    app,
     change,
     set,
     pair,
@@ -230,19 +231,32 @@ it("blocks reads, events and submission after a pinned version loses approval", 
   await set();
   const run = await start();
   await run.knowledge();
-  await service.knowledge.revise(human, entry.id, {
-    title: "Pool city changes",
-    source: entry.revisions[0]!.source,
-    content: "Pool city changes update",
+  const peer = await reviewer(service, human);
+  const base = {
+    entryId: entry.id,
+    roomId: human.roomId,
     expectedVersion: 1,
+    reason: "Fix the page rule",
+  };
+  await service.knowledge.changes(peer, {
+    ...base,
+    action: "propose",
+    content: "Pool city changes update",
+    expectedSequence: 0,
+    requestId: randomUUID(),
   });
-  await service.knowledge.approve(human, entry.id, {
-    version: 2,
-    expectedLatestVersion: 2,
-    expectedReviewCount: 1,
+  await service.knowledge.changes(human, {
+    ...base,
+    action: "approve",
+    expectedSequence: 1,
+    requestId: randomUUID(),
+  });
+  expect((await service.detail(human)).tasks.find((t) => t.id === run.task.id)).toMatchObject({
+    status: "blocked",
+    progress: "TEAM_RECALL_CHANGED",
   });
   const lease = run.claim.lease;
-  await expect(run.read()).rejects.toThrow("TEAM_RECALL_CHANGED");
+  await expect(run.read()).rejects.toThrow();
   await expect(
     service.progress(a.actor, run.task.id, { lease, progress: "old" }),
   ).rejects.toThrow();
@@ -256,4 +270,118 @@ it("blocks reads, events and submission after a pinned version loses approval", 
   expect(
     (await service.knowledge.recallSettings(human)).connections.every((c) => !c.sources.length),
   ).toBe(true);
+});
+
+async function reviewer(
+  service: TeamService,
+  owner: Awaited<ReturnType<TeamService["authenticate"]>>,
+) {
+  const session = await service.join({
+    code: (await service.invite(owner)).code,
+    name: "Independent",
+  });
+  await service.changeAccess(owner, {
+    kind: "grant",
+    role: "member",
+    capability: "knowledge",
+    grant: "allow",
+    revision: 0,
+  });
+  return service.authenticate(session.token);
+}
+
+it("reviews corrections independently, tracks pinned tasks, withdraws only the affected runs and preserves replay", async () => {
+  const { service, human, entry, app, owner, a, b, start, set } = await setup();
+  const peer = await reviewer(service, human);
+  const api = (token: string, body?: object) =>
+    app.request("/team-api/v1/memory/experience/changes", {
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+    });
+  const state = async () =>
+    TeamExperienceChanges.parse(await (await api(owner.token)).json()).items[0]!;
+  const base = {
+    roomId: human.roomId,
+    entryId: entry.id,
+    expectedVersion: 1,
+    reason: "Fix reset boundary",
+    expectedSequence: 0,
+    requestId: randomUUID(),
+  };
+  const proposal = {
+    ...base,
+    action: "propose",
+    content: "Pool city changes reset the page and keep the date. V2ONLY.",
+  };
+  await set();
+  const one = await start();
+  await one.read();
+  await one.knowledge();
+  const sibling = await start(b);
+  expect((await state()).uses).toHaveLength(1);
+  expect((await api(owner.token)).headers.get("cache-control")).toBe("no-store");
+  expect((await api(a.token)).status).toBe(403);
+  expect((await api(owner.token, { ...proposal, roomId: randomUUID() })).status).toBe(403);
+  expect((await api(owner.token, { ...proposal, content: "session" + "Token leak" })).status).toBe(
+    400,
+  );
+  expect((await api(owner.token, proposal)).ok).toBe(true);
+  expect((await api(owner.token, proposal)).ok).toBe(true);
+  expect((await api(owner.token, { ...proposal, reason: "different" })).status).toBe(409);
+  expect((await one.read()).knowledge?.text).toContain("MYPOOL");
+  const review = { ...base, action: "review", expectedSequence: 1, requestId: randomUUID() };
+  const approve = { ...review, action: "approve", requestId: randomUUID() };
+  await expect(service.knowledge.changes(human, review)).rejects.toThrow();
+  await expect(service.knowledge.changes(human, approve)).rejects.toThrow();
+  await expect(service.knowledge.changes(peer, approve)).rejects.toThrow();
+  const verified = await service.knowledge.changes(peer, review);
+  expect(verified.items[0]?.uses).toEqual([]);
+  await expect(service.knowledge.changes(human, approve)).rejects.toThrow();
+  const next = { ...approve, expectedSequence: 2 };
+  const results = await Promise.all([
+    api(owner.token, next),
+    api(owner.token, { ...next, requestId: randomUUID() }),
+  ]);
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect((await state()).events.at(-1)?.stopped[0]?.taskId).toBe(one.task.id);
+  await expect(one.read()).rejects.toThrow();
+  expect((await sibling.read()).knowledge).toBeNull();
+  const two = await start();
+  expect((await two.read()).knowledge?.text).toContain("V2ONLY");
+  expect((await two.read()).knowledge?.text).not.toContain("MYPOOL");
+  const before = (await state()).events.at(-1)!.at;
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const withdraw = {
+    ...base,
+    action: "withdraw",
+    expectedSequence: 3,
+    expectedVersion: 2,
+    requestId: randomUUID(),
+  };
+  expect((await api(owner.token, withdraw)).ok).toBe(true);
+  expect((await api(owner.token, withdraw)).ok).toBe(true);
+  const after = await state();
+  expect(after.status).toBe("withdrawn");
+  expect(after.events).toHaveLength(4);
+  expect(after.uses.map((u) => u.active)).toEqual([false, false]);
+  await expect(two.read()).rejects.toThrow();
+  const graph = (asOf?: string) =>
+    service.knowledge.graph(human, { environment: "development", asOf });
+  expect(
+    (await graph(before)).nodes.some((n) => n.version === "2" && n.kind === "experience"),
+  ).toBe(true);
+  for (const time of [undefined, after.events.at(-1)?.at])
+    expect((await graph(time)).nodes.some((n) => n.kind === "experience")).toBe(false);
+  expect((await (await start()).read()).knowledge).toBeNull();
+  expect(JSON.stringify(await service.detail(human))).not.toContain("V2ONLY");
+  await expect(
+    service.knowledge.approve(human, entry.id, {
+      version: 1,
+      expectedLatestVersion: 2,
+      expectedReviewCount: 2,
+    }),
+  ).rejects.toThrow();
+  await expect(
+    service.knowledge.revise(human, entry.id, { ...entry.revisions[0], expectedVersion: 2 }),
+  ).rejects.toThrow();
 });

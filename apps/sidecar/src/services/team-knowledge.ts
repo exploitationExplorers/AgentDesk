@@ -1,3 +1,5 @@
+import { ExperienceChanges, reservedExperience } from "./team-experience-change";
+import { recordExperienceUses } from "./team-experience-impact";
 import {
   approvedTeamSkills,
   TeamExperienceQuery,
@@ -193,6 +195,11 @@ export class TeamKnowledge {
     return this.experience(actor, (service) => service.review(actor.memberId, input));
   }
 
+  changes(actor: TeamActor, raw?: unknown) {
+    return this.manage(actor, (knowledge, _, record) =>
+      new ExperienceChanges(record, knowledge, this.documents).access(actor, raw),
+    );
+  }
   create(actor: TeamActor, input: unknown) {
     return this.manage(actor, async (knowledge, roomId) => {
       const draft = ProjectKnowledgeInput.parse(input);
@@ -205,14 +212,8 @@ export class TeamKnowledge {
   revise(actor: TeamActor, entryId: string, input: unknown) {
     return this.manage(actor, async (knowledge, roomId) => {
       const draft = ProjectKnowledgeUpdate.parse(input);
-      const original = (await knowledge.list(roomId)).find((item) => item.id === entryId)
-        ?.revisions[0]?.source;
-      // Corrections keep the accepted delivery's provenance and development scope.
-      if (
-        original !== draft.source &&
-        (original?.startsWith(teamExperienceSourcePrefix) ||
-          draft.source.startsWith(teamExperienceSourcePrefix))
-      )
+      const original = (await knowledge.list(roomId)).find((item) => item.id === entryId);
+      if (reservedExperience(original) || draft.source.startsWith(teamExperienceSourcePrefix))
         throw new AppError(ErrorCode.BadRequest, "TEAM_EXPERIENCE_RESERVED");
       return knowledge.revise(roomId, entryId, draft);
     });
@@ -221,7 +222,11 @@ export class TeamKnowledge {
   approve(actor: TeamActor, entryId: string, input: unknown) {
     return this.manage(
       actor,
-      (knowledge, roomId) => knowledge.approve(roomId, entryId, input),
+      async (knowledge, roomId) => {
+        if (reservedExperience((await knowledge.list(roomId)).find((item) => item.id === entryId)))
+          throw new AppError(ErrorCode.Conflict, "TEAM_EXPERIENCE_RESERVED");
+        return knowledge.approve(roomId, entryId, input);
+      },
       "approve",
     );
   }
@@ -246,7 +251,14 @@ export class TeamKnowledge {
       this.business,
       authorize,
       (id) => this.forRoom(id),
-      (record) => this.documents<RoomRecord>("team_rooms").put(record),
+      async (record, task) => {
+        await recordExperienceUses(
+          this.documents("team_experience_uses:" + record.id),
+          record,
+          task,
+        );
+        await this.documents<RoomRecord>("team_rooms").put(record);
+      },
       this,
       this.index,
     );

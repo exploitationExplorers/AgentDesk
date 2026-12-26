@@ -48,7 +48,7 @@ export async function readTaskKnowledge(
   business: BusinessDatabase,
   authorize: AuthorizeTaskContext,
   forRoom: (id: string) => ProjectKnowledgeService,
-  save: (record: RoomRecord) => Promise<unknown>,
+  save: (record: RoomRecord, task: TeamTask) => Promise<unknown>,
   knowledgeService: TeamKnowledge,
   memoryIndex?: TeamMemoryIndex,
 ) {
@@ -104,7 +104,7 @@ export async function readTaskKnowledge(
       const knowledge = skill ? withPinnedSkill(context, skill) : (context ?? null);
       if (run && recallRevision) {
         bindSources(run, reviewed.eligible, knowledge);
-        await save(record);
+        await save(record, task);
         checkLease();
       }
       return { task, tasks: record.tasks, knowledge };

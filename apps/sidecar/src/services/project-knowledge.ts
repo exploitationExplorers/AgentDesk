@@ -178,6 +178,13 @@ export class ProjectKnowledgeService {
     );
   }
 
+  withdraw(projectId: string, entryId: string, version: number, at: string) {
+    return this.change(projectId, entryId, (entry) => {
+      if (entry.approvedVersion !== version) this.conflict();
+      return { ...entry, approvedVersion: null, withdrawnAt: at, updatedAt: at };
+    });
+  }
+
   private async change(
     projectId: string,
     entryId: string,
@@ -186,6 +193,7 @@ export class ProjectKnowledgeService {
     await this.requireProject(projectId);
     const changed = await this.entries.update(entryId, (entry) => {
       if (entry.projectId !== projectId) throw new AppError(ErrorCode.NotFound, "知识条目不存在");
+      if (entry.withdrawnAt) this.conflict();
       return update(ProjectKnowledgeEntry.parse(entry));
     });
     if (!changed) throw new AppError(ErrorCode.NotFound, "知识条目不存在");

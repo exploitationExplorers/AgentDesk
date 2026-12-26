@@ -9,6 +9,7 @@ import type { ProjectKnowledgeService } from "./project-knowledge";
 import { selectReviewedMemory } from "./team-memory";
 
 function entryAt(entry: ProjectKnowledgeEntry, at: number): ProjectKnowledgeEntry[] {
+  if (entry.withdrawnAt && Date.parse(entry.withdrawnAt) <= at) return [];
   // Review order breaks ties and captures rollbacks. A draft's creation date is not an approval.
   const review = entry.reviews.findLast((item) => Date.parse(item.reviewedAt) <= at);
   if (!review) return [];
