@@ -2,6 +2,7 @@ import { TeamAtlasService } from "./team-atlas";
 import { atlasCommandContext } from "./team-atlas-graph";
 import { ExperienceChanges, reservedExperience } from "./team-experience-change";
 import { recordExperienceUses } from "./team-experience-impact";
+import { chatRecallReport } from "./team-chat-recall";
 import {
   approvedTeamSkills,
   TeamExperienceQuery,
@@ -96,7 +97,7 @@ export class TeamKnowledge {
 
   async graph(actor: TeamActor, input: unknown) {
     const query = TeamMemoryGraphRequest.parse(input);
-    const snapshot = await this.manage(
+    const { roomId, reviewed, tasks, history } = await this.manage(
       actor,
       async (knowledge, roomId, record) => ({
         roomId,
@@ -108,13 +109,7 @@ export class TeamKnowledge {
       }),
       "memory",
     );
-    return projectTeamMemoryGraph(
-      snapshot.roomId,
-      query,
-      snapshot.reviewed,
-      snapshot.tasks,
-      snapshot.history,
-    );
+    return projectTeamMemoryGraph(roomId, query, reviewed, tasks, history);
   }
 
   async contextForCommand(
@@ -193,6 +188,10 @@ export class TeamKnowledge {
 
   reviewExperience(actor: TeamActor, input: unknown) {
     return this.experience(actor, (service) => service.review(actor.memberId, input));
+  }
+
+  chatRecall(actor: TeamActor) {
+    return this.manage(actor, (store, _, room) => chatRecallReport(room, actor, store), "memory");
   }
 
   changes(actor: TeamActor, raw?: unknown) {

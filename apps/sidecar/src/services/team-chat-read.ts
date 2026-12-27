@@ -82,6 +82,7 @@ export async function readTeamInbox(
     );
   });
   let cancelled = false;
+  let provided = false;
   const page: TeamInboxMessage[] = [];
   let scanned = 0;
   let waiting = false;
@@ -115,6 +116,13 @@ export async function readTeamInbox(
         continue;
       }
       page.push({ ...envelope(message, false), knowledge: payload });
+      // Only an authorized inbox response provides a summary. Heartbeats and reply
+      // validation also resolve context, but must never count as delivery.
+      const pin = record.chatKnowledge?.[message.id]?.[0];
+      if (pin?.recallRevision !== undefined && !pin.providedAt && payload.mode === "summary") {
+        pin.providedAt = new Date().toISOString();
+        provided = true;
+      }
       continue;
     }
     const original = reviewContext(record, message, connection.id);
@@ -154,7 +162,7 @@ export async function readTeamInbox(
     connection.chatSeenAt = new Date().toISOString();
   }
   return {
-    changed: cancelled || !!(listen && page.length && !retry) || touched || mcp,
+    changed: provided || cancelled || !!(listen && page.length && !retry) || touched || mcp,
     claimed: listen && page.length > 0 && !retry,
     cancelled,
     page: {
