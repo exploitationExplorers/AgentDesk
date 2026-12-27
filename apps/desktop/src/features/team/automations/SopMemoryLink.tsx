@@ -19,7 +19,25 @@ export function SopMemoryLink({
   locate: LocateLesson;
 }) {
   const { t } = useTranslation("team", { keyPrefix: "automations.lessons" });
-  const find = useMutation({
+  const find = useLocateLesson(entryId, roomId, token);
+  return (
+    <>
+      <button
+        className="sop-orbit-link sop-memory-link"
+        data-testid="sop-memory"
+        disabled={find.isPending}
+        onClick={() => find.mutate(undefined, { onSuccess: locate })}
+      >
+        <Orbit size={15} />
+        {t("memory")}
+      </button>
+      {find.isError && <span role="alert">{t("missing")}</span>}
+    </>
+  );
+}
+
+export function useLocateLesson(entryId: string, roomId: string, token: string) {
+  return useMutation({
     retry: false,
     gcTime: 0,
     mutationFn: async () => {
@@ -36,18 +54,4 @@ export function SopMemoryLink({
       return { id, version, recordedAt };
     },
   });
-  return (
-    <>
-      <button
-        className="sop-orbit-link sop-memory-link"
-        data-testid="sop-memory"
-        disabled={find.isPending}
-        onClick={() => find.mutate(undefined, { onSuccess: locate })}
-      >
-        <Orbit size={15} />
-        {t("memory")}
-      </button>
-      {find.isError && <span role="alert">{t("missing")}</span>}
-    </>
-  );
 }

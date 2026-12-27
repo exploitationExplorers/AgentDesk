@@ -34,6 +34,7 @@ interface TeamChatMessageItemProps {
   canManage: boolean;
   isHighlighted: boolean;
   memoryByTask: ReadonlyMap<string, WorkstreamMemoryStatus>;
+  recall?: React.ReactNode;
   discussion: ReturnType<typeof useTeamDiscussion>;
   onOpenTask: (taskId: string) => void;
   onOpenMemory?: (taskId: string) => void;
@@ -52,6 +53,7 @@ export function TeamChatMessageItem({
   canManage,
   isHighlighted,
   memoryByTask,
+  recall,
   discussion,
   onOpenTask,
   onOpenMemory,
@@ -242,6 +244,7 @@ export function TeamChatMessageItem({
             <Markdown>{message.content}</Markdown>
           )}
 
+          {recall}
           {reviewedDiff ? <TeamDiffReceipt report={reviewedDiff} /> : null}
 
           {message.broadcastAgents ||
@@ -338,7 +341,7 @@ export function TeamChatMessageItem({
         ) : null}
         {showDiffReviewCommand ? <TeamDiffReviewCommand requestId={message.id} /> : null}
 
-        {!isSystem ? (
+        {!isSystem && !recall ? (
           <div className="team-message-actions opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 max-sm:opacity-85 motion-safe:transition-opacity">
             <button
               type="button"

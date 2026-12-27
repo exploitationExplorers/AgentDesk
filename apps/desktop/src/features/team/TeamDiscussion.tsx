@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { teamCanRunCode } from "@agentdesk/shared";
 import type { TeamDetail } from "@agentdesk/shared";
 import { useSopReceipts } from "./automations/use-sop-receipts";
+import { useRecallSource } from "./recall/ChatRecallSource";
 import type { LocateLesson } from "./automations/SopMemoryLink";
 import { JumpToLatest } from "./TeamChatSections";
 import { TeamChatConnectionNotice } from "./TeamChatConnectionNotice";
@@ -41,6 +42,7 @@ export function TeamDiscussion({
 }: TeamDiscussionProps) {
   const { t } = useTranslation("team");
   const renderReceipt = useSopReceipts(data, token, onOpenSop, onOpenLesson);
+  const recallSource = useRecallSource(data, token, onOpenLesson);
   const memoryByTask = useChatExperienceStatus(data, token, Boolean(onOpenMemory));
   const owner = data.me.role === "owner";
   const canRunDiffReview = teamCanRunCode(data.room, data.me);
@@ -214,6 +216,7 @@ export function TeamDiscussion({
               canManage={canManageMessage(message.id)}
               isHighlighted={highlightedMessageId === message.id}
               memoryByTask={memoryByTask}
+              recall={recallSource(message, graph.trailByMessageId.get(message.id)?.parent)}
               discussion={discussion}
               onOpenTask={onOpenTask}
               onOpenMemory={onOpenMemory}
