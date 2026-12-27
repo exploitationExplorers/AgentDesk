@@ -35,7 +35,7 @@ fn free_port() -> u16 {
         .unwrap_or(17890)
 }
 
-/// 开发模式直接用 tsx 运行源码；发布版使用安装包内置的 node.exe 和打包后的 index.mjs。
+/// 开发模式直接用 tsx 运行源码；发布版使用安装包内置的 Node 和打包后的 index.mjs。
 fn command(app: &AppHandle) -> Result<Command, String> {
     if cfg!(debug_assertions) {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sidecar");
@@ -49,7 +49,7 @@ fn command(app: &AppHandle) -> Result<Command, String> {
             .resource_dir()
             .map_err(|e| e.to_string())?
             .join("sidecar");
-        let mut cmd = Command::new(dir.join("node.exe"));
+        let mut cmd = Command::new(dir.join(if cfg!(windows) { "node.exe" } else { "node" }));
         cmd.arg(dir.join("index.mjs"))
             .env("AGENTDESK_SKILLS_DIR", dir.join("skills"))
             .current_dir(&dir);
@@ -70,6 +70,10 @@ pub fn spawn(app: &AppHandle, state: &SidecarState) -> Result<(), String> {
         );
     }
     let token = crate::secrets::random_token()?;
+    // The Windows-only keyring backend is transient on macOS. Keep the existing sidecar file key.
+    #[cfg(target_os = "macos")]
+    let master_key = String::new();
+    #[cfg(not(target_os = "macos"))]
     let master_key = crate::secrets::master_key().unwrap_or_else(|e| {
         eprintln!("[agentdesk] 无法访问系统钥匙串，sidecar 将使用本地密钥文件: {e}");
         String::new()
