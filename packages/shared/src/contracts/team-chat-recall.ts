@@ -21,6 +21,9 @@ export const TeamChatRecallUse = TeamChatRecallReference.extend({
   status: TeamChatDelivery.shape.status,
   updatedAt: TeamChatDelivery.shape.updatedAt,
   replyId: z.uuid().optional(),
+  // Only opt-in owner reports include the original question link and eligibility.
+  reaskOf: z.uuid().optional(),
+  canReask: z.boolean().optional(),
 });
 export type TeamChatRecallUse = z.infer<typeof TeamChatRecallUse>;
 
@@ -30,3 +33,16 @@ export const TeamChatRecallReport = z.strictObject({
   references: TeamChatRecallReference.array(),
 });
 export type TeamChatRecallReport = z.infer<typeof TeamChatRecallReport>;
+
+export const TeamChatReaskHeader = "X-AgentDesk-Chat-Reask";
+export const TeamChatReaskInput = z.strictObject({
+  roomId: z.uuid(),
+  messageId: z.uuid(),
+  entryId: z.uuid(),
+  connectionId: z.uuid(),
+  version: z.int().positive(),
+  expectedVersion: z.int().positive(),
+});
+export type TeamChatReaskInput = z.infer<typeof TeamChatReaskInput>;
+export const TeamChatReaskReceipt = TeamChatReaskInput.extend({ questionId: z.uuid() });
+export type TeamChatReaskReceipt = z.infer<typeof TeamChatReaskReceipt>;
