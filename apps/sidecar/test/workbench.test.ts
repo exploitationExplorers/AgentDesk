@@ -37,6 +37,7 @@ beforeAll(async () => {
   mkdirSync(join(web, "reference", "avatars"), { recursive: true });
   writeFileSync(join(web, "index.html"), "<html>workbench-app</html>");
   writeFileSync(join(web, "assets", "app.js"), "window.workbench = true;");
+  writeFileSync(join(web, "assets", "orb.mp4"), "animation fixture");
   writeFileSync(
     join(web, "reference", "fonts.css"),
     "@font-face{font-family:Welcome;src:url(font.ttf)}",
@@ -60,6 +61,13 @@ afterAll(async () => {
 });
 
 describe("CLI 浏览器工作台", () => {
+  it("serves bundled memory animations with the video MIME type", async () => {
+    const response = await request("/assets/orb.mp4");
+    expect(response.headers.get("content-type")).toBe("video/mp4");
+    expect(await response.text()).toBe("animation fixture");
+    expect((await request("/orb.mp4")).status).toBe(404);
+  });
+
   it("未登录只能看到连接指引，不能获取 API、登录链接或令牌", async () => {
     const landing = await (await request("/")).text();
     expect(landing).toContain("agentdesk web");
