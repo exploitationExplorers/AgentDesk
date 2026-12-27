@@ -2,7 +2,7 @@ import { TeamAtlasService } from "./team-atlas";
 import { atlasCommandContext } from "./team-atlas-graph";
 import { ExperienceChanges, reservedExperience } from "./team-experience-change";
 import { recordExperienceUses } from "./team-experience-impact";
-import { chatRecallReport } from "./team-chat-recall";
+import { chatRecallAccess } from "./team-chat-recall";
 import {
   approvedTeamSkills,
   TeamExperienceQuery,
@@ -191,10 +191,8 @@ export class TeamKnowledge {
     return this.experience(actor, (service) => service.review(actor.memberId, input));
   }
 
-  chatRecall(actor: TeamActor, reask = false) {
-    const read = (db: ProjectKnowledgeService, _: string, room: RoomRecord) =>
-      chatRecallReport(room, actor, db, reask);
-    return this.manage(actor, read, "memory");
+  chatRecall(actor: TeamActor) {
+    return chatRecallAccess(actor, this.documents, (op) => this.manage(actor, op, "memory"));
   }
 
   changes(actor: TeamActor, raw?: unknown) {

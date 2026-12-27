@@ -2,6 +2,7 @@ import type {
   TeamImportHistoryEntry,
   TeamImportReport,
   TeamRoom,
+  TeamChatReaskReviewReceipt,
   TeamMember,
   TeamMessage,
 } from "@agentdesk/shared";
@@ -40,6 +41,7 @@ export type RoomRecord = {
       recallRevision?: number;
       providedAt?: string;
       reaskOf?: string;
+      review?: TeamChatReaskReviewReceipt;
     }[]
   >;
   chatListeners?: Record<

@@ -7,19 +7,20 @@ import {
   type TeamMessage,
 } from "@agentdesk/shared";
 import type { ProjectKnowledgeService } from "./project-knowledge";
+import { attachReaskReviews, reviewReask } from "./team-chat-reask-review";
 import { canReaskLesson } from "./team-chat-reask";
-import { sopEntry } from "./team-knowledge-store";
+import { sopEntry, type TeamDocuments } from "./team-knowledge-store";
 import { selectReviewedMemory } from "./team-memory";
 import type { RoomRecord, TeamActor } from "./team-room-record";
 import { canReadSopAnswers, safeSopMaterial } from "./team-sop-recall";
 
 // Derive status from the live delivery and the same authorized memory snapshot.
 // Keeping only the first provision time on the pin also covers historical rooms.
-export async function chatRecallReport(
+async function chatRecallReport(
   record: RoomRecord,
   actor: TeamActor,
   knowledge: ProjectKnowledgeService,
-  reask = false,
+  mode: "basic" | "reask" | "review",
 ) {
   if (!canReadSopAnswers(record, actor))
     throw new AppError(ErrorCode.Forbidden, "TEAM_ACCESS_DENIED");
@@ -98,7 +99,7 @@ export async function chatRecallReport(
         status,
         updatedAt,
         replyId,
-        ...(reask && {
+        ...(mode !== "basic" && {
           reaskOf: pin.reaskOf,
           canReask:
             !!replyId &&
@@ -108,5 +109,29 @@ export async function chatRecallReport(
         }),
       });
   }
+  if (owner && mode === "review") attachReaskReviews(record, uses, questions);
   return TeamChatRecallReport.parse(report);
+}
+
+type RecallTransaction = <T>(
+  op: (db: ProjectKnowledgeService, roomId: string, room: RoomRecord) => Promise<T>,
+) => Promise<T>;
+
+export function chatRecallAccess(
+  actor: TeamActor,
+  documents: TeamDocuments,
+  transaction: RecallTransaction,
+) {
+  return {
+    read: (mode: "basic" | "reask" | "review") =>
+      transaction((db, _, room) => chatRecallReport(room, actor, db, mode)),
+    review: (raw: unknown) =>
+      transaction(async (db, _, room) => {
+        const { receipt, created } = await reviewReask(room, actor, raw, () =>
+          chatRecallReport(room, actor, db, "review"),
+        );
+        if (created) await documents<RoomRecord>("team_rooms").put(room);
+        return receipt;
+      }),
+  };
 }

@@ -12,8 +12,11 @@ export function teamMemoryRoutes(service: TeamService) {
   });
   app.get("/memory/experience/chat", async (c) => {
     TeamChatRecallQuery.parse(c.req.query());
+    const mode = c.req.header(TeamChatReaskHeader);
     return c.json(
-      await service.knowledge.chatRecall(c.get("actor"), c.req.header(TeamChatReaskHeader) === "1"),
+      await service.knowledge
+        .chatRecall(c.get("actor"))
+        .read(mode === "2" ? "review" : mode === "1" ? "reask" : "basic"),
     );
   });
   app.get("/memory/experience/changes", async (c) =>
