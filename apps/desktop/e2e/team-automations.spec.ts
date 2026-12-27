@@ -1,14 +1,19 @@
 import { createHash } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
 import {
   ProjectKnowledgeEntry,
+  TeamChatKnowledgeHeader,
+  TeamInboxPage,
   TeamMemoryGraph,
+  TeamMessage,
+  TeamRecallSettings,
   TeamSession,
   TeamSopLesson,
   TeamSopPlaybook,
   TeamSopRun,
 } from "@agentdesk/shared";
 import JSZip from "jszip";
+import { z } from "zod";
 
 test.use({ trace: "off" });
 if (process.env.E2E_RECORD_VIDEO === "1") test.use({ launchOptions: { slowMo: 400 } });
@@ -34,6 +39,60 @@ async function equipmentArchive() {
   const archive = new JSZip();
   archive.file("equipment.xlsx", await workbook.generateAsync({ type: "nodebuffer" }));
   return archive.generateAsync({ type: "nodebuffer" });
+}
+
+const api = "http://127.0.0.1:17950/team-api/v1";
+const reviewer = "Catalog MCP";
+
+async function answerFromLesson(request: APIRequestContext, owner: TeamSession) {
+  const post = async (path: string, data: unknown, token = owner.token): Promise<unknown> => {
+    const response = await request.post(api + path, {
+      data,
+      headers: {
+        Authorization: "Bearer " + token,
+        ...(path === "/chat/inbox" ? { [TeamChatKnowledgeHeader]: "1" } : {}),
+      },
+    });
+    expect(response.ok(), path).toBe(true);
+    return response.json();
+  };
+  const { code } = z.object({ code: z.string() }).parse(await post("/pairing-code", {}));
+  const agent = TeamSession.extend({ connectionId: z.uuid() }).parse(
+    await post("/pair", { code, name: reviewer }),
+  );
+  const { connectionId } = agent;
+  const roomId = owner.room.id;
+  const scope = { roomId, connectionId, memberId: agent.member.id };
+  const settings = TeamRecallSettings.parse(
+    await post("/memory/recall-settings", { roomId, connectionId, revision: 0, enabled: true }),
+  );
+  expect(settings.connections.some((c) => c.connectionId === connectionId && c.enabled)).toBe(true);
+  const question = TeamMessage.parse(
+    await post("/messages", {
+      requestId: crypto.randomUUID(),
+      mentionConnectionIds: [connectionId],
+      content: "台球器材清单预检，复核了多少行？",
+    }),
+  );
+  const inbox = TeamInboxPage.parse(
+    await post(
+      "/chat/inbox",
+      { ...scope, mode: "mcp", pendingOnly: true, after: question.seq - 1 },
+      agent.token,
+    ),
+  );
+  const summary = inbox.messages.find((message) => message.id === question.id)?.knowledge;
+  if (summary?.mode !== "summary") throw new Error("Missing approved SOP summary");
+  expect(summary.items[0]?.excerpt).toContain("2 行器材");
+  const reply = TeamMessage.parse(
+    await post(
+      "/chat/reply",
+      { ...scope, messageId: question.id, content: "已复核 2 行器材。" },
+      agent.token,
+    ),
+  );
+  expect(reply.replyToId).toBe(question.id);
+  return reply.id;
 }
 
 test("owner inspects a real archive, reviews it and signs the SOP receipt in project chat", async ({
@@ -149,7 +208,6 @@ test("owner inspects a real archive, reviews it and signs the SOP receipt in pro
   const lesson = TeamSopLesson.parse(await submit("sop-approve", `/runs/${run.id}/lesson`));
   await expect(page.locator(".sop-lesson")).toContainText("已存为经验");
   // Move the signed lesson outside the default graph before following its bookmark.
-  const api = "http://127.0.0.1:17950/team-api/v1";
   const headers = { Authorization: "Bearer " + owner.token };
   for (let index = 0; index < 20; index++) {
     const draft = await request.post(api + "/knowledge", {
@@ -168,6 +226,7 @@ test("owner inspects a real archive, reviews it and signs the SOP receipt in pro
   const graph = TeamMemoryGraph.parse(await recent.json());
   expect(graph.truncated).toBe(true);
   expect(graph.nodes.some((node) => node.id === `entry:${lesson.entryId}`)).toBe(false);
+  const replyId = await answerFromLesson(request, owner);
   const unexpected: string[] = [];
   page.on("request", (request) => {
     if (new URL(request.url()).pathname.includes("/memory/timeline/")) unexpected.push("timeline");
@@ -185,5 +244,42 @@ test("owner inspects a real archive, reviews it and signs the SOP receipt in pro
   await expect(card.filter({ hasText: run.id.slice(0, 8) })).toBeFocused();
   await page.getByTestId("memory-return").click();
   await expect(page.getByTestId("team-memory-evidence")).toContainText("台球器材清单预检 · ZIP");
+  const evidence = page.getByTestId("team-memory-evidence");
+  const preview = evidence.getByTestId("recall-preview");
+  await expect(preview).toContainText(reviewer);
+  await expect(preview).toContainText("已提供摘要");
+  await evidence.getByTestId("experience-impact").click();
+  const dialog = page.getByTestId("experience-dialog");
+  const impact = dialog.getByTestId("recall-impact");
+  await expect(impact).toContainText(reviewer);
+  await impact.locator(".recall-signal-action").click();
+  const reply = page.locator(`#team-message-${replyId}`);
+  await expect(reply).toBeFocused();
+  const source = reply.getByTestId("recall-source");
+  await expect(source).toContainText("来源 V1");
+  await source.click();
+  await expect(evidence).toContainText("台球器材清单预检 · ZIP");
+  await preview.locator(".recall-signal-action").click();
+  await expect(reply).toBeFocused();
+  await expect(source).toContainText("来源 V1");
+
+  // Withdrawal changes validity without adding a new chat message.
+  const withdrawal = await request.post(api + "/memory/experience/changes", {
+    headers,
+    data: {
+      roomId: owner.room.id,
+      entryId: lesson.entryId,
+      expectedVersion: 1,
+      expectedSequence: 0,
+      action: "withdraw",
+      requestId: crypto.randomUUID(),
+      reason: "Superseded inspection checklist",
+    },
+  });
+  expect(withdrawal.ok()).toBe(true);
+  await expect(source).toContainText("预检经验已撤回", { timeout: 10000 });
+  await source.click();
+  await expect(impact).toContainText("已撤回");
+  await expect(dialog.getByTestId("experience-propose")).toHaveCount(0);
   expect(unexpected).toEqual([]);
 });
