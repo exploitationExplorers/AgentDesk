@@ -62,9 +62,37 @@ test("memory space checks personal policy, isolates projects and drops revoked e
   await page.goto("/#/memory");
   const space = page.getByTestId("memory-space");
   const button = (name: string) => space.getByRole("button", { name, exact: true });
-  await button("私人习惯").click();
+  await expect(space.getByTestId("personal-evidence")).toHaveCount(0);
+  await expect(button("银黑")).toHaveAttribute("aria-pressed", "true");
+  await button("新拟物").click();
+  await expect(space).toHaveAttribute("data-finish", "porcelain");
+  await button("暂停星图动效").click();
+  await button("播放星图动效").click();
+  const labels = button("显示星点名称");
+  await labels.click();
+  await expect(labels).toHaveAttribute("aria-pressed", "false");
+  const category = space
+    .getByRole("group", { name: "高亮记忆类别" })
+    .getByRole("button", { name: /偏好/ });
+  await category.press("Enter");
+  await expect(category).toHaveAttribute("aria-pressed", "true");
+  await expect(space.locator(".memory-atlas")).toHaveAttribute("data-split", "true");
+  await expect(space.locator(".atlas-branch-title")).toContainText("偏好");
+  await button("返回全图").click();
+  await expect(space.locator(".memory-atlas")).toHaveAttribute("data-split", "false");
+  await category.press("Enter");
+  await button("私人习惯").press("Enter");
+  await expect(category).toHaveAttribute("aria-pressed", "false");
+  await button("暖灰").click();
+  await expect(space).toHaveAttribute("data-finish", "paper");
   await expect(space).toContainText("每天练习直线球");
+  await button("关闭证据详情").click();
+  await expect(space.getByTestId("personal-evidence")).toHaveCount(0);
+  await button("星系").click();
+  await expect(space.locator(".memory-atlas")).toHaveAttribute("data-split", "false");
   await button("团队项目").click();
+  await expect(button("暖灰")).toHaveAttribute("aria-pressed", "true");
+  await expect(button("显示星点名称")).toHaveAttribute("aria-pressed", "true");
   const count = reads;
   await button("北岸规则").click();
   await expect(space.getByTestId("team-memory-evidence")).toContainText("北岸验收单");
@@ -96,4 +124,45 @@ test("memory space checks personal policy, isolates projects and drops revoked e
   await expect(space).not.toContainText("每天练习");
   expect(reads).toBe(count);
   expect(await space.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+});
+
+test("silver memory expands a category, shows its evidence and returns one level per Escape", async ({
+  page,
+  request,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const clips: string[] = [];
+  page.on("request", (r) => {
+    if (r.resourceType() === "media") clips.push(r.url());
+  });
+  for (const [kind, title] of [
+    ["decision", "开台审批"],
+    ["decision", "开台凭据"],
+    ["habit", "交班提醒"],
+    ["entity", "球房"],
+    ["milestone", "上线"],
+  ]) {
+    const response = await request.post("http://127.0.0.1:17950/api/memory-os/anchors", {
+      data: { kind, title, content: "主管确认后开台" },
+    });
+    expect(response.ok()).toBe(true);
+  }
+  await page.addInitScript(() => {
+    localStorage.setItem("agentdesk.diskNagUntil", String(Date.now() + 3600000));
+    localStorage.setItem("agentdesk-ui-locale", "zh-CN");
+  });
+  await page.goto("/#/memory");
+  const space = page.getByTestId("memory-space");
+  const map = space.locator(".memory-atlas");
+  await expect(map).toHaveAttribute("data-hub", "true");
+  await map.getByRole("button", { name: /决策/ }).click();
+  await expect(map.getByTestId("personal-memory-node")).toHaveCount(2);
+  await map.getByRole("button", { name: "开台审批", exact: true }).click();
+  await expect(space.getByTestId("personal-evidence")).toContainText("主管确认后开台");
+  await page.keyboard.press("Escape");
+  await expect(space.getByTestId("personal-evidence")).toHaveCount(0);
+  await expect(map).toHaveAttribute("data-list", "true");
+  await page.keyboard.press("Escape");
+  await expect(map).toHaveAttribute("data-hub", "true");
+  expect(clips).toEqual([]);
 });
