@@ -28,6 +28,7 @@ export * from "./contracts/team-dispatch";
 export * from "./contracts/team-delivery-history";
 export * from "./contracts/team-memory-timeline";
 export * from "./contracts/team-experience";
+export * from "./contracts/team-chat-recall";
 export * from "./contracts/team-mobile-device";
 export * from "./contracts/team-operation";
 export * from "./contracts/team-order-operation";
