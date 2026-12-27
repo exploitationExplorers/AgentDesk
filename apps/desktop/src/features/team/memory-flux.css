@@ -1,110 +1,29 @@
 .memory-flux {
-  color: #e8f5ff;
   font-family: system-ui, sans-serif;
-  background: radial-gradient(at 16% 10%, #0d2b49, #061629 52%, #040d1a);
 }
 .flux-map {
   position: relative;
   overflow: hidden;
-  border-radius: 24px;
-  border: 1px solid #9df3;
-  background:
-    radial-gradient(1.2px at 18px 24px, #effb, #0000) 0 0/150px 130px,
-    radial-gradient(1px at 78px 66px, #7df9, #0000) 0 0/190px 160px,
-    radial-gradient(1.3px at 112px 32px, #fd88, #0000) 0 0/230px 190px,
-    radial-gradient(at 72% 24%, #3bf2, #0000 62%),
-    radial-gradient(at 22% 80%, #fb21, #0000 55%),
-    linear-gradient(160deg, #0a223ae6, #040d1af7);
-  box-shadow:
-    inset 0 1px #dff3,
-    0 20px 56px #0009;
-}
-.flux-glass,
-.flux-planet > span {
-  -webkit-backdrop-filter: var(--b);
-  backdrop-filter: var(--b);
 }
 .flux-glass {
-  --b: blur(20px) saturate(155%);
-  border-radius: 20px;
-  border: 1px solid #bef4;
-  background: linear-gradient(145deg, #1640666b, #07182c8f);
-  box-shadow:
-    inset 0 1px #eff6,
-    inset 0 -1px #fb23,
-    0 12px 32px #0008;
+  border: 1px solid var(--rule);
 }
 .flux-planet {
-  --p: var(--tone, #56ccf2);
   position: absolute;
-  padding: 0;
-  font: inherit;
-  border: 1px solid #dff7;
-  border-radius: 50%;
   cursor: pointer;
-  background:
-    radial-gradient(at 30% 26%, #fffd, #0000 54%),
-    radial-gradient(at 70% 72%, #041224a6, #0000 64%), var(--p);
-  box-shadow:
-    inset 0 1px 2px #fffa,
-    0 0 20px color-mix(in srgb, var(--p) 50%, #0000);
-  transition:
-    scale 0.22s,
-    box-shadow 0.22s,
-    border-color 0.22s;
-}
-.flux-planet:hover {
-  z-index: 2;
-  scale: 1.08;
-  box-shadow:
-    inset 0 1px 3px #fffc,
-    0 0 24px var(--p),
-    0 0 10px #fb25;
-}
-.flux-planet:active {
-  scale: 0.97;
-}
-.flux-planet[aria-pressed="true"] {
-  z-index: 3;
-  scale: 1.12;
-  border-color: #fd8e;
-  box-shadow:
-    inset 0 1px 3px #ffed,
-    0 0 0 3px #fb25,
-    0 0 28px var(--p);
-}
-.flux-planet:focus-visible {
-  z-index: 4;
-  outline: 2px solid #fbbf24;
-  outline-offset: 4px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 18px var(--rule);
 }
 .flux-planet > span {
-  --b: blur(8px);
   position: absolute;
-  top: calc(100% + 8px);
+  top: calc(100% + 5px);
   left: 50%;
   translate: -50%;
-  padding: 2px 8px;
-  border-radius: 99px;
   font-size: 12px;
-  line-height: 1.35;
   white-space: nowrap;
-  color: #effe;
-  background: #05122299;
-  border: 1px solid #9df3;
-  pointer-events: none;
-}
-.flux-planet:is(:hover, [aria-pressed="true"]) > span {
-  color: #fff7df;
-  border-color: #fb28;
-}
-@media (prefers-reduced-motion: reduce) {
-  .flux-planet {
-    transition: none;
-  }
-  .flux-planet:is(:hover, :active, [aria-pressed="true"]) {
-    scale: none;
-  }
+  color: var(--ink);
 }
 dialog.memory-flux {
   position: relative;
@@ -112,13 +31,11 @@ dialog.memory-flux {
   width: 100%;
   max-width: none;
   max-height: none;
-  border-radius: 25px;
+  border-radius: 6px;
   padding: 18px;
-  border: 1px solid #91e2ff40;
+  border: 1px solid var(--rule);
   margin: 12px 0 22px;
   container: flux / inline-size;
-  color-scheme: dark;
-  box-shadow: 0 20px 52px #02182426;
 }
 dialog.memory-flux:modal {
   position: fixed;
@@ -135,13 +52,12 @@ dialog.memory-flux:modal {
 .memory-flux::backdrop {
   background: #020e18;
 }
-.memory-flux .flux-action,
-.flux-map button:not(.flux-planet) {
-  border-radius: 30px;
-  background: #18384b80;
-  border: 1px solid #bef3;
+.memory-flux .flux-action {
+  border-radius: 5px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
   padding: 8px;
-  color: #d3eff7;
+  color: var(--ink);
 }
 .memory-flux button {
   cursor: pointer;
@@ -228,7 +144,7 @@ dialog.memory-flux:modal {
   -webkit-box-orient: vertical;
   overflow: hidden;
   line-height: 1.7;
-  color: #dbedf4;
+  color: var(--ink);
 }
 .flux-messages em {
   color: #ffd696;
@@ -278,16 +194,6 @@ dialog.memory-flux:modal {
   border-radius: 50%;
   background: #7ff5e9;
   box-shadow: 0 0 9px #7dfb;
-}
-.memory-flux .flux-planet {
-  background: transparent;
-  --tone: #43ddec85;
-  border-color: #b5ffff44;
-}
-.memory-flux .flux-planet > span {
-  max-width: 140px;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .flux-toggle {
   display: none;
@@ -362,22 +268,6 @@ dialog.memory-flux:modal {
   }
 }
 
-.memory-flux [data-testid="team-memory-environment"],
-.memory-flux [data-testid="team-memory-refresh"],
-.memory-flux [data-testid="team-memory-replay"],
-.memory-flux input[type="datetime-local"] {
-  color: #def !important;
-  background: #132d3f !important;
-  border: 1px solid #abf0ff40 !important;
-  border-radius: 14px;
-  box-shadow: none;
-}
-.memory-flux [data-testid="team-memory-live"] {
-  background: #96ece3;
-  color: #072229;
-  border: 0;
-  box-shadow: none;
-}
 .flux-picker {
   display: flex;
   align-items: center;
@@ -394,34 +284,16 @@ dialog.memory-flux:modal {
 .memory-flux .flux-event-core {
   position: relative;
   display: grid;
-  place-content: center;
-  width: clamp(82px, 18cqi, 148px);
-  aspect-ratio: 1;
   text-align: center;
-  border-radius: 50%;
-  border: 1px solid #ffe2ad;
-  background:
-    radial-gradient(at 35% 6%, #ffffdcdb, transparent 50%),
-    radial-gradient(circle, #331904 0%, #57290c 44%, #b95826 63%, #ffcf85 70%);
-  box-shadow:
-    0 0 30px #ffa8406e,
-    0 0 80px #eb6a2244,
-    inset 0 0 8px #fff;
-}
-.flux-event-core strong {
-  font-size: 18px;
-  color: white;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 8px 15px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
 }
 .flux-event-core small {
   font-size: 11px;
-  color: #ffe6ac;
-}
-.flux-map > .flux-planet {
-  background: radial-gradient(at 28% 12%, #fff, #3596aa 26%, #07223c 58%, #77eaff);
-  border: 1px solid #aef;
-}
-.memory-flux .flux-proof {
-  border-radius: 20px;
+  color: var(--accent);
 }
 .memory-flux .flux-proof .flux-events small {
   font-variant-numeric: tabular-nums;
@@ -429,15 +301,9 @@ dialog.memory-flux:modal {
 .memory-flux .flux-proof .flux-events button:first-child small {
   padding-left: 0;
 }
-.memory-flux .flux-map .flux-planet[aria-pressed="true"] {
-  scale: 1.02;
-}
-.memory-flux .flux-map .flux-planet span {
-  color: #eefbff;
-}
 .memory-flux .flux-track input {
   appearance: none;
-  background: linear-gradient(90deg, #136177, #81ebd8);
+  background: var(--rule);
   height: 3px;
   border-radius: 99px;
 }
@@ -481,9 +347,6 @@ dialog.memory-flux:modal {
 @container flux (width > 960px) {
   .memory-flux .flux-picker {
     justify-content: center;
-    background: #0b213159;
-    border-radius: 20px;
-    padding: 5px;
   }
   .memory-flux:modal .flux-header {
     padding: 0 4px;

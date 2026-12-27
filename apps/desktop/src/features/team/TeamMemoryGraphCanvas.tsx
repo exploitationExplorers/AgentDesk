@@ -1,13 +1,25 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemoryGestures } from "./use-memory-gestures";
+import { MemoryEntryLabel } from "./MemoryEntryLabel";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { MemoryOrbits } from "./MemoryOrbits";
-import { Orbit, RotateCcw, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
-import type { OrbitNode, OrbitEdge } from "./team-memory-graph-projection";
+import { MemoryLegend } from "./MemoryLegend";
+import { MemoryViewControls } from "./MemoryViewControls";
 import {
-  collectTeamNeighborIds,
-  drawTeamMemoryNebulaFrame,
-  projectTeamGraphNodes3D,
-} from "./team-memory-graph-projection";
+  constellation,
+  memoryBranch,
+  memoryConstellations,
+  recallWave,
+} from "./memory-constellations";
+
+import { useMemoryEscape, useMemorySurface, useMemoryFrame } from "./use-memory-frame";
+import { memoryLayout } from "./team-memory-hit-layout";
+import "./memory-atlas.css";
+import "./memory-branch.css";
+import "./memory-neural.css";
+import { MemoryFinish } from "./memory-finish";
+import { categorySlots, fanDelay } from "./memory-neural-motion";
+import type { OrbitNode, OrbitEdge } from "./team-memory-graph-projection";
+import { collectTeamNeighborIds, projectTeamGraphNodes3D } from "./team-memory-graph-projection";
 
 interface TeamMemoryGraphCanvasProps {
   camera?: MemoryCamera;
@@ -15,7 +27,7 @@ interface TeamMemoryGraphCanvasProps {
   nodes: readonly OrbitNode[];
   edges: readonly OrbitEdge[];
   selectedId?: string;
-  onSelect: (id: string) => void;
+  onSelect: (id?: string) => void;
 }
 
 const DEFAULT_ORBIT = { rotY: 0.24, rotX: 0.14, zoom: 1 };
@@ -23,10 +35,9 @@ export interface MemoryCamera {
   orbit: typeof DEFAULT_ORBIT;
   brain: boolean;
   expandedGroup?: string;
+  labels?: boolean;
+  highlight?: string;
 }
-const CTL_BTN =
-  "inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#090d1a]/82 px-2 py-1 text-[11px] text-slate-200 backdrop-blur-md hover:bg-white/10 disabled:opacity-40";
-
 export function TeamMemoryGraphCanvas({
   camera,
   saveCamera,
@@ -36,375 +47,352 @@ export function TeamMemoryGraphCanvas({
   onSelect,
 }: TeamMemoryGraphCanvasProps) {
   const { t } = useTranslation("team");
+  const [paused, pause] = useState(false);
+  const surface = useMemorySurface();
+  const { size, canvasRef, containerRef, reducedMotion, visible } = surface;
   const [brain, setBrain] = useState(camera?.brain ?? false);
   const [expandedGroup, setExpandedGroup] = useState<string | undefined>(camera?.expandedGroup);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragRef = useRef<{ active: boolean; x: number; y: number }>({ active: false, x: 0, y: 0 });
-  const timeRef = useRef(0);
+
+  const previous = useRef(new Map<string, number>());
+  const pulse = useRef<{ until: number; ids: Set<string> } | undefined>(undefined);
+  useEffect(() => {
+    const ids = recallWave(nodes, edges, previous.current);
+    for (const n of nodes)
+      if (n.recalls !== undefined && n.recalls < (previous.current.get(n.id) ?? 0))
+        pulse.current = undefined;
+    previous.current = new Map(
+      nodes.filter((n) => n.recalls !== undefined).map((n) => [n.id, n.recalls ?? 0]),
+    );
+    if (!previous.current.size) pulse.current = undefined;
+    if (ids.size) pulse.current = { ids, until: performance.now() + 3500 };
+  }, [nodes, edges]);
 
   const [hoveredId, setHoveredId] = useState<string>();
+  const [labels, setLabels] = useState(camera?.labels ?? true);
+  const [kind, setKind] = useState(camera?.highlight);
+  const highlight = nodes.some((n) => constellation(n) === kind) ? kind : undefined;
   const [orbit, setOrbit] = useState(camera?.orbit ?? DEFAULT_ORBIT);
   useEffect(() => {
-    saveCamera?.({ orbit, brain, expandedGroup });
-  }, [orbit, brain, expandedGroup, saveCamera]);
+    saveCamera?.({ orbit, brain, expandedGroup, labels, highlight });
+  }, [orbit, brain, expandedGroup, labels, highlight, saveCamera]);
   const [autoOrbit, setAutoOrbit] = useState(false);
-  const [size, setSize] = useState({ width: 700, height: 360 });
-  const [reducedMotion, setReducedMotion] = useState(
-    () => typeof window !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches,
+  const branchNodes = useMemo(
+    () => memoryBranch(nodes, brain ? undefined : expandedGroup, selectedId),
+    [nodes, brain, expandedGroup, selectedId],
   );
-  const [docVisible, setDocVisible] = useState(
-    () => typeof document === "undefined" || !document.hidden,
+  const category = branchNodes === nodes ? undefined : expandedGroup;
+  const sample = category ? branchNodes[0] : undefined;
+  const title = sample
+    ? sample.personalKind
+      ? t(`memoryAtlas.${sample.personalKind}`)
+      : t(`memoryGraph.kinds.${sample.kind}`)
+    : undefined;
+  const display = useMemo(
+    () =>
+      memoryConstellations(
+        branchNodes,
+        edges,
+        (size.width < 520 ? 7 : 12) * orbit.zoom,
+        (count, n) => {
+          const category = n.personalKind
+            ? t(`memoryAtlas.${n.personalKind}`)
+            : t(`memoryGraph.kinds.${n.kind}`);
+          return category + " · " + t("memoryGraph.cluster", { count });
+        },
+        expandedGroup,
+        selectedId,
+      ),
+    [branchNodes, edges, size.width, orbit.zoom, expandedGroup, selectedId, t],
   );
-  const [inView, setInView] = useState(true);
-
-  const nodeIds = useMemo(() => new Set(nodes.map((node) => node.id)), [nodes]);
+  const nodeIds = useMemo(() => new Set(display.nodes.map((node) => node.id)), [display]);
   const activeHoveredId = hoveredId && nodeIds.has(hoveredId) ? hoveredId : undefined;
   const activeSelectedId = selectedId && nodeIds.has(selectedId) ? selectedId : undefined;
-  const focusId = activeHoveredId ?? activeSelectedId;
-  const neighborIds = useMemo(() => collectTeamNeighborIds(focusId, edges), [focusId, edges]);
+  const focusId = activeHoveredId ?? (highlight ? undefined : activeSelectedId);
+  const neighborIds = useMemo(
+    () => collectTeamNeighborIds(focusId, display.edges),
+    [focusId, display],
+  );
 
   useEffect(() => {
     setHoveredId(undefined);
   }, [activeSelectedId]);
 
   useEffect(() => {
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const onMedia = () => setReducedMotion(media.matches);
-    const onVisibility = () => setDocVisible(!document.hidden);
-    media.addEventListener("change", onMedia);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      media.removeEventListener("change", onMedia);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, []);
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const syncSize = () => {
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        setSize({ width: Math.round(rect.width), height: Math.round(rect.height) });
-      }
-    };
-    syncSize();
-    const resizeObs = new ResizeObserver(syncSize);
-    resizeObs.observe(el);
-    const viewObs =
-      typeof IntersectionObserver === "undefined"
-        ? null
-        : new IntersectionObserver((entries) => setInView(entries.some((e) => e.isIntersecting)));
-    viewObs?.observe(el);
-    return () => {
-      resizeObs.disconnect();
-      viewObs?.disconnect();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!autoOrbit || reducedMotion || !docVisible || !inView) return;
+    if (!autoOrbit || paused || reducedMotion || !visible) return;
     const timer = window.setInterval(() => {
       if (dragRef.current.active) return;
       setOrbit((prev) => ({ ...prev, rotY: prev.rotY + 0.012 }));
     }, 45);
     return () => window.clearInterval(timer);
-  }, [autoOrbit, reducedMotion, docVisible, inView]);
+  }, [autoOrbit, paused, reducedMotion, visible]);
 
-  const groups = useMemo(() => {
-    if (nodes.length <= (size.width < 520 ? 7 : 12) * orbit.zoom) return [];
-    const grouped = new Map<string, OrbitNode[]>();
-    for (const node of nodes) {
-      const list = grouped.get(node.kind) ?? [];
-      list.push(node);
-      grouped.set(node.kind, list);
-    }
-    return [...grouped.values()];
-  }, [nodes, size.width, orbit.zoom]);
-  const display = useMemo(
-    () =>
-      !groups.length
-        ? nodes
-        : groups.flatMap((group) =>
-            group[0]!.kind === expandedGroup ||
-            group.some((n) => n.id === selectedId) ||
-            group.length === 1
-              ? group
-              : [
-                  {
-                    ...group[0]!,
-                    id: "cluster:" + group[0]!.kind,
-                    title: t("memoryGraph.cluster", { count: group.length }),
-                  },
-                ],
-          ),
-    [groups, nodes, expandedGroup, selectedId, t],
+  const branch = !!(brain || highlight || activeSelectedId || category);
+  const layout = memoryLayout(size.width, size.height, display.nodes.length, branch, orbit.zoom);
+
+  const finish = useContext(MemoryFinish);
+  const legendRef = useRef<HTMLDivElement>(null);
+  const groups = categorySlots(
+    [...new Set(nodes.map(constellation))].sort(),
+    category ?? highlight,
+  );
+  const hub =
+    finish === "silver" &&
+    !branch &&
+    nodes.length > 4 &&
+    groups.length > 1 &&
+    size.width >= 800 &&
+    size.height >= Math.max(440, groups.length * 86);
+  useMemoryEscape(containerRef, !!category || !!activeSelectedId, () =>
+    activeSelectedId ? onSelect() : overview(),
   );
   const projected = useMemo(
     () =>
       projectTeamGraphNodes3D(
-        display,
+        display.nodes,
         size.width,
         size.height,
         orbit.rotY,
         orbit.rotX,
         orbit.zoom,
-        brain,
+        branch,
       ),
-    [display, size.width, size.height, orbit.rotY, orbit.rotX, orbit.zoom, brain],
+    [display, size.width, size.height, orbit.rotY, orbit.rotX, orbit.zoom, branch],
   );
 
+  const listRef = useRef<HTMLDivElement>(null);
+  const [scroll, setScroll] = useState(0);
+  const jumpTo = display.nodes.findIndex((n) =>
+    activeSelectedId ? n.id === activeSelectedId : constellation(n) === highlight,
+  );
+  const inset = layout.scrolling ? layout.top - 22 : 0;
+  const left = layout.scrolling ? size.width * (layout.split ? 0.603 : 0.32) : 0;
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const tw = Math.max(1, Math.floor(size.width * dpr));
-    const th = Math.max(1, Math.floor(size.height * dpr));
-    if (canvas.width !== tw) canvas.width = tw;
-    if (canvas.height !== th) canvas.height = th;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const list = listRef.current;
+    if (!list || !layout.scrolling) return;
+    const row = list.children.item(jumpTo);
+    if (row instanceof HTMLElement) {
+      const top = row.offsetTop - list.scrollTop;
+      if (top < 20 || top > list.clientHeight - 20) list.scrollTop = row.offsetTop - 22;
+    } else list.scrollTop = 0;
+  }, [jumpTo, layout.scrolling, layout.span, highlight]);
+  const entries = layout.scrolling
+    ? projected
+        .map((p) => ({ ...p, sy: p.sy - scroll }))
+        .filter((p) => p.sy >= layout.top - 12 && p.sy <= layout.bottom + 12)
+    : projected;
 
-    const draw = (dt: number) => {
-      if (!reducedMotion) timeRef.current += dt;
-      drawTeamMemoryNebulaFrame({
-        brain,
-        ctx,
-        width: size.width,
-        height: size.height,
-        rotY: orbit.rotY,
-        rotX: orbit.rotX,
-        zoom: orbit.zoom,
-        timeSec: timeRef.current,
-        reducedMotion,
-        projected,
-        edges,
-        neighborIds,
-        focusId,
-        selectedId: activeSelectedId,
-        hoveredId: activeHoveredId,
-      });
-    };
-    draw(0);
-    if (reducedMotion || !docVisible || !inView) return;
-    let raf = 0;
-    let prev = performance.now();
-    const tick = (now: number) => {
-      const dt = Math.min(0.06, Math.max(0, (now - prev) / 1000));
-      raf = requestAnimationFrame(tick);
-      if (now - prev < 30) return;
-      prev = now;
-      draw(dt);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [
-    brain,
-    size.width,
-    size.height,
-    orbit.rotY,
-    orbit.rotX,
-    orbit.zoom,
-    projected,
-    edges,
-    neighborIds,
-    focusId,
-    activeSelectedId,
-    activeHoveredId,
-    reducedMotion,
-    docVisible,
-    inView,
-  ]);
+  useMemoryFrame(
+    surface,
+    {
+      layout,
+      projected: hub ? [] : entries,
+      edges: display.edges,
+      focusId,
+      highlight: category ?? highlight,
+      groups,
+      hub,
+      zoom: orbit.zoom,
+      legend: legendRef,
+      rotX: orbit.rotX,
+      rotY: orbit.rotY,
+    },
+    pulse,
+    paused,
+  );
 
-  const stopDrag = () => {
-    if (!dragRef.current.active) return;
-    dragRef.current.active = false;
+  const focus = display.nodes.find((n) => n.id === focusId);
+  function overview() {
+    setBrain(false);
+    setKind(undefined);
+    setExpandedGroup(undefined);
     setHoveredId(undefined);
-  };
-
+    if (selectedId) onSelect();
+  }
+  const personal = !!nodes[0]?.personalKind;
+  const gestures = useMemoryGestures(canvasRef, dragRef, setOrbit, () => setHoveredId(undefined));
   return (
     <div
       ref={containerRef}
-      onPointerDown={(event) => {
-        if ((event.target as HTMLElement).closest("button")) return;
-        dragRef.current = { active: true, x: event.clientX, y: event.clientY };
-        setHoveredId(undefined);
-      }}
-      onPointerMove={(event) => {
-        if (!dragRef.current.active) return;
-        const dx = event.clientX - dragRef.current.x;
-        const dy = event.clientY - dragRef.current.y;
-        dragRef.current = { active: true, x: event.clientX, y: event.clientY };
-        setOrbit((prev) => ({
-          ...prev,
-          rotY: prev.rotY + dx * 0.006,
-          rotX: Math.max(-1.05, Math.min(1.05, prev.rotX + dy * 0.005)),
-        }));
-      }}
-      onPointerUp={stopDrag}
-      onPointerCancel={stopDrag}
-      onPointerLeave={() => {
-        dragRef.current.active = false;
-        setHoveredId(undefined);
-      }}
-      onWheel={(event) => {
-        event.preventDefault();
-        const factor = event.deltaY > 0 ? 0.92 : 1.08;
-        setOrbit((prev) => ({
-          ...prev,
-          zoom: Math.max(0.65, Math.min(1.85, Number((prev.zoom * factor).toFixed(3)))),
-        }));
-      }}
-      className="flux-map relative h-[340px] overflow-hidden rounded-2xl border border-white/12 bg-[#04060c] select-none sm:h-[390px]"
+      {...gestures}
+      data-split={layout.split}
+      data-hub={hub}
+      data-neural={finish === "silver"}
+      data-list={layout.list}
+      data-paused={paused}
+      className="flux-map memory-atlas relative overflow-hidden select-none"
     >
       <canvas
+        aria-hidden="true"
         ref={canvasRef}
         className="absolute inset-0 block h-full w-full cursor-grab active:cursor-grabbing"
       />
-
-      <MemoryOrbits brain={brain} />
-      <div className="absolute left-3 top-3 z-40 flex gap-1 text-xs">
-        {[false, true].map((view) => (
+      <div className="atlas-heading">
+        {branch && (
           <button
-            key={String(view)}
             type="button"
-            aria-pressed={brain === view}
-            style={{
-              color: brain === view ? "#93fff8" : undefined,
-              background: brain === view ? "#1e5965" : undefined,
-            }}
-            onClick={() => setBrain(view)}
+            className="atlas-back"
+            aria-label={t("memoryAtlas.overview")}
+            onClick={overview}
           >
-            {t(view ? "memoryGraph.brain" : "memoryGraph.galaxy")}
+            {t("memoryAtlas.overview")}
           </button>
-        ))}
+        )}
+        {title ? <h2>{title}</h2> : personal && <h2>{t("memoryAtlas.personalTitle")}</h2>}
+        {!branch && (
+          <span>{t("memoryGraph.stats", { nodes: nodes.length, edges: edges.length })}</span>
+        )}
       </div>
+      <MemoryViewControls
+        paused={paused}
+        pause={() => pause((v) => !v)}
+        brain={branch}
+        view={(next) => {
+          setBrain(next);
+          setKind(undefined);
+          setExpandedGroup(undefined);
+          if (!next && selectedId) onSelect();
+        }}
+        auto={autoOrbit}
+        reduced={reducedMotion}
+        labels={labels}
+        toggleLabels={() => setLabels((prev) => !prev)}
+        zoom={(inward) =>
+          setOrbit((prev) => ({
+            ...prev,
+            zoom: Math.max(0.65, Math.min(1.85, +(prev.zoom * (inward ? 1.12 : 0.89)).toFixed(3))),
+          }))
+        }
+        rotate={(right) =>
+          setOrbit((prev) => ({ ...prev, rotY: prev.rotY + (right ? 0.35 : -0.35) }))
+        }
+        toggle={() => setAutoOrbit((prev) => !prev)}
+        reset={() => {
+          setKind(undefined);
+          setExpandedGroup(undefined);
+          setBrain(false);
+          if (selectedId) onSelect();
+          setAutoOrbit(false);
+          setOrbit(DEFAULT_ORBIT);
+        }}
+      />
+      {layout.split && (
+        <div className="atlas-branch-title" style={{ top: layout.top - 49 }}>
+          {title ?? t("memoryGraph.brain")} <b>{display.nodes.length}</b>
+        </div>
+      )}
       <div
-        role="toolbar"
-        aria-label={t("memoryGraph.navLabel")}
-        className="absolute top-2.5 right-2.5 z-20 flex flex-wrap items-center justify-end gap-1"
+        ref={listRef}
+        className="atlas-entries absolute z-10"
+        data-scroll={layout.scrolling}
+        style={{
+          top: inset,
+          left,
+          right: 0,
+          bottom: layout.scrolling ? size.height - layout.bottom - 22 : 0,
+        }}
+        onScroll={(event) => setScroll(event.currentTarget.scrollTop)}
       >
-        <button
-          type="button"
-          aria-label={t("memoryGraph.zoomOut")}
-          onClick={() =>
-            setOrbit((prev) => ({ ...prev, zoom: Math.max(0.65, +(prev.zoom * 0.89).toFixed(3)) }))
-          }
-          className={CTL_BTN}
-        >
-          <ZoomOut size={12} />
-        </button>
-        <button
-          type="button"
-          aria-label={t("memoryGraph.zoomIn")}
-          onClick={() =>
-            setOrbit((prev) => ({ ...prev, zoom: Math.min(1.85, +(prev.zoom * 1.12).toFixed(3)) }))
-          }
-          className={CTL_BTN}
-        >
-          <ZoomIn size={12} />
-        </button>
-        <button
-          type="button"
-          aria-label={t("memoryGraph.rotateLeft")}
-          onClick={() => setOrbit((prev) => ({ ...prev, rotY: prev.rotY - 0.35 }))}
-          className={CTL_BTN}
-        >
-          <RotateCcw size={12} />
-        </button>
-        <button
-          type="button"
-          aria-label={t("memoryGraph.rotateRight")}
-          onClick={() => setOrbit((prev) => ({ ...prev, rotY: prev.rotY + 0.35 }))}
-          className={CTL_BTN}
-        >
-          <RotateCw size={12} />
-        </button>
-        <button
-          type="button"
-          aria-pressed={autoOrbit && !reducedMotion}
-          disabled={reducedMotion}
-          aria-label={t("memoryGraph.autoOrbit")}
-          onClick={() => setAutoOrbit((prev) => !prev)}
-          className={`${CTL_BTN} ${
-            autoOrbit && !reducedMotion ? "border-cyan-300/50 bg-cyan-500/20 text-cyan-100" : ""
-          }`}
-        >
-          <Orbit size={12} />
-        </button>
-        <button
-          type="button"
-          aria-label={t("memoryGraph.resetView")}
-          onClick={() => {
-            setExpandedGroup(undefined);
-            setAutoOrbit(false);
-            setOrbit(DEFAULT_ORBIT);
-          }}
-          className={CTL_BTN}
-        >
-          <span className="text-[10.5px]">{t("memoryGraph.resetView")}</span>
-        </button>
+        {!hub &&
+          projected.map(({ node, sx, sy, orbRadius, compact }, index) => {
+            const isSel = node.id === activeSelectedId;
+            const isHov = node.id === activeHoveredId;
+            const isNb = neighborIds.has(node.id);
+            const dimmed = focusId
+              ? !isSel && !isHov && !isNb
+              : !!highlight && highlight !== constellation(node);
+            const diameter = branch ? 40 : compact ? 24 : Math.max(28, orbRadius * 2);
+            return (
+              <button
+                key={node.id}
+                type="button"
+                data-testid={node.personalKind ? "personal-memory-node" : "team-memory-node"}
+                aria-label={node.title}
+                data-node-kind={constellation(node)}
+                data-compact={compact}
+                title={node.title}
+                data-recalled={!!node.recalls}
+                aria-pressed={isSel}
+                onClick={() => {
+                  setKind(undefined);
+                  if (node.population) {
+                    setBrain(true);
+                    setExpandedGroup(constellation(node));
+                    setKind(constellation(node));
+                    if (selectedId) onSelect();
+                  } else onSelect(node.id);
+                }}
+                onPointerMove={() => {
+                  if (!dragRef.current.active) setHoveredId(node.id);
+                }}
+                onPointerLeave={() => setHoveredId((prev) => (prev === node.id ? undefined : prev))}
+                onFocus={() => setHoveredId(node.id)}
+                onBlur={() => setHoveredId((prev) => (prev === node.id ? undefined : prev))}
+                style={{
+                  width: branch ? size.width * (layout.split ? 0.335 : 0.55) : diameter,
+                  animationDelay: branch
+                    ? (finish === "silver" && !layout.scrolling
+                        ? fanDelay(index, projected.length) * 1000 + 270
+                        : 250 + Math.min(index, 12) * 34) + "ms"
+                    : undefined,
+                  height: diameter,
+                  opacity: dimmed ? 0.63 : 1,
+                  left: sx - left,
+                  top: sy - inset,
+                  transform: branch ? "translate(-8px,-50%)" : "translate(-50%, -50%)",
+                  zIndex: isSel || isHov ? 30 : isNb ? 22 : 10,
+                }}
+                className="atlas-node pointer-events-auto"
+              >
+                <MemoryEntryLabel
+                  node={node}
+                  index={index}
+                  branch={branch}
+                  hidden={(compact || !labels) && !isSel && !isHov}
+                />
+              </button>
+            );
+          })}
       </div>
 
-      <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
-        {projected.map(({ node, sx, sy, orbRadius, compact }) => {
-          const isSel = node.id === activeSelectedId;
-          const isHov = node.id === activeHoveredId;
-          const isNb = neighborIds.has(node.id);
-          const dimmed = Boolean(focusId) && !isSel && !isHov && !isNb;
-          const diameter = compact ? 24 : Math.max(24, orbRadius * 2);
-          return (
-            <button
-              key={node.id}
-              type="button"
-              data-testid={node.personalKind ? "personal-memory-node" : "team-memory-node"}
-              aria-label={node.title}
-              data-node-kind={node.personalKind ?? node.kind}
-              aria-pressed={isSel}
-              onClick={() =>
-                node.id.startsWith("cluster:") ? setExpandedGroup(node.kind) : onSelect(node.id)
-              }
-              onPointerEnter={() => {
-                if (!dragRef.current.active) setHoveredId(node.id);
-              }}
-              onPointerLeave={() => setHoveredId((prev) => (prev === node.id ? undefined : prev))}
-              onFocus={() => setHoveredId(node.id)}
-              onBlur={() => setHoveredId((prev) => (prev === node.id ? undefined : prev))}
-              style={{
-                width: diameter,
-                height: diameter,
-                opacity: dimmed ? 0.82 : 1,
-                left: `${sx}px`,
-                top: `${sy}px`,
-                transform: "translate(-50%, -50%)",
-                zIndex: isSel || isHov ? 30 : isNb ? 22 : 10,
-              }}
-              className="flux-planet pointer-events-auto"
-            >
-              <span className={compact && !isSel && !isHov ? "sr-only" : undefined}>
-                {node.title}
-              </span>
-            </button>
-          );
-        })}
+      <MemoryLegend
+        nodes={nodes}
+        legendRef={legendRef}
+        height={size.height}
+        groups={groups}
+        hub={hub}
+        width={size.width}
+        layout={layout}
+        active={highlight}
+        current={category}
+        onChange={(value) => {
+          if (selectedId) onSelect();
+          setBrain(false);
+          setExpandedGroup(value);
+          setKind(value);
+          setHoveredId(undefined);
+        }}
+      />
+      <div className="atlas-caption">
+        <span>{Math.round(orbit.zoom * 100)}%</span>
       </div>
-
-      <div className="pointer-events-none absolute right-2.5 bottom-2 left-2.5 z-10 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-400">
-        <div className="rounded-lg border border-white/10 bg-[#070a14]/80 px-2.5 py-1 backdrop-blur-md">
-          <span className="font-mono text-slate-200">
-            {t("memoryGraph.stats", { nodes: nodes.length, edges: edges.length })}
-          </span>
-          {focusId && neighborIds.size > 0 && (
-            <span className="ml-2 text-amber-200">
-              · {t("memoryGraph.linked", { count: neighborIds.size })}
-            </span>
-          )}
-        </div>
-        <div className="hidden rounded-lg border border-white/10 bg-[#070a14]/78 px-2.5 py-1 font-mono backdrop-blur-md sm:block">
-          {Math.round(((orbit.rotY * 180) / Math.PI) % 360)}° / {Math.round(orbit.zoom * 100)}%
-        </div>
+      <div className="atlas-readout">
+        {focus ? (
+          <>
+            <strong>
+              {focus.personalKind
+                ? t(`memoryAtlas.${focus.personalKind}`)
+                : t(`memoryGraph.kinds.${focus.kind}`)}
+            </strong>
+            <span>{focus.title}</span>
+            {neighborIds.size > 0 && (
+              <small>{t("memoryGraph.linked", { count: neighborIds.size })}</small>
+            )}
+            {!!focus.recalls && <small>{t("memoryAtlas.recalls", { count: focus.recalls })}</small>}
+          </>
+        ) : (
+          <span>{t(personal ? "memoryAtlas.key" : "memoryAtlas.teamKey")}</span>
+        )}
       </div>
     </div>
   );

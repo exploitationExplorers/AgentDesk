@@ -14,6 +14,7 @@ const views = [
   "imports",
   "members",
   "knowledge",
+  "memory",
 ] as const;
 
 export type TeamProjectView = (typeof views)[number];
@@ -32,7 +33,9 @@ export function TeamProjectTabs({
   onSelect: (view: TeamProjectView) => void;
 }) {
   const { t } = useTranslation("team");
-  const visibleViews = views.filter((view) => view !== "knowledge" || canManageKnowledge);
+  const visibleViews = views.filter(
+    (view) => canManageKnowledge || (view !== "knowledge" && view !== "memory"),
+  );
   const navRef = useRef<HTMLElement>(null);
   const tabRefs = useRef<Partial<Record<TeamProjectView, HTMLButtonElement | null>>>({});
 

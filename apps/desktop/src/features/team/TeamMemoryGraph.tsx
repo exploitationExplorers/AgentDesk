@@ -64,6 +64,7 @@ export function TeamMemoryGraph({
   useEffect(() => {
     const el = surface.current;
     if (!restore || !el) return;
+    setExpanded(restore.expanded);
     if (restore.expanded) {
       el.close();
       el.showModal();

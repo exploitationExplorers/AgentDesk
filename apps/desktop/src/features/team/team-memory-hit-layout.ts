@@ -1,51 +1,64 @@
-// A label extends below its 24px pointer target. Move the canvas core, edge anchors and
-// button together. Fall back to a denser grid only if full labels no longer fit.
-export function placeTeamStars<T extends { sx: number; sy: number }>(
-  points: T[],
+// Keep the branch readable at high density by scrolling the entries independently.
+export const entryHeight = 44;
+export function memoryLayout(
   width: number,
   height: number,
+  count: number,
+  branch: boolean,
+  zoom: number,
 ) {
-  const usableHeight = Math.max(1, height - 152);
-  const top = 60;
-  const compact =
-    points.length > Math.max(1, Math.floor(width / 148)) * (Math.floor(usableHeight / 52) + 1);
-  const strideX = compact ? 26 : 148;
-  const strideY = compact ? 26 : 52;
-  const columns = Math.max(1, Math.floor(width / strideX));
-  const rows = Math.floor(usableHeight / strideY) + 1;
-  const insetX = Math.min(width / 2, strideX / 2);
-  const slots = Array.from({ length: columns * rows }, (_, index) => ({
-    sx:
-      columns === 1
-        ? width / 2
-        : insetX + ((index % columns) * (width - 2 * insetX)) / (columns - 1),
-    sy: rows === 1 ? top : top + (Math.floor(index / columns) * usableHeight) / (rows - 1),
-  }));
-  const placed: { sx: number; sy: number }[] = [];
-  const free = (x: number, y: number) =>
-    !placed.some((point) => Math.abs(x - point.sx) < strideX && Math.abs(y - point.sy) < strideY);
-  // Reserve a distinct fallback position for each star before allowing free motion.
-  const reserved = points.map((point) => {
-    let closest = 0;
-    let best = Infinity;
-    for (const [index, slot] of slots.entries()) {
-      const distance = (slot.sx - point.sx) ** 2 + (slot.sy - point.sy) ** 2;
-      if (distance >= best) continue;
-      closest = index;
-      best = distance;
-    }
-    return slots.splice(closest, 1)[0] ?? point;
-  });
-  return points.map((point, index) => {
-    const sx = Math.min(width - insetX, Math.max(insetX, point.sx));
-    const sy = Math.min(top + usableHeight, Math.max(top, point.sy));
-    const available =
-      free(sx, sy) &&
-      reserved
-        .slice(index + 1)
-        .every((slot) => Math.abs(slot.sx - sx) >= strideX || Math.abs(slot.sy - sy) >= strideY);
-    const position = available ? { sx, sy } : reserved[index]!;
-    placed.push(position);
-    return { ...point, sx: position.sx, sy: position.sy, compact };
-  });
+  const narrow = width < 620;
+  const top = branch && !narrow ? (height > 580 ? 112 : 83) : height > 580 ? 128 : 84;
+  const bottom = height - (branch && !narrow ? 88 : height > 580 ? 161 : narrow ? 124 : 114);
+  const cy = (top + bottom) / 2;
+  const span = bottom - top;
+  const split = branch && !narrow;
+  const list = branch;
+  const scrolling = list && (count - 1) * entryHeight > span;
+  const cx = width * (split ? 0.115 : list ? 0.21 : 0.5);
+  const radius = Math.max(
+    18,
+    Math.min(width * (split ? 0.068 : narrow ? 0.135 : 0.115), span * 0.3, 182) *
+      Math.min(zoom, 1.25),
+  );
+  const rows = Math.ceil(count / 2);
+  const compact = !list && rows > 1 + Math.floor(span / (narrow ? 72 : 82));
+  return { narrow, cx, cy, radius, top, bottom, span, split, list, compact, scrolling };
+}
+export type MemoryLayout = ReturnType<typeof memoryLayout>;
+
+export function branchY(layout: MemoryLayout, index: number, count: number) {
+  return (
+    layout.cy + (index - (count - 1) / 2) * Math.min(110, layout.span / Math.max(1, count - 1))
+  );
+}
+
+// One anchor for the category card and the start of its outgoing curves.
+export function branchAnchor(
+  width: number,
+  layout: MemoryLayout,
+  index: number,
+  count: number,
+  active = false,
+) {
+  const sy = branchY(layout, index, count);
+  const gap = layout.span / Math.max(1, count - 1);
+  const radius = Math.min(width * (active ? 0.054 : 0.043), gap * 0.52, active ? 64 : 49);
+  const sx = Math.min(width * 0.268, layout.cx + 162) + (active ? Math.min(14, width * 0.014) : 0);
+  const left = sx + radius + 8;
+  const card = Math.min(152, width * 0.192);
+  return { sx, sy, radius, left, card, exit: left + card };
+}
+
+export function gridPosition(width: number, layout: MemoryLayout, i: number, count: number) {
+  const { span, cy } = layout;
+  const columns = Math.max(1, Math.floor(width / 27));
+  const rows = Math.ceil(count / columns);
+  const row = Math.floor(i / columns);
+  const stride = Math.min(42, width / columns);
+  const cols = Math.min(columns, count - row * columns);
+  return {
+    sx: width / 2 + ((i % columns) - (cols - 1) / 2) * stride,
+    sy: cy + (row - (rows - 1) / 2) * Math.min(38, span / Math.max(1, rows - 1)),
+  };
 }

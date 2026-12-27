@@ -1,116 +1,290 @@
-const { sin, cos, pow } = Math;
-const tau = 2 * Math.PI;
-function linear(
-  c: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  colors: string[],
-) {
-  const g = c.createLinearGradient(x, y, w, h);
-  colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color));
-  return g;
+import { drawMesh, type Finish } from "./memory-planet";
+import type { OrbitEdge, ProjectedTeamNode } from "./team-memory-graph-projection";
+import { constellation } from "./memory-constellations";
+import { createNeuralCore } from "./memory-neural-core";
+import { silverHalo, silverSatellite } from "./memory-neural-light";
+import { createMemoryMedia } from "./memory-neural-media";
+import { categoryScene, drawFan } from "./memory-neural-scene";
+import type { MemoryLayout } from "./team-memory-hit-layout";
+
+type Context = CanvasRenderingContext2D;
+type Point = { sx: number; sy: number };
+export interface Scene {
+  width: number;
+  hub: boolean;
+  zoom: number;
+  legend?: { current: HTMLDivElement | null };
+  height: number;
+  layout: MemoryLayout;
+  projected: ProjectedTeamNode[];
+  edges: readonly OrbitEdge[];
+  focusId?: string;
+  highlight?: string;
+  groups: string[];
+  finish: Finish;
+  rotX: number;
+  rotY: number;
 }
-function circle(c: CanvasRenderingContext2D, x: number, y: number, r: number, ink: string) {
-  c.fillStyle = ink;
-  c.beginPath();
-  c.arc(x, y, r, 0, tau);
-  c.fill();
-}
-let seed = 37;
-function rnd() {
-  seed = (seed * 16807) % 2147483647;
-  return seed / 2147483647;
-}
-function vortex(c: CanvasRenderingContext2D) {
-  c.save();
-  c.globalCompositeOperation = "lighter";
-  const silver = linear(c, -390, 0, 390, 0, [
-    "#30a6db0a",
-    "#3fa6fb",
-    "#88fff8",
-    "#ffd991",
-    "#4cece4",
-    "#3787af00",
-  ]);
-  for (let j = 0; j < 2; j++) {
-    c.save();
-    c.rotate(j * Math.PI);
-    for (let n = 0; n < 94; n++) {
-      const u = n / 93;
-      c.beginPath();
-      for (let i = 0; i <= 128; i++) {
-        const t = i / 128,
-          a = 1.97 + 3.8 * t + u * 0.32,
-          r = 83 + 280 * t + u * (38 + 37 * sin(t * 7.5));
-        const x = r * cos(a),
-          y = r * sin(a) * 0.64;
-        c.lineTo(x * 0.934 + y * 0.358, -x * 0.358 + y * 0.934);
-      }
-      c.strokeStyle = silver;
-      c.globalAlpha = 0.019 + 0.065 * pow(1 - u, 7) + 0.055 * pow(u, 10);
-      c.lineWidth = 0.6;
-      c.stroke();
-    }
-    for (let n = 0; n < 2100; n++) {
-      const t = rnd(),
-        u = 0.5 + (rnd() + rnd() + rnd() - 1.5) * 0.65,
-        a = 1.97 + 3.8 * t + u * 0.32,
-        r = 83 + 280 * t + u * (38 + 37 * sin(t * 7.5)) + (rnd() - 0.5) * 46;
-      const x = r * cos(a),
-        y = r * sin(a) * 0.64;
-      c.globalAlpha = (0.17 + 0.74 * rnd()) * sin(t * Math.PI);
-      circle(
-        c,
-        x * 0.934 + y * 0.358,
-        -x * 0.358 + y * 0.934,
-        0.14 + rnd() ** 5 * 1.12,
-        rnd() < 0.22 ? "#ffc77d" : j ? "#62dced" : "#87ccff",
-      );
-    }
-    c.restore();
+const cache = new Map<string, HTMLCanvasElement>();
+function satellite(ctx: Context, finish: Finish, x: number, y: number, r: number, i: number) {
+  const key = finish + (i % 6);
+  let tile = cache.get(key);
+  if (!tile) {
+    tile = document.createElement("canvas");
+    tile.width = tile.height = 300;
+    const g = tile.getContext("2d");
+    if (!g) return;
+    g.translate(150, 150);
+    g.scale(2, 2);
+    drawMesh(g, 32, finish, 0, i % 6, 0.14, true);
+    cache.set(key, tile);
   }
-  c.globalAlpha = 1;
-  for (const [a, b, angle, col] of [
-    [321, 191, -0.47, "#a4e7fd54"],
-    [365, 225, -0.47, "#80d8dd48"],
-    [237, 137, -0.47, "#65dbf94a"],
-    [290, 164, 0.63, "#52b5f12c"],
-  ] as const) {
-    c.beginPath();
-    c.ellipse(0, 0, a, b, angle, 0, tau);
-    c.strokeStyle = col;
-    c.lineWidth = 0.83;
-    c.stroke();
-    for (let k = 0; k < 8; k++) {
-      const t = rnd() * tau,
-        x = a * cos(t) * cos(angle) - b * sin(t) * sin(angle),
-        y = a * cos(t) * sin(angle) + b * sin(t) * cos(angle);
-      circle(c, x, y, 0.57 + 1.51 * rnd(), k % 4 ? "#a6e2f1" : "#ffd69e");
-    }
-  }
-  c.restore();
+  const size = r * 2.34;
+  ctx.drawImage(tile, x - size, y - size, 2 * size, 2 * size);
 }
 
-// One immutable layer per renderer, independent of team content and viewport size.
-let dust: HTMLCanvasElement | undefined;
-export function paintStarDust(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  if (!dust) {
-    const layer = document.createElement("canvas");
-    layer.width = 1600;
-    layer.height = 1200;
-    const c = layer.getContext("2d");
-    if (!c) return;
-    c.translate(800, 600);
-    c.scale(2, 2);
-    vortex(c);
-    dust = layer;
+function trace(
+  ctx: Context,
+  a: Point,
+  b: Point,
+  curve: number,
+  ink: string,
+  t: number,
+  active: boolean,
+  bend = 0,
+  reveal = 1,
+) {
+  const dx = b.sx - a.sx,
+    dy = b.sy - a.sy;
+  const x = a.sx + dx * 0.52 + bend;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = active ? 1.2 : 0.64;
+  ctx.beginPath();
+  ctx.moveTo(a.sx, a.sy);
+  ctx.bezierCurveTo(x, a.sy + curve, x, b.sy - curve, b.sx, b.sy);
+  if (reveal < 1)
+    ctx.setLineDash([
+      Math.max(0.01, 1.14 * Math.hypot(dx, dy) * reveal),
+      Math.abs(dx) + Math.abs(dy) + 1,
+    ]);
+  ctx.stroke();
+  if (reveal < 1) ctx.setLineDash([]);
+  if (t > reveal) return;
+  const v = 1 - t;
+  const px = a.sx + dx * (3 * v * t * 0.52 + t * t * t) + 3 * v * t * bend;
+  const py = a.sy + dy * t * t * (3 - 2 * t) + curve * 3 * v * t * (v - t);
+  ctx.fillStyle = ink;
+  ctx.beginPath();
+  ctx.arc(px, py, active ? 2 : 1.35, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// Keep only geometry across frames. A revoked node must disappear without
+// waiting for a fade or a transition to finish.
+export function memoryRenderer(ctx: Context) {
+  const positions = new Map<string, Point>();
+  let core: Point | undefined;
+  let radius = 0;
+  let last = 0;
+  let previousBranch: string | undefined;
+  let branchStart = 0;
+  let neural: ReturnType<typeof createNeuralCore>;
+  let media: ReturnType<typeof createMemoryMedia> | undefined;
+  const arrange = categoryScene(ctx);
+  const renderer = {
+    paint,
+    redraw: () => {},
+    play(enabled: boolean, moving: boolean, hasNodes: boolean) {
+      if (enabled) media ??= createMemoryMedia(() => renderer.redraw());
+      media?.play(enabled && moving, hasNodes);
+    },
+    dispose() {
+      media?.dispose();
+      neural?.release();
+    },
+  };
+  function paint(scene: Scene, time: number, wave?: Set<string>, still = false) {
+    const {
+      width,
+      height,
+      projected,
+      layout,
+      groups,
+      focusId,
+      edges,
+      highlight,
+      finish,
+      rotX,
+      rotY,
+    } = scene;
+    const { cx, cy, split } = layout;
+    const compact = layout.compact && !scene.hub;
+    const branch = layout.list ? (highlight ?? "*") : undefined;
+    if (branch !== previousBranch) {
+      branchStart = time;
+      previousBranch = branch;
+    }
+    const age = still ? 10 : time - branchStart;
+    const dt = Math.min(0.05, Math.max(0, time - last));
+    const f = still || !last ? 1 : 1 - Math.exp(-Math.max(0, time - last) * 8);
+    last = time;
+    const ease = (prev: Point | undefined, sx: number, sy: number) =>
+      prev ? { sx: prev.sx + (sx - prev.sx) * f, sy: prev.sy + (sy - prev.sy) * f } : { sx, sy };
+    core = ease(core, cx, cy);
+    const target =
+      finish === "silver" && !compact && groups.length > 0 && !layout.narrow
+        ? Math.min(
+            split ? 89 : layout.narrow ? 125 : 220,
+            split ? width * 0.092 : Math.min(width, height) * 0.25,
+          ) * Math.min(1.25, scene.zoom)
+        : layout.radius;
+    const scale = scene.hub && !still ? 1 - 0.75 * Math.exp(-time * 6) : 1;
+    radius = radius ? radius + (target * scale - radius) * f : target * scale;
+    const dark = finish === "silver";
+    const color = finish === "porcelain" ? "#ea4832" : dark ? "#ffc575" : "#a4651b";
+    const silver = dark ? "#ebebed" : "#424141";
+    // Screen needs an opaque destination to blend the black jellyfish matte away.
+    if (dark) {
+      const bg = ctx.createRadialGradient(
+        width * 0.48,
+        height * 0.47,
+        0,
+        width * 0.48,
+        height * 0.47,
+        width * 0.59,
+      );
+      bg.addColorStop(0, "#1b1c1f");
+      bg.addColorStop(1, "#0e0f11");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, width, height);
+    } else ctx.clearRect(0, 0, width, height);
+    const points = new Map<string, Point>();
+    for (const p of projected)
+      points.set(
+        p.node.id,
+        layout.list ? { sx: p.sx, sy: p.sy } : ease(positions.get(p.node.id), p.sx, p.sy),
+      );
+    positions.clear();
+    for (const [key, p] of points) positions.set(key, p);
+    const branches = arrange(scene, core, dt, time, still);
+    if (split && !dark)
+      branches.forEach((b, i) =>
+        trace(
+          ctx,
+          core!,
+          b,
+          0,
+          groups[i] === highlight ? color : silver + "69",
+          (time / 6) % 1,
+          false,
+        ),
+      );
+    for (const [i, p] of projected.entries()) {
+      const kind = constellation(p.node);
+      const anchor = branches[groups.indexOf(kind)];
+      const start = split && anchor ? { sx: anchor.exit, sy: anchor.sy - anchor.sway } : core;
+      const reveal = layout.list ? Math.max(0, Math.min(1, (age - 0.08 - i * 0.034) / 0.48)) : 1;
+      const end = points.get(p.node.id)!;
+      const lit =
+        wave?.has(p.node.id) || focusId === p.node.id || (!layout.list && highlight === kind);
+      if (dark && layout.list) {
+        drawFan(ctx, start, end, time, age, i, projected.length, !!lit, !!focusId && !lit, still);
+        continue;
+      }
+      if (!compact || lit) {
+        trace(
+          ctx,
+          start,
+          end,
+          0,
+          lit ? color : silver + "66",
+          (time / 6 + i * 0.389) % 1,
+          lit,
+          0,
+          reveal,
+        );
+        if (!split && !layout.list)
+          for (let j = 1; j <= 3; j++)
+            trace(
+              ctx,
+              start,
+              end,
+              Math.sin(i + j * 3.8) * j * 23,
+              silver + "2c",
+              (time / 6 + i * 0.32 + j * 0.29) % 1,
+              false,
+            );
+      }
+    }
+    for (const [index, { from, to, undirected }] of edges.entries()) {
+      const a = points.get(from),
+        b = points.get(to);
+      if (!a || !b) continue;
+      const lit = focusId === from || focusId === to || (wave?.has(from) && wave.has(to));
+      if (!lit && (split || compact || index > 60)) continue;
+      const t = (time / 6 + index * 0.43) % 1;
+      trace(
+        ctx,
+        a,
+        b,
+        layout.list ? 0 : Math.sign(b.sx - a.sx || 1) * 66,
+        lit ? color : silver + "26",
+        undirected ? 0.5 - 0.5 * Math.cos(t * Math.PI * 2) : t,
+        !!lit,
+        layout.list ? -Math.min(width * 0.14, 30 + Math.abs(a.sy - b.sy) * 0.4) : 0,
+      );
+    }
+    ctx.save();
+    ctx.translate(core.sx, core.sy);
+    if (compact && !split) ctx.globalAlpha = 0.22;
+    if (!dark) drawMesh(ctx, radius, finish, time, rotY, rotX);
+    else if (!media?.core(ctx, radius, time, layout.list)) {
+      if (!compact) silverHalo(ctx, radius, time);
+      neural ??= createNeuralCore();
+      if (!neural?.draw(ctx, radius, finish, time, rotY + 0.13, rotX - 0.14))
+        drawMesh(ctx, radius, finish, time, rotY, rotX);
+    }
+    ctx.restore();
+    function drawStar(x: number, y: number, r: number, i: number, active = false) {
+      if (!dark) {
+        satellite(ctx, finish, x, y, r, i);
+        return;
+      }
+      ctx.save();
+      ctx.translate(x, y);
+      if (split && !active) ctx.globalAlpha = 0.62;
+      if (!media?.satellite(ctx, r, time, i, active, x >= width / 2 || split))
+        silverSatellite(ctx, r, i, time, rotY);
+      ctx.restore();
+    }
+    if (split || scene.hub)
+      branches.forEach((b, i) => drawStar(b.sx, b.sy, b.radius, i, groups[i] === highlight));
+    projected.forEach((p, i) => {
+      const { sx, sy } = points.get(p.node.id)!;
+      const lit = focusId === p.node.id || wave?.has(p.node.id);
+      if (layout.list) {
+        if (dark || age < 0.4 + i * 0.034) return;
+        ctx.fillStyle = lit || p.node.recalls ? color : silver;
+        ctx.beginPath();
+        ctx.arc(sx, sy, lit ? 3 : 2, 0, 2 * Math.PI);
+        ctx.fill();
+        return;
+      }
+      drawStar(sx, sy, p.orbRadius * (dark ? 1.65 : 1), i, !!lit);
+      if (!lit && p.node.recalls) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(sx + p.orbRadius * 0.78, sy - p.orbRadius * 0.82, 1.7, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+      if (lit) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(sx, sy, p.orbRadius * 1.25 + 1, 0, 2 * Math.PI);
+        ctx.stroke();
+      }
+    });
   }
-  const width = Math.min(w * 1.07, h * 1.73);
-  const height = Math.min(h * 1.12, width * 0.86);
-  ctx.save();
-  ctx.globalAlpha = 0.84;
-  ctx.drawImage(dust, (w - width) / 2, (h - height) / 2 - 12, width, height);
-  ctx.restore();
+  return renderer;
 }

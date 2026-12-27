@@ -23,11 +23,20 @@ interface ProjectDestination {
   knowledgeDraft?: ProjectKnowledgeInput;
 }
 
+// The memory shortcut opens the same authorized graph as the knowledge editor.
+function destinationFor(tab: TeamProjectView): ProjectDestination {
+  return tab === "memory"
+    ? { tab: "knowledge", memory: { environment: "development", expanded: true } }
+    : { tab };
+}
+
 // Carry private drafts only across the transition that opens the editor. Navigating away drops them.
 export function useTeamProjectView(initialView: TeamProjectView) {
-  const [destination, setDestination] = useState<ProjectDestination>({ tab: initialView });
+  const [destination, setDestination] = useState<ProjectDestination>(() =>
+    destinationFor(initialView),
+  );
   const { tab, knowledgeDraft } = destination;
-  const setTab = useCallback((tab: TeamProjectView) => setDestination({ tab }), []);
+  const setTab = useCallback((tab: TeamProjectView) => setDestination(destinationFor(tab)), []);
   useEffect(() => {
     const { messageId, taskId } = destination;
     if (taskId) document.getElementById(`team-task-${taskId}`)?.focus();

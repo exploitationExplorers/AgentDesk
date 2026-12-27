@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
+  teamCan,
   teamExperienceSourcePrefix,
   ProjectKnowledgeEntry,
   ProjectKnowledgeInput,
@@ -133,8 +134,9 @@ export function TeamKnowledgePanel({
   );
   const queue = (
     <>
-      {" "}
-      <TeamMemoryLookup key={`${roomId}:${memberId}`} roomId={roomId} token={token} />
+      {teamCan(team.room, team.me, "plan") && (
+        <TeamMemoryLookup key={`${roomId}:${memberId}`} roomId={roomId} token={token} />
+      )}
       {canApprove && (
         <TeamExperienceReview
           initialTaskId={experienceTaskId}

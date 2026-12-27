@@ -1,0 +1,134 @@
+/* Adapted from Neural Creator Dashboard 0.1.0, MIT. See public/licenses. */
+.memory-flux .memory-atlas[data-neural="true"] {
+  --ground: #0e0f11;
+  --surface: #18191b;
+  --accent: #e6cf98;
+  background: radial-gradient(ellipse at 48% 47%, #1b1c1f, var(--ground) 75%);
+}
+.memory-atlas[data-hub="true"] .atlas-legend {
+  max-width: none;
+  inset: 0;
+  transform: none;
+  pointer-events: none;
+  overflow: visible;
+}
+.memory-flux .memory-atlas[data-hub="true"] .atlas-legend button,
+.memory-flux .memory-atlas[data-split="true"][data-neural="true"] .atlas-legend button {
+  position: absolute;
+  pointer-events: auto;
+  border-radius: 12px;
+  border: 1px solid var(--rule);
+  background: linear-gradient(160deg, #3233329e, #0f1010c2);
+  color: var(--ink);
+  padding: 6px 12px;
+  transition:
+    border-color 0.28s,
+    box-shadow 0.28s,
+    opacity 0.28s;
+  animation: none;
+  opacity: 0.62;
+}
+.memory-flux .memory-atlas .atlas-legend button[data-tall="true"] {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  grid-template-areas: "icon count" "title title";
+  gap: 2px 6px;
+  align-content: center;
+  text-align: left;
+  border-radius: 12px;
+  justify-items: start;
+}
+.atlas-legend [data-tall="true"] .atlas-count {
+  grid-area: count;
+  font-weight: 500;
+  font-size: 19px;
+  line-height: 1.1;
+  color: inherit;
+}
+.atlas-legend [data-tall="true"] .atlas-category {
+  grid-area: title;
+  max-width: 100%;
+}
+.memory-flux
+  .memory-atlas[data-neural="true"]
+  .atlas-legend
+  button:is(:hover, :focus-visible, [data-current="true"], [aria-pressed="true"]) {
+  color: var(--ink);
+  border-color: #e6cf98b3;
+  background: linear-gradient(120deg, #393736, #101111d1);
+  box-shadow:
+    0 0 0 1px #e6cf9838,
+    0 0 26px #e6cf9824;
+  opacity: 1;
+}
+.memory-flux .memory-atlas[data-hub="true"] .atlas-legend button {
+  opacity: 1;
+}
+.memory-atlas[data-hub="true"] .atlas-legend button::before {
+  content: "";
+  position: absolute;
+  inset: -140% 0 100%;
+}
+.memory-atlas[data-split="true"] .atlas-legend button::before {
+  width: min(10cqw, 110px);
+  left: auto;
+  right: 100%;
+}
+.memory-flux .memory-atlas[data-neural="true"][data-list="true"] .atlas-entries button.atlas-node {
+  gap: 6px;
+  padding: 0 19px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+}
+.memory-flux
+  .memory-atlas[data-neural="true"][data-list="true"]
+  .atlas-entries
+  button.atlas-node:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  border-color: #c8d5e599;
+  background: linear-gradient(100deg, #d8e6ff20, #edf5ff07);
+  color: var(--ink);
+  box-shadow: 0 0 18px #c8d5e512;
+}
+.memory-atlas[data-neural="true"] .atlas-node .atlas-index {
+  display: none;
+}
+.memory-flux:has(.memory-atlas[data-neural="true"]) .flux-proof {
+  border-radius: 20px;
+  background: linear-gradient(165deg, #292a2c, #111214 65%);
+  border: 1px solid var(--rule);
+  animation: memory-proof-in 0.52s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.memory-flux:has(.memory-atlas[data-neural="true"]) .flux-proof aside {
+  background: transparent;
+}
+@keyframes memory-proof-in {
+  from {
+    opacity: 0;
+    translate: 24px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .memory-flux:has(.memory-atlas[data-neural="true"]) .flux-proof {
+    animation: none;
+  }
+}
+
+.memory-flux
+  .memory-atlas[data-neural="true"][data-list="true"]
+  .atlas-entries
+  button.atlas-node
+  > span:not(.sr-only) {
+  min-width: 0;
+  max-width: 100%;
+}
+.memory-flux:has(.memory-atlas[data-paused="true"]) .flux-proof {
+  animation: none;
+}
+@container atlas (width < 620px) {
+  .memory-flux
+    .memory-atlas[data-neural="true"][data-list="true"]
+    .atlas-entries
+    button.atlas-node {
+    padding-inline: 17px 4px;
+  }
+}

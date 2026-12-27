@@ -1,3 +1,5 @@
+import { useChatRecall } from "./recall/use-chat-recall";
+import { recallLights } from "./memory-constellations";
 import { ExperienceImpactButton } from "./ExperienceImpactButton";
 import { ChatRecallImpact } from "./recall/ChatRecallImpact";
 import { useRef, useState } from "react";
@@ -82,6 +84,10 @@ export function TeamMemorySpace({
   const node = nodes.find((n) => n.id === selectedId);
   const owner = team.me.role === "owner";
 
+  const canShowRecalls =
+    owner && !asOf && environment === "development" && nodes.some((n) => n.kind === "experience");
+  const { report } = useChatRecall(team, token, canShowRecalls);
+  const lights = recallLights(nodes, report?.uses ?? []);
   const sop = node?.kind === "experience" && node.source.startsWith(teamSopSourcePrefix);
   const receipt =
     sop &&
@@ -217,14 +223,14 @@ export function TeamMemorySpace({
           <TeamMemoryGraphCanvas
             camera={camera}
             saveCamera={saveCamera}
-            nodes={nodes}
+            nodes={report ? nodes.map((n) => ({ ...n, recalls: lights.get(n.id) ?? 0 })) : nodes}
             edges={edges}
             selectedId={node?.id}
             onSelect={choose}
           />
         ) : frame ? (
           <div className="flux-map grid place-items-center">
-            <MemoryOrbits brain={false} />
+            <MemoryOrbits />
             <div className="flux-event-core">
               <strong>{t(`memoryGraph.events.${frame.kind}`)}</strong>
               <small>{frame.revision?.slice(0, 7)}</small>
@@ -251,9 +257,10 @@ export function TeamMemorySpace({
             })}
           </div>
         ) : (
-          <p className="flux-map grid min-h-48 place-items-center p-4">
-            {t(asOf ? "memoryGraph.replay.empty" : "memoryGraph.empty")}
-          </p>
+          <div className="flux-map atlas-empty">
+            <MemoryOrbits />
+            <p role="status">{t(asOf ? "memoryGraph.replay.empty" : "memoryGraph.empty")}</p>
+          </div>
         )}
         {ticks.length > 0 && (
           <div className="flux-glass flux-track">

@@ -1,0 +1,44 @@
+.team-console .rail .memory-link,
+.studio .studio-tools .memory-link,
+.team-console .nav-tabs .memory-link {
+  gap: 5px;
+  white-space: nowrap;
+  border-radius: 99px;
+  border: 1px solid #6ef6;
+  background: linear-gradient(135deg, #2de4, #0ae2);
+  backdrop-filter: blur(12px) saturate(1.6);
+  color: #eff;
+  box-shadow:
+    inset 0 1px #fff5,
+    0 4px 12px #0bd3;
+}
+.memory-link svg {
+  flex: none;
+}
+.studio[data-night="false"] .studio-tools .memory-link {
+  color: #05546b;
+}
+.memory-link:focus-visible {
+  outline: 2px solid #18aac3;
+  outline-offset: -2px;
+}
+.team-console .nav-tabs .memory-link {
+  display: none;
+}
+@media (max-width: 620px) {
+  .team-console .nav-tabs .memory-link {
+    display: inline-flex;
+    padding: 4px 8px;
+  }
+  .team-console .rail .memory-link {
+    display: none;
+  }
+  .team-console .nav-tabs {
+    overflow-x: auto;
+    justify-content: safe center;
+    scrollbar-width: none;
+  }
+  .team-console .nav-tabs .memory-link span {
+    display: none;
+  }
+}

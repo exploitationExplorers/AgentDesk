@@ -26,6 +26,7 @@ import {
 import { isTeamHost } from "./team-api";
 import { CommandPermissions } from "./command/CommandNavigation";
 import { TeamOrbit } from "./TeamOrbit";
+import { TeamMemoryLink } from "./TeamMemoryLink";
 import { ChatSections } from "./TeamChatSections";
 
 const tools = [
@@ -122,6 +123,7 @@ export function TeamStudio({
             className="studio-tools flex min-h-0 gap-1 overflow-auto md:flex-1 md:flex-col"
           >
             <div className="studio-label">{t("connect.tools")}</div>
+            {canManageKnowledge && <TeamMemoryLink openMemory={() => navigate("memory")} />}
             {tools.map(([view, Icon]) => (
               <button
                 key={view}
