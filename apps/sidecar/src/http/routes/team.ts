@@ -1,5 +1,5 @@
 import { teamMemoryRoutes } from "./team-memory";
-import { TeamImportLimit, teamSopReceiptsQuery } from "@agentdesk/shared";
+import { TeamChatReaskHeader, TeamImportLimit, teamSopReceiptsQuery } from "@agentdesk/shared";
 import { teamImportRoutes } from "./team-imports";
 import { teamAuthRoutes } from "./team-auth";
 import { teamAutomationRoutes } from "./team-automations";
@@ -50,7 +50,13 @@ export function teamRoutes(
     "*",
     cors({
       origin: (origin) => (options.allowedOrigins?.includes(origin) ? origin : null),
-      allowHeaders: ["Content-Type", "Authorization", "X-Team-Admin-Key", "X-Team-Setup-Code"],
+      allowHeaders: [
+        "Content-Type",
+        "Authorization",
+        "X-Team-Admin-Key",
+        "X-Team-Setup-Code",
+        TeamChatReaskHeader,
+      ],
       allowMethods: ["GET", "POST", "OPTIONS"],
     }),
   );

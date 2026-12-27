@@ -7,6 +7,7 @@ import {
   type TeamMessage,
 } from "@agentdesk/shared";
 import type { ProjectKnowledgeService } from "./project-knowledge";
+import { canReaskLesson } from "./team-chat-reask";
 import { sopEntry } from "./team-knowledge-store";
 import { selectReviewedMemory } from "./team-memory";
 import type { RoomRecord, TeamActor } from "./team-room-record";
@@ -18,6 +19,7 @@ export async function chatRecallReport(
   record: RoomRecord,
   actor: TeamActor,
   knowledge: ProjectKnowledgeService,
+  reask = false,
 ) {
   if (!canReadSopAnswers(record, actor))
     throw new AppError(ErrorCode.Forbidden, "TEAM_ACCESS_DENIED");
@@ -96,6 +98,14 @@ export async function chatRecallReport(
         status,
         updatedAt,
         replyId,
+        ...(reask && {
+          reaskOf: pin.reaskOf,
+          canReask:
+            !!replyId &&
+            validity === "superseded" &&
+            live.has(entry.id) &&
+            canReaskLesson(record, message, connectionId),
+        }),
       });
   }
   return TeamChatRecallReport.parse(report);

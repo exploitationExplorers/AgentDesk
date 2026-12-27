@@ -1,4 +1,4 @@
-import { TeamChatRecallQuery, TeamMemoryRecallInput } from "@agentdesk/shared";
+import { TeamChatReaskHeader, TeamChatRecallQuery, TeamMemoryRecallInput } from "@agentdesk/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { TeamActor, TeamService } from "../../services/team";
@@ -12,7 +12,9 @@ export function teamMemoryRoutes(service: TeamService) {
   });
   app.get("/memory/experience/chat", async (c) => {
     TeamChatRecallQuery.parse(c.req.query());
-    return c.json(await service.knowledge.chatRecall(c.get("actor")));
+    return c.json(
+      await service.knowledge.chatRecall(c.get("actor"), c.req.header(TeamChatReaskHeader) === "1"),
+    );
   });
   app.get("/memory/experience/changes", async (c) =>
     c.json(await service.knowledge.changes(c.get("actor"))),

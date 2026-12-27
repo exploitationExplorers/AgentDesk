@@ -191,8 +191,10 @@ export class TeamKnowledge {
     return this.experience(actor, (service) => service.review(actor.memberId, input));
   }
 
-  chatRecall(actor: TeamActor) {
-    return this.manage(actor, (store, _, room) => chatRecallReport(room, actor, store), "memory");
+  chatRecall(actor: TeamActor, reask = false) {
+    const read = (db: ProjectKnowledgeService, _: string, room: RoomRecord) =>
+      chatRecallReport(room, actor, db, reask);
+    return this.manage(actor, read, "memory");
   }
 
   changes(actor: TeamActor, raw?: unknown) {
