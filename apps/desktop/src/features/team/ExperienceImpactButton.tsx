@@ -11,6 +11,7 @@ import {
 } from "@agentdesk/shared";
 import { teamRequest } from "./team-api";
 import { ImpactTrail } from "./ImpactTrail";
+import { ChatRecallImpact } from "./recall/ChatRecallImpact";
 import { formatTeamMemoryTimestamp } from "./TeamMemoryEvidenceCard";
 import "./experience-impact.css";
 
@@ -19,6 +20,8 @@ interface Props {
   token: string;
   entryId?: string;
   seek?: (iso: string) => void;
+  jump?: (messageId: string) => void;
+  sourceLabel?: string;
 }
 const path = "/memory/experience/changes";
 export function ExperienceImpactButton(props: Props) {
@@ -28,19 +31,33 @@ export function ExperienceImpactButton(props: Props) {
     <>
       <button
         type="button"
-        data-testid={props.entryId ? "experience-impact" : "experience-log"}
-        className="tide-open"
+        data-testid={
+          props.sourceLabel
+            ? "recall-source"
+            : props.entryId
+              ? "experience-impact"
+              : "experience-log"
+        }
+        className={props.sourceLabel ? "recall-chip" : "tide-open"}
+        data-stale={props.sourceLabel ? true : undefined}
         onClick={() => setOpen(true)}
       >
         <GitBranch size={14} />
-        {t(props.entryId ? "impact.open" : "impact.title")}
+        {props.sourceLabel ?? t(props.entryId ? "impact.open" : "impact.title")}
       </button>
       {open && <ExperienceDialog {...props} close={() => setOpen(false)} />}
     </>
   );
 }
 
-function ExperienceDialog({ team, token, entryId, seek, close }: Props & { close: () => void }) {
+function ExperienceDialog({
+  team,
+  token,
+  entryId,
+  seek,
+  jump,
+  close,
+}: Props & { close: () => void }) {
   const { t } = useTranslation("team");
   const surface = useRef<HTMLDialogElement>(null);
   const [selected, select] = useState(entryId);
@@ -61,7 +78,7 @@ function ExperienceDialog({ team, token, entryId, seek, close }: Props & { close
     return data.items;
   };
   const log = useQuery({
-    queryKey: [...prefix, "experience-impact", team.me.role],
+    queryKey: [...prefix, "experience-impact", team.me.role, team.room.access?.revision],
     queryFn: ({ signal }) => read(undefined, signal),
     staleTime: 0,
     gcTime: 0,
@@ -137,6 +154,21 @@ function ExperienceDialog({ team, token, entryId, seek, close }: Props & { close
             ))}
           </select>
           {saved && <p role="status">{t("impact.saved")}</p>}
+          {team.me.role === "owner" && (
+            <ChatRecallImpact
+              team={team}
+              token={token}
+              entryId={item.entryId}
+              jump={
+                jump && !update.isPending
+                  ? (id) => {
+                      close();
+                      jump(id);
+                    }
+                  : undefined
+              }
+            />
+          )}
           <ImpactDetails
             key={item.entryId + ":" + item.sequence + ":" + item.status + ":" + team.me.role}
             item={item}

@@ -98,6 +98,38 @@
       "cancelled": "Stopped"
     }
   },
+  "chatRecall": {
+    "waitingReply": "Awaiting reply",
+    "associated": "Linked to V{{version}} · Delivery unverified",
+    "title": "Chat recall",
+    "summary": "{{total}} requests · {{sent}} summaries provided · {{active}} pending",
+    "current": "Equipment check · V{{version}}",
+    "superseded": "V{{version}} superseded · View V{{currentVersion}}",
+    "withdrawn": "Check withdrawn · V{{version}}",
+    "inactive": "Check inactive · V{{version}}",
+    "checking": "Checking the source",
+    "error": "Source unavailable",
+    "locate": "Locate the current lesson on the memory map",
+    "version": "V{{version}}",
+    "provided": "Summary provided",
+    "waiting": "Awaiting pickup",
+    "unverified": "No summary delivery recorded",
+    "reply": "Go to the reply from {{agent}} to #{{seq}}",
+    "question": "Go to request #{{seq}} for {{agent}}",
+    "status": {
+      "queued": "Queued",
+      "running": "Replying",
+      "replied": "Replied",
+      "cancelled": "Stopped",
+      "failed": "Failed"
+    },
+    "state": {
+      "current": "Current",
+      "superseded": "Superseded",
+      "inactive": "Inactive",
+      "withdrawn": "Withdrawn"
+    }
+  },
   "impact": {
     "version": "v{{version}}",
     "open": "Corrections and impact",

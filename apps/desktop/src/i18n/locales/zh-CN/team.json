@@ -98,6 +98,38 @@
       "cancelled": "已停止"
     }
   },
+  "chatRecall": {
+    "waitingReply": "待回复",
+    "associated": "关联 V{{version}} · 无摘要提供记录",
+    "title": "群聊召回",
+    "summary": "共 {{total}} 次提问 · 已提供 {{sent}} 次摘要 · {{active}} 次待完成",
+    "current": "预检经验 · 来源 V{{version}}",
+    "superseded": "V{{version}} 已失效 · 查看 V{{currentVersion}}",
+    "withdrawn": "预检经验已撤回 · V{{version}}",
+    "inactive": "预检经验已失效 · V{{version}}",
+    "checking": "正在核对经验来源",
+    "error": "暂时无法核对经验来源",
+    "locate": "在记忆星图中定位当前经验",
+    "version": "V{{version}}",
+    "provided": "已提供摘要",
+    "waiting": "等待取用",
+    "unverified": "无摘要提供记录",
+    "reply": "定位 {{agent}} 对 #{{seq}} 的回复",
+    "question": "定位发给 {{agent}} 的提问 #{{seq}}",
+    "status": {
+      "queued": "已排队",
+      "running": "回复中",
+      "replied": "已回复",
+      "cancelled": "已中止",
+      "failed": "未完成"
+    },
+    "state": {
+      "current": "生效中",
+      "superseded": "旧版失效",
+      "inactive": "已失效",
+      "withdrawn": "已撤回"
+    }
+  },
   "impact": {
     "version": "v{{version}}",
     "open": "纠错与影响",

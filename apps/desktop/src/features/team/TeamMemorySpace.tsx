@@ -1,4 +1,5 @@
 import { ExperienceImpactButton } from "./ExperienceImpactButton";
+import { ChatRecallImpact } from "./recall/ChatRecallImpact";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
@@ -351,9 +352,19 @@ export function TeamMemorySpace({
             {!asOf && environment === "development" && node.kind === "experience" && (
               <ExperienceImpactButton
                 team={team}
+                jump={locateMessage}
                 token={token}
                 entryId={node.id.slice(6)}
                 seek={seek}
+              />
+            )}
+            {!asOf && sop && owner && environment === "development" && (
+              <ChatRecallImpact
+                compact
+                team={team}
+                token={token}
+                entryId={node.id.slice(6)}
+                jump={locateMessage}
               />
             )}
             {taskId && timeline.isError && <p>{t("memoryGraph.unavailable")}</p>}
