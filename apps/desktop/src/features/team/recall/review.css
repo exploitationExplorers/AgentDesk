@@ -1,0 +1,206 @@
+span.review-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--review-color, #ecfeff);
+  background: linear-gradient(#0b3646f2, #061f2bf7);
+  border: 1px solid color-mix(in srgb, var(--review-color, #67e8f9) 48%, #0000);
+  box-shadow:
+    inset 0 1px 0 #e0fcff33,
+    0 1px 3px #0210184d;
+  backdrop-filter: blur(8px);
+}
+span.review-badge svg {
+  flex: none;
+}
+span.review-badge[data-state="pending"] {
+  --review-color: #7dd3fc;
+}
+span.review-badge[data-state="resolved"] {
+  --review-color: #5eead4;
+}
+span.review-badge[data-state="unresolved"] {
+  --review-color: #fbbf24;
+}
+span.review-badge[data-state="history"] {
+  --review-color: #ecfeff;
+}
+span.review-badge[data-state="locked"] {
+  --review-color: #bae6fd;
+  background: #071e29f5;
+}
+
+.lb-glass.review-bar {
+  padding: 14px;
+  border-radius: 16px;
+  color: #eff;
+  background: linear-gradient(135deg, #033d, #067a);
+  border: 1px solid #5de5;
+  backdrop-filter: blur(16px);
+  box-shadow:
+    0 8px 20px #0126,
+    inset 0 1px #cff4;
+}
+.review-confirm,
+.review-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 1em;
+  border-radius: 1em;
+  font-size: 12px;
+  color: #eff;
+  background: #034c;
+  border: 1px solid #5de5;
+  backdrop-filter: blur(1em);
+}
+.review-confirm {
+  > div {
+    flex: 1 14em;
+    color: #9cd;
+    > * {
+      margin: 0;
+    }
+    > :first-child {
+      color: #eff;
+      font-size: 14px;
+      font-weight: 600;
+    }
+  }
+}
+.review-summary {
+  > strong {
+    flex: 1 9em;
+    margin: 0;
+  }
+  > :last-child {
+    margin-left: auto;
+    color: #8bc;
+  }
+}
+
+.reask-action + .review-badge {
+  margin-inline-start: 6px;
+  vertical-align: middle;
+}
+.recall-record .review-badge {
+  margin-bottom: 8px;
+}
+.reask-dialog .review-actions,
+.reask-dialog .review-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.reask-dialog .review-head svg {
+  color: #6de1ef;
+}
+.reask-dialog .review-head div {
+  flex: 1;
+}
+.reask-dialog .review-head p,
+.reask-dialog .review-confirm p,
+.reask-dialog .review-summary time {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #b6dbe4;
+}
+.reask-dialog .review-actions :is(button, select),
+.reask-dialog .review-confirm button {
+  border: 1px solid #9eeafa40;
+  border-radius: 14px;
+  padding: 9px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  min-height: 42px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 560;
+  cursor: pointer;
+  color: #e4f9ff;
+  background: #103749;
+  transition: filter 0.16s;
+}
+.reask-dialog :is(.review-actions, .review-confirm) button.review-yes {
+  color: #033241;
+  background: linear-gradient(110deg, #82f2da, #74d2ff);
+}
+.reask-dialog .review-actions button.review-yes {
+  margin-right: auto;
+}
+.reask-dialog .review-actions button.review-no {
+  color: #ffe1a9;
+  border-color: #f4cc774d;
+  background: #44372e;
+}
+.reask-dialog .review-actions select {
+  background: #092839;
+  color-scheme: dark;
+  max-width: 100%;
+}
+.reask-dialog .review-actions select:focus-visible {
+  outline: 2px solid #7ee3ff;
+  outline-offset: 2px;
+}
+.reask-dialog :is(.review-actions, .review-confirm) button:enabled:hover {
+  filter: brightness(1.14);
+}
+.reask-dialog :is(.review-actions, .review-confirm) button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.reask-dialog .review-summary time {
+  margin-left: auto;
+}
+.reask-dialog .review-confirm div {
+  flex: 1 1 200px;
+}
+.reask-dialog .review-bar,
+.reask-dialog .review-summary,
+.reask-dialog .review-confirm {
+  min-width: 0;
+  color: #ecfeff;
+}
+@media (max-width: 620px) {
+  .reask-dialog .review-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reask-dialog .review-actions :is(button, select) {
+    width: 100%;
+  }
+  .reask-dialog .review-summary time {
+    margin: 0;
+  }
+  .reask-dialog .review-confirm div {
+    flex-basis: 100%;
+  }
+  .reask-dialog .review-badge {
+    white-space: normal;
+  }
+}
+
+.reask-dialog .lb-glass.review-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.reask-dialog .review-actions :is(button, select) {
+  flex: 0 1 auto;
+}
+.reask-dialog .review-actions select {
+  flex: 0 1 40%;
+}

@@ -98,6 +98,29 @@
       "cancelled": "Stopped"
     }
   },
+  "chatReaskReview": {
+    "title": "Did the new reply resolve the issue?",
+    "hint": "This records your review without sending messages or changing project memory.",
+    "pending": "Awaiting review",
+    "resolved": "Resolved",
+    "unresolved": "Unresolved",
+    "history": "Past review",
+    "past": "Past version · Not reviewed",
+    "locked": "Access expired · Review locked",
+    "reason": "Select a reason",
+    "reasons": {
+      "missingCheck": "Missing check",
+      "wrongUnit": "Incorrect unit",
+      "conflict": "Conflicts with inspection",
+      "insufficientEvidence": "Insufficient evidence"
+    },
+    "confirm": "Confirm review",
+    "warning": "This review is final once confirmed.",
+    "back": "Go back",
+    "saving": "Saving…",
+    "error": "Could not verify the result. Check the version, connection and access before retrying.",
+    "stamp": "{{agent}} · V{{version}} · {{time}}"
+  },
   "chatReask": {
     "open": "Ask again",
     "title": "Ask again with the approved revision",

@@ -98,6 +98,29 @@
       "cancelled": "已停止"
     }
   },
+  "chatReaskReview": {
+    "title": "这次重答解决了问题吗？",
+    "hint": "仅记录本次验收，不发消息，也不改动项目记忆。",
+    "pending": "待复核",
+    "resolved": "已解决",
+    "unresolved": "未解决",
+    "history": "历史判定",
+    "past": "旧版 · 未验收",
+    "locked": "授权失效 · 验收已锁定",
+    "reason": "选择未解决原因",
+    "reasons": {
+      "missingCheck": "遗漏复核项",
+      "wrongUnit": "计量单位有误",
+      "conflict": "与预检记录不符",
+      "insufficientEvidence": "缺少佐证"
+    },
+    "confirm": "确认记录",
+    "warning": "本次判定将保留，提交后不能修改。",
+    "back": "返回修改",
+    "saving": "正在保存…",
+    "error": "无法确认验收结果。请核对版本、连接和权限后重试。",
+    "stamp": "{{agent}} · V{{version}} · {{time}}"
+  },
   "chatReask": {
     "open": "按新版重答",
     "title": "用已审核的新版重新提问",
