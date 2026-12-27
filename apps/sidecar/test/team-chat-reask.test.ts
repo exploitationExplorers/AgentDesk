@@ -3,6 +3,7 @@ import {
   TeamChatListenerResult,
   TeamChatReaskHeader,
   TeamChatReaskReceipt,
+  TeamChatReaskReviewReceipt,
   TeamChatRecallReport,
   TeamInboxPage,
   TeamMessage,
@@ -225,4 +226,150 @@ it("keeps a reask on the original entry when a newer signed inspection has the s
     reaskOf: f.source.id,
   });
   expect((await f.send({ entryId: other.entryId })).status).toBe(409);
+});
+
+const resolved = { outcome: "resolved" };
+const unresolved = { outcome: "unresolved", reason: "missingCheck" };
+async function reviewFixture() {
+  const f = await setup();
+  await f.correct(1);
+  const receipt = await f.submit();
+  const { questionId } = receipt;
+  await f.poll();
+  const complete = async () => TeamMessage.parse(await json(await f.agent.reply(questionId)));
+  const review = (fields: object, token?: string) =>
+    f.request(path + "/review", { ...receipt, decision: resolved, ...fields }, token);
+  const detail = async (token?: string) =>
+    TeamChatRecallReport.parse(
+      await json(
+        await f.request("/memory/experience/chat", undefined, token, false, false, {
+          [TeamChatReaskHeader]: "2",
+        }),
+      ),
+    );
+  const state = async () => (await detail()).uses.find((u) => u.messageId === questionId)?.review;
+  return { ...f, review, complete, detail, state, receipt };
+}
+
+it("records one owner decision across concurrent reviews and restart without dispatch or memory writes", async () => {
+  const f = await reviewFixture();
+  expect(await f.state()).toBeUndefined();
+  expect((await f.review({ replyId: f.reply.id })).status).toBe(409);
+  const { id: replyId } = await f.complete();
+  expect(await f.state()).toEqual({ state: "pending" });
+  const before = await f.messages();
+  const entries = await f.read();
+  const submit = async () => {
+    const res = await f.review({ replyId, decision: unresolved });
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    return TeamChatReaskReviewReceipt.parse(await json(res));
+  };
+  const [first, ...others] = await Promise.all(Array.from({ length: 5 }, submit));
+  expect(first).toMatchObject({
+    ...f.receipt,
+    replyId,
+    decision: unresolved,
+    reviewerId: f.actor.memberId,
+  });
+  for (const receipt of others) expect(receipt).toEqual(first);
+  f.restart();
+  expect(await submit()).toEqual(first);
+  expect(await f.state()).toEqual({ state: "recorded", receipt: first });
+  expect((await f.review({ replyId })).status).toBe(409);
+  expect(
+    (await f.review({ replyId, decision: { ...unresolved, reason: "wrongUnit" } })).status,
+  ).toBe(409);
+  expect(await f.messages()).toEqual(before);
+  expect(await f.read()).toEqual(entries);
+  expect((await f.poll()).messages).toEqual([]);
+  expect((await f.detail(f.member.token)).uses).toEqual([]);
+  expect(JSON.stringify(await f.report())).not.toContain('"review"');
+  expect(JSON.stringify(await f.report(undefined, false))).not.toContain('"review"');
+  expect(JSON.stringify(await f.detail())).not.toContain(f.reply.content);
+});
+
+it("rejects wrong evidence, forged outcomes, non-owner reviews and conflicting concurrent writes", async () => {
+  const f = await reviewFixture();
+  const { id: replyId } = await f.complete();
+  for (const token of [f.agent.token, f.member.token])
+    expect((await f.review({ replyId }, token)).status).toBe(403);
+  expect((await f.review({ replyId, roomId: randomUUID() })).status).toBe(403);
+  for (const change of [
+    { replyId: f.reply.id },
+    { messageId: f.receipt.questionId },
+    { questionId: f.source.id },
+    { entryId: randomUUID() },
+    { connectionId: randomUUID() },
+    { version: 2 },
+    { expectedVersion: 3 },
+  ]) {
+    expect((await f.review({ replyId, ...change })).status).toBe(409);
+  }
+  for (const decision of [
+    { outcome: "unresolved" },
+    { ...resolved, reason: "wrongUnit" },
+    { ...unresolved, reason: "raw answer" },
+    { outcome: "pending" },
+  ])
+    expect((await f.review({ replyId, decision })).status).toBe(400);
+  expect((await f.review({ replyId, reviewerId: f.actor.memberId })).status).toBe(400);
+  expect(await f.state()).toEqual({ state: "pending" });
+  const results = await Promise.all(
+    [resolved, unresolved].map((decision) => f.review({ replyId, decision })),
+  );
+  expect(results.map((x) => x.status).sort()).toEqual([200, 409]);
+  expect(await f.state()).toEqual({
+    state: "recorded",
+    receipt: await results.find((x) => x.ok)?.json(),
+  });
+});
+
+it("keeps V2 review historical and requires an independent verdict for V3", async () => {
+  const f = await reviewFixture();
+  const { id: replyId } = await f.complete();
+  const receipt = await json(await f.review({ replyId }));
+  await f.correct(2);
+  expect(await f.state()).toEqual({ state: "history", receipt });
+  expect((await f.review({ replyId })).status).toBe(409);
+  const next = await f.submit({ expectedVersion: 3 });
+  await f.poll();
+  const answer = TeamMessage.parse(await json(await f.agent.reply(next.questionId)));
+  const nextState = async () =>
+    (await f.detail()).uses.find((u) => u.messageId === next.questionId)?.review;
+  expect(await nextState()).toEqual({ state: "pending" });
+  expect((await f.review({ ...next, replyId })).status).toBe(409);
+  const other = await json(await f.review({ ...next, replyId: answer.id, decision: unresolved }));
+  expect(await nextState()).toEqual({ state: "recorded", receipt: other });
+  expect(await f.state()).toEqual({ state: "history", receipt });
+});
+
+it("hides previous decisions and blocks replay after grant revocation and reauthorization", async () => {
+  const f = await reviewFixture();
+  const { id: replyId } = await f.complete();
+  await json(await f.review({ replyId, decision: unresolved }));
+  await f.agent.enable(false, 1);
+  expect(await f.state()).toEqual({ state: "locked" });
+  expect((await f.review({ replyId, decision: unresolved })).status).toBe(409);
+  await f.agent.enable(true, 2);
+  expect(await f.state()).toEqual({ state: "locked" });
+  expect((await f.review({ replyId })).status).toBe(409);
+  expect(JSON.stringify(await f.detail())).not.toContain("missingCheck");
+});
+
+it("prevents late review after withdrawal", async () => {
+  const f = await reviewFixture();
+  const { id: replyId } = await f.complete();
+  await json(
+    await f.request(changes, {
+      action: "withdraw",
+      roomId: f.input.roomId,
+      entryId: f.input.entryId,
+      expectedVersion: 2,
+      expectedSequence: 2,
+      requestId: randomUUID(),
+      reason: "Superseded inspection",
+    }),
+  );
+  expect(await f.state()).toEqual({ state: "history" });
+  expect((await f.review({ replyId })).status).toBe(409);
 });
