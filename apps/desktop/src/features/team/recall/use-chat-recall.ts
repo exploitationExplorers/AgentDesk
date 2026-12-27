@@ -33,7 +33,7 @@ export function useChatRecall(team: TeamDetail, token: string, active: boolean) 
           token,
           undefined,
           AbortSignal.any([signal, AbortSignal.timeout(10000)]),
-          { [TeamChatReaskHeader]: "1" },
+          { [TeamChatReaskHeader]: "2" },
         ),
       );
       if (result.roomId !== room.id || (me.role !== "owner" && result.uses.length))

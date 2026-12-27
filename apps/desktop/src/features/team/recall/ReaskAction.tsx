@@ -9,6 +9,7 @@ import {
   type TeamDetail,
 } from "@agentdesk/shared";
 import { teamRequest } from "../team-api";
+import { ReaskReview, ReviewStatus } from "./ReaskReview";
 import { ReaskPanel } from "./ReaskPanel";
 import { ReaskDiff } from "./ReaskDiff";
 import { changedWords } from "./reask-diff";
@@ -69,6 +70,7 @@ export function ReaskAction({ team, token, uses, replyId }: Props) {
         {answer ? <GitCompareArrows size={14} /> : <RefreshCw size={14} />}
         {t(answer ? "compare" : "open")}
       </button>
+      {answer && result?.review && <ReviewStatus review={result.review} />}
       {opened === key && (
         <ReaskDialog
           team={team}
@@ -77,8 +79,9 @@ export function ReaskAction({ team, token, uses, replyId }: Props) {
           target={target}
           question={question.content}
           comparison={
-            answer
+            answer && result
               ? {
+                  result,
                   before: old.content,
                   after: answer.content,
                   active: result?.validity === "current",
@@ -96,7 +99,7 @@ interface DialogProps extends Pick<Props, "team" | "token"> {
   source: TeamChatRecallUse;
   target: number;
   question: string;
-  comparison?: { before: string; after: string; active: boolean };
+  comparison?: { result: TeamChatRecallUse; before: string; after: string; active: boolean };
   close: () => void;
 }
 function ReaskDialog({ team, token, source, target, question, comparison, close }: DialogProps) {
@@ -177,13 +180,22 @@ function ReaskDialog({ team, token, source, target, question, comparison, close 
           <strong>{t("question", { seq: source.seq })}</strong>
           <p>{question}</p>
         </div>
-        {diff ? (
-          <ReaskDiff
-            before={t("before", { version })}
-            after={t("after", { version: target })}
-            left={diff[0]}
-            right={diff[1]}
-          />
+        {diff && comparison ? (
+          <>
+            <ReaskDiff
+              before={t("before", { version })}
+              after={t("after", { version: target })}
+              left={diff[0]}
+              right={diff[1]}
+            />
+            <ReaskReview
+              key={comparison.result.messageId}
+              team={team}
+              token={token}
+              root={source}
+              result={comparison.result}
+            />
+          </>
         ) : (
           <>
             {send.isError && <p role="alert">{t("error")}</p>}
