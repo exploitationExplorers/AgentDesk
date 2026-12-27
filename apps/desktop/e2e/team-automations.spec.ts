@@ -5,6 +5,7 @@ import {
   TeamChatKnowledgeHeader,
   TeamChatListenerResult,
   TeamChatReaskReceipt,
+  TeamChatReaskReviewReceipt,
   TeamInboxPage,
   TeamMemoryGraph,
   TeamMessage,
@@ -339,8 +340,30 @@ test("owner inspects a real archive, reviews it and signs the SOP receipt in pro
   await compare.click();
   await expect(confirmation.locator('[data-side="after"]')).toContainText("盎司");
   await expect(confirmation.locator("mark").first()).toBeVisible();
+  const unresolved = confirmation.getByRole("button", { name: "未解决", exact: true });
+  await expect(unresolved).toBeDisabled();
+  await confirmation.getByRole("combobox").selectOption("wrongUnit");
+  await unresolved.click();
+  await expect(confirmation.getByTestId("review-submit")).toBeVisible();
+  await confirmation.getByRole("button", { name: "返回修改" }).click();
+  await expect(reply.locator('[data-state="pending"]').first()).toBeVisible();
+  await unresolved.click();
+  const verdict = TeamChatReaskReviewReceipt.parse(
+    await submit("review-submit", "/chat/recall/reask/review"),
+  );
+  expect(verdict).toMatchObject({
+    ...receipt,
+    decision: { outcome: "unresolved", reason: "wrongUnit" },
+  });
+  await expect(confirmation.getByTestId("review-result")).toContainText("计量单位有误");
+  await expect(confirmation.getByTestId("review-submit")).toHaveCount(0);
   await page.keyboard.press("Escape");
   expect(posted).toBe(1);
+  await expect(reply.locator('[data-state="unresolved"]')).toHaveCount(1);
+  await source.click();
+  await expect(preview.locator('[data-state="unresolved"]').first()).toBeVisible();
+  await preview.locator(".recall-signal-action").last().click();
+  await expect(reply).toBeFocused();
   // Withdrawal changes validity without adding a new chat message.
   const withdrawal = await request.post(api + "/memory/experience/changes", {
     headers,
@@ -358,6 +381,7 @@ test("owner inspects a real archive, reviews it and signs the SOP receipt in pro
   await expect(source).toContainText("预检经验已撤回", { timeout: 10000 });
   await source.click();
   await expect(impact).toContainText("已撤回");
+  await expect(impact.locator('[data-state="history"]').first()).toContainText("历史判定");
   await expect(dialog.getByTestId("experience-propose")).toHaveCount(0);
   expect(unexpected).toEqual([]);
 });
