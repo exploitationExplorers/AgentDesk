@@ -81,14 +81,18 @@ export function cancelSopRecalls(
   record: RoomRecord,
   filter: { entryId: string } | { connectionId: string },
 ) {
+  let cancelled = false;
   for (const message of record.messages) {
     const pin = record.chatKnowledge?.[message.id]?.[0];
     if (pin?.recallRevision === undefined) continue;
     if ("entryId" in filter && pin.entryId !== filter.entryId) continue;
     for (const delivery of message.deliveries ?? []) {
       if ("connectionId" in filter && delivery.connectionId !== filter.connectionId) continue;
-      if (delivery.status === "queued" || delivery.status === "running")
+      if (delivery.status === "queued" || delivery.status === "running") {
         updateDelivery(delivery, "cancelled");
+        cancelled = true;
+      }
     }
   }
+  return cancelled;
 }

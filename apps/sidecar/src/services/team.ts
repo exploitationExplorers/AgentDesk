@@ -107,6 +107,7 @@ export class TeamService {
       imports,
     );
     const access = (actor: TeamActor, owner?: boolean) => this.access(actor, owner);
+    const wakeChat = (id: string) => this.business.afterCommit(() => this.chat.notify(id));
     const audit = async (
       record: RoomRecord,
       content: string,
@@ -118,12 +119,12 @@ export class TeamService {
       });
       if (typeof ref === "object") message.sopReceipt = ref;
       await this.records.put(record);
-      this.business.afterCommit(() => this.chat.notify(record.id));
+      wakeChat(record.id);
     };
     this.sop = new TeamSopStore(this.business, documents("team_automations"), access, audit);
     this.execution = new TeamExecutionHistory(documents("team_execution"));
-    const knowledgeAuth = knowledgeAccess(access);
-    this.knowledge = new TeamKnowledge(this.business, documents, knowledgeAuth, memoryIndex);
+    const auth = knowledgeAccess(access);
+    this.knowledge = new TeamKnowledge(this.business, documents, auth, wakeChat, memoryIndex);
     const put = (record: RoomRecord) => this.records.put(record);
     this.chat = new TeamChatInbox(this.business, access, put, this.knowledge);
     this.connections = new TeamAgentConnections(

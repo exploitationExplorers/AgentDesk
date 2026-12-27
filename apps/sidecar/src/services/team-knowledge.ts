@@ -47,6 +47,7 @@ export class TeamKnowledge {
       actor: TeamActor,
       action: "knowledge" | "plan" | "approve",
     ) => Promise<RoomRecord>,
+    private readonly wakeChat: (roomId: string) => void,
     private readonly index?: TeamMemoryIndex,
   ) {
     this.atlas = new TeamAtlasService(business, documents, authorize);
@@ -197,8 +198,8 @@ export class TeamKnowledge {
   changes(actor: TeamActor, raw?: unknown) {
     return this.manage(
       actor,
-      (knowledge, _, record) =>
-        new ExperienceChanges(record, knowledge, this.documents).access(actor, raw),
+      (store, _, room) =>
+        new ExperienceChanges(room, store, this.documents, this.wakeChat).access(actor, raw),
       "memory",
     );
   }
@@ -271,7 +272,7 @@ export class TeamKnowledge {
       actor,
       async (knowledge, id, record) => {
         if (raw !== undefined) {
-          changeRecall(record, TeamRecallChange.parse(raw));
+          if (changeRecall(record, TeamRecallChange.parse(raw))) this.wakeChat(id);
           await this.documents<RoomRecord>("team_rooms").put(record);
         }
         const { eligible } = await reviewedMemory(knowledge, id, "development");

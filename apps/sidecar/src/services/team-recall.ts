@@ -48,7 +48,7 @@ export function chatRecallRevision(record: RoomRecord, memberId: string, id: str
 }
 
 function revoke(record: RoomRecord, id: string, grant: Grant) {
-  cancelSopRecalls(record, { connectionId: id });
+  const cancelled = cancelSopRecalls(record, { connectionId: id });
   const run = grant.run;
   if (run) {
     const task = record.tasks.find(
@@ -63,6 +63,7 @@ function revoke(record: RoomRecord, id: string, grant: Grant) {
   grant.run = undefined;
   grant.enabled = false;
   grant.revision++;
+  return cancelled;
 }
 
 // A temporary role downgrade must not restore an old grant on reauthorization.
@@ -72,7 +73,8 @@ export function invalidateRecallGrants(record: RoomRecord) {
   }
 }
 
-export function changeRecall(record: RoomRecord, input: TeamRecallChange) {
+// Only changed chat deliveries require a new room snapshot after commit.
+export function changeRecall(record: RoomRecord, input: TeamRecallChange): boolean {
   const { roomId, connectionId: id, revision, enabled } = input;
   const member = record.members.find((m) => m.connections?.some((c) => c.id === id));
   if (!member || roomId !== record.id)
@@ -81,13 +83,15 @@ export function changeRecall(record: RoomRecord, input: TeamRecallChange) {
   const grant = grants[id] ?? { memberId: member.id, revision: 0, enabled: false };
   if (grant.memberId !== member.id) stale();
   if (grant.enabled === enabled && (grant.revision === revision || grant.revision === revision + 1))
-    return;
+    return false;
   if (grant.revision !== revision) stale();
   if (enabled) {
     if (!available(record, member.id, id))
       throw new AppError(ErrorCode.Forbidden, "TEAM_RECALL_DENIED");
     grants[id] = { memberId: member.id, revision: revision + 1, enabled: true };
-  } else revoke(record, id, grant);
+    return false;
+  }
+  return revoke(record, id, grant);
 }
 
 export function recallSettings(record: RoomRecord, eligible: ProjectKnowledgeEntry[]) {

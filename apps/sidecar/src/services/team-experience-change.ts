@@ -54,6 +54,7 @@ export class ExperienceChanges {
     private readonly record: RoomRecord,
     private readonly knowledge: ProjectKnowledgeService,
     private readonly documents: Documents,
+    private readonly wakeChat: (roomId: string) => void,
   ) {
     this.journals = documents<Journal>("team_experience_changes:" + record.id);
     this.usage = documents<UsageLog>("team_experience_uses:" + record.id);
@@ -197,7 +198,7 @@ export class ExperienceChanges {
     }
     if (action === "withdraw" || action === "approve") {
       event.stopped = stopImpacted(this.record, entryId);
-      if (sopEntry(entry)) cancelSopRecalls(this.record, { entryId });
+      if (sopEntry(entry) && cancelSopRecalls(this.record, { entryId })) this.wakeChat(roomId);
       if (event.stopped.length || sopEntry(entry))
         await this.documents<RoomRecord>("team_rooms").put(this.record);
     }
