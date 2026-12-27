@@ -14,7 +14,7 @@ export function canReadSopAnswers(record: RoomRecord, actor: TeamActor) {
   return !actor.connectionId && actor.roomId === record.id && sopReader(record, actor);
 }
 
-export function isSopAnswer(record: RoomRecord, message: TeamMessage) {
+export function isSopAnswer(record: Pick<RoomRecord, "chatKnowledge">, message: TeamMessage) {
   return (
     message.authorKind === "agent" &&
     message.replyToId &&

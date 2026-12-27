@@ -11,6 +11,7 @@ import type { VerificationHooks } from "./team-operation-reads";
 import type { OperationHistory } from "./team-operation-history";
 import { operationHandoffEvidence } from "./team-operation-handoff";
 import { TeamOperations } from "./team-operations";
+import { isSopAnswer } from "./team-sop-recall";
 import { requireCapability, appendOperationReceipt } from "./team-access";
 interface RoomOperations {
   resolveSkill: VerificationHooks["resolveSkill"];
@@ -43,7 +44,10 @@ export function createRoomOperations({
       if (
         sourceMessageId &&
         !record.messages.some(
-          (message) => message.id === sourceMessageId && message.authorKind !== "system",
+          (message) =>
+            message.id === sourceMessageId &&
+            message.authorKind !== "system" &&
+            !isSopAnswer(record, message),
         )
       )
         throw new AppError(ErrorCode.BadRequest, legacy.foreignSource);

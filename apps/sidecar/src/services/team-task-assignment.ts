@@ -15,11 +15,14 @@ import {
   type TeamTaskPlanInput,
 } from "@agentdesk/shared";
 import messages from "./team-task-assignment-legacy-messages.json";
+import type { RoomRecord } from "./team-room-record";
+import { isSopAnswer } from "./team-sop-recall";
 
 type PlanReceipt = { fingerprint: string; taskIds: string[] };
 
 type TaskAssignmentRecord = {
   id: string;
+  chatKnowledge?: RoomRecord["chatKnowledge"];
   room: TeamRoom;
   members: TeamMember[];
   messages: TeamMessage[];
@@ -42,7 +45,10 @@ export function assignTeamTask(
   if (
     input.sourceMessageId &&
     !record.messages.some(
-      (message) => message.id === input.sourceMessageId && message.authorKind !== "system",
+      (message) =>
+        message.id === input.sourceMessageId &&
+        message.authorKind !== "system" &&
+        !isSopAnswer(record, message),
     )
   ) {
     throw new AppError(ErrorCode.BadRequest, messages.sourceOutsideProject);
