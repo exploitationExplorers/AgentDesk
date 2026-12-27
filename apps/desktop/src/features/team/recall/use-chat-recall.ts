@@ -1,5 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { teamCan, TeamChatRecallReport, type TeamDetail } from "@agentdesk/shared";
+import {
+  teamCan,
+  TeamChatReaskHeader,
+  TeamChatRecallReport,
+  type TeamDetail,
+} from "@agentdesk/shared";
 import { teamRequest } from "../team-api";
 
 export function useChatRecall(team: TeamDetail, token: string, active: boolean) {
@@ -28,6 +33,7 @@ export function useChatRecall(team: TeamDetail, token: string, active: boolean) 
           token,
           undefined,
           AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+          { [TeamChatReaskHeader]: "1" },
         ),
       );
       if (result.roomId !== room.id || (me.role !== "owner" && result.uses.length))

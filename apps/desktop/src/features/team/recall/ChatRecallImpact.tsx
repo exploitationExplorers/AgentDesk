@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { TeamDetail } from "@agentdesk/shared";
+import { ReaskAction } from "./ReaskAction";
 import { RecallOrbit } from "./RecallOrbit";
 import { RecallSignal } from "./RecallSignal";
 import { useChatRecall } from "./use-chat-recall";
@@ -54,17 +55,21 @@ export function ChatRecallImpact({
               ? t("waiting")
               : t("unverified");
           return (
-            <RecallSignal
-              key={row.messageId}
-              agent={row.agent}
-              version={t("version", { version: row.version })}
-              stamp={stamp.format(new Date(row.providedAt ?? row.updatedAt))}
-              stale={stale}
-              status={stale ? t(`state.${row.validity}`) : status}
-              detail={[`#${row.seq}`, detail, ...(stale ? [status] : [])].join(" · ")}
-              action={t(row.replyId ? "reply" : "question", { agent: row.agent, seq: row.seq })}
-              open={jump && messages.has(target) ? () => jump(target) : undefined}
-            />
+            <div key={row.messageId} className="recall-record">
+              <RecallSignal
+                agent={row.agent}
+                version={t("version", { version: row.version })}
+                stamp={stamp.format(new Date(row.providedAt ?? row.updatedAt))}
+                stale={stale}
+                status={stale ? t(`state.${row.validity}`) : status}
+                detail={[`#${row.seq}`, detail, ...(stale ? [status] : [])].join(" · ")}
+                action={t(row.replyId ? "reply" : "question", { agent: row.agent, seq: row.seq })}
+                open={jump && messages.has(target) ? () => jump(target) : undefined}
+              />
+              {row.replyId && (
+                <ReaskAction team={team} token={token} uses={report.uses} replyId={row.replyId} />
+              )}
+            </div>
           );
         })}
       </RecallOrbit>

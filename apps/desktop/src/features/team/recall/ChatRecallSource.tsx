@@ -5,6 +5,7 @@ import type { TeamChatRecallReference, TeamDetail, TeamMessage } from "@agentdes
 import { useLocateLesson, type LocateLesson } from "../automations/SopMemoryLink";
 import { useChatRecall } from "./use-chat-recall";
 import { ExperienceImpactButton } from "../ExperienceImpactButton";
+import { ReaskAction } from "./ReaskAction";
 import "./recall.css";
 
 function Source({
@@ -64,7 +65,13 @@ export function useRecallSource(team: TeamDetail, token: string, locate: LocateL
   return (message: TeamMessage, parent?: TeamMessage) => {
     if (message.authorKind !== "agent") return;
     const source = byReply.get(message.id);
-    if (source) return <Source {...{ source, team, token, locate }} />;
+    if (source)
+      return (
+        <>
+          <Source {...{ source, team, token, locate }} />
+          <ReaskAction team={team} token={token} uses={report?.uses} replyId={message.id} />
+        </>
+      );
     if (!report && enabled && parent?.knowledgeMode === "summary")
       return <span className="recall-note">{t(error ? "error" : "checking")}</span>;
   };
