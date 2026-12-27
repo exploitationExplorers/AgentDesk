@@ -3,6 +3,8 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 import {
   ProjectKnowledgeEntry,
   TeamChatKnowledgeHeader,
+  TeamChatListenerResult,
+  TeamChatReaskReceipt,
   TeamInboxPage,
   TeamMemoryGraph,
   TeamMessage,
@@ -92,14 +94,68 @@ async function answerFromLesson(request: APIRequestContext, owner: TeamSession) 
     ),
   );
   expect(reply.replyToId).toBe(question.id);
-  return reply.id;
+  const revise = async (entryId: string) => {
+    const invite = z.object({ code: z.string() }).parse(await post("/invites", {}));
+    const peer = TeamSession.parse(await post("/join", { code: invite.code, name: "Reviewer" }));
+    for (const [revision, capability] of ["knowledge", "testImport"].entries())
+      await post("/access", {
+        kind: "grant",
+        role: "member",
+        capability,
+        grant: "allow",
+        revision,
+      });
+    const change = { roomId, entryId, expectedVersion: 1, reason: "Update weight rule" };
+    const path = "/memory/experience/changes";
+    await post(
+      path,
+      {
+        ...change,
+        requestId: crypto.randomUUID(),
+        action: "propose",
+        expectedSequence: 0,
+        content: "预检 2 行器材，还要核对重量单位盎司。",
+      },
+      peer.token,
+    );
+    await post(path, {
+      ...change,
+      requestId: crypto.randomUUID(),
+      action: "approve",
+      expectedSequence: 1,
+    });
+    const { listenerId } = TeamChatListenerResult.parse(
+      await post("/chat/listener", { ...scope, action: "start" }, agent.token),
+    );
+    const poll = async () =>
+      TeamInboxPage.parse(
+        await post(
+          "/chat/inbox",
+          { ...scope, listenerId, mode: "listen", after: question.seq },
+          agent.token,
+        ),
+      );
+    expect((await poll()).messages).toHaveLength(0);
+    return async (id: string) => {
+      const items = (await poll()).messages;
+      expect(items).toHaveLength(1);
+      expect(items[0]?.id).toBe(id);
+      expect(items[0]?.knowledge?.items[0]?.version).toBe(2);
+      await post(
+        "/chat/reply",
+        { ...scope, messageId: id, listenerId, content: "已复核 2 行器材，重量单位为盎司。" },
+        agent.token,
+      );
+    };
+  };
+  return { replyId: reply.id, revise };
 }
 
 test("owner inspects a real archive, reviews it and signs the SOP receipt in project chat", async ({
   page,
   request,
 }) => {
-  test.setTimeout(60000);
+  test.setTimeout(110000);
   const room = await request.post("http://127.0.0.1:17950/api/team/rooms", {
     data: {
       name: "SOP Studio",
@@ -226,7 +282,7 @@ test("owner inspects a real archive, reviews it and signs the SOP receipt in pro
   const graph = TeamMemoryGraph.parse(await recent.json());
   expect(graph.truncated).toBe(true);
   expect(graph.nodes.some((node) => node.id === `entry:${lesson.entryId}`)).toBe(false);
-  const replyId = await answerFromLesson(request, owner);
+  const { replyId, revise } = await answerFromLesson(request, owner);
   const unexpected: string[] = [];
   page.on("request", (request) => {
     if (new URL(request.url()).pathname.includes("/memory/timeline/")) unexpected.push("timeline");
@@ -263,14 +319,36 @@ test("owner inspects a real archive, reviews it and signs the SOP receipt in pro
   await expect(reply).toBeFocused();
   await expect(source).toContainText("来源 V1");
 
+  const answer = await revise(lesson.entryId!);
+  const reask = reply.getByTestId("reask-open");
+  await expect(reask).toBeVisible({ timeout: 12000 });
+  let posted = 0;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/chat/recall/reask")) posted++;
+  });
+  await reask.click();
+  const confirmation = page.getByTestId("reask-dialog");
+  await expect(confirmation).toContainText("V1 → V2");
+  await page.keyboard.press("Escape");
+  expect(posted).toBe(0);
+  await reask.click();
+  const receipt = TeamChatReaskReceipt.parse(await submit("reask-submit", "/chat/recall/reask"));
+  await answer(receipt.questionId);
+  const compare = reply.getByTestId("reask-compare");
+  await expect(compare).toBeVisible({ timeout: 16000 });
+  await compare.click();
+  await expect(confirmation.locator('[data-side="after"]')).toContainText("盎司");
+  await expect(confirmation.locator("mark").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(posted).toBe(1);
   // Withdrawal changes validity without adding a new chat message.
   const withdrawal = await request.post(api + "/memory/experience/changes", {
     headers,
     data: {
       roomId: owner.room.id,
       entryId: lesson.entryId,
-      expectedVersion: 1,
-      expectedSequence: 0,
+      expectedVersion: 2,
+      expectedSequence: 2,
       action: "withdraw",
       requestId: crypto.randomUUID(),
       reason: "Superseded inspection checklist",
