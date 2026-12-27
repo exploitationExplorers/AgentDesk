@@ -66,10 +66,12 @@ export async function sopLessonFixture() {
     token = owner.token,
     knowledge = false,
     cursor = false,
+    extraHeaders: Record<string, string> = {},
   ) =>
     current.app.request("/team-api/v1" + path, {
       method: body ? "POST" : "GET",
       headers: {
+        ...extraHeaders,
         Authorization: "Bearer " + token,
         "Content-Type": Buffer.isBuffer(body) ? "application/zip" : "application/json",
         ...(knowledge && { [TeamChatKnowledgeHeader]: "1" }),
@@ -100,36 +102,42 @@ export async function sopLessonFixture() {
     ],
   });
   const book = TeamSopPlaybook.parse(await json(created, 201));
-  const start = await request(`/automations/playbooks/${book.id}/run`, { requestId: randomUUID() });
-  const waiting = TeamSopRun.parse(await json(start, 201));
-  const path = `/automations/runs/${waiting.id}`;
-  const inspect = await request(
-    path + `/source?revision=${waiting.revision}&requestId=${randomUUID()}`,
-    await archive(),
-  );
-  const inspected = TeamSopRun.parse(await json(inspect));
-  const resume = async (run: TeamSopRun) =>
-    TeamSopRun.parse(
-      await json(
-        await request(path + "/resume", {
-          requestId: randomUUID(),
-          revision: run.revision,
-        }),
-      ),
-    );
-  const reviewed = await resume(inspected);
-  const sign = async () => {
-    const run = await resume(reviewed);
-    expect(run.status).toBe("completed");
-    return {
-      revision: run.revision,
-      receiptId: run.receipts[2]!.id,
+  const inspectArchive = async () => {
+    const start = await request(`/automations/playbooks/${book.id}/run`, {
       requestId: randomUUID(),
-      action: "approve",
+    });
+    const waiting = TeamSopRun.parse(await json(start, 201));
+    const path = `/automations/runs/${waiting.id}`;
+    const inspect = await request(
+      path + `/source?revision=${waiting.revision}&requestId=${randomUUID()}`,
+      await archive(),
+    );
+    const inspected = TeamSopRun.parse(await json(inspect));
+    const resume = async (run: TeamSopRun) =>
+      TeamSopRun.parse(
+        await json(
+          await request(path + "/resume", {
+            requestId: randomUUID(),
+            revision: run.revision,
+          }),
+        ),
+      );
+    const reviewed = await resume(inspected);
+    const sign = async () => {
+      const run = await resume(reviewed);
+      expect(run.status).toBe("completed");
+      return {
+        revision: run.revision,
+        receiptId: run.receipts[2]!.id,
+        requestId: randomUUID(),
+        action: "approve",
+      };
     };
+    const lesson = (input?: object, token?: string) => request(path + "/lesson", input, token);
+    const read = async (input?: object) => TeamSopLesson.parse(await json(await lesson(input)));
+    return { reviewed, sign, lesson, read };
   };
-  const lesson = (input?: object, token?: string) => request(path + "/lesson", input, token);
-  const read = async (input?: object) => TeamSopLesson.parse(await json(await lesson(input)));
+  const { reviewed, sign, lesson, read } = await inspectArchive();
   const entries = async () =>
     ProjectKnowledgeEntry.array().parse(await json(await request("/knowledge")));
   const messages = async (token?: string) =>
@@ -160,6 +168,7 @@ export async function sopLessonFixture() {
     owner,
     member,
     request,
+    inspectArchive,
     reviewed,
     grant,
     sign,
