@@ -24,6 +24,7 @@ import {
   updateDelivery,
 } from "./team-chat-deliveries";
 import { postDeliveryOpinion, postTeamMessage } from "./team-discussion";
+import { reaskLesson } from "./team-chat-reask";
 import { ChatKnowledge } from "./team-chat-knowledge";
 import { canReadSopAnswers, isSopAnswer } from "./team-sop-recall";
 import type { TeamKnowledge } from "./team-knowledge";
@@ -125,6 +126,19 @@ export class TeamChatInbox {
   }
   reply(actor: TeamActor, raw: unknown) {
     return this.publish(actor, (record, member) => replyTeamInbox(record, member, actor, raw));
+  }
+  reask(actor: TeamActor, raw: unknown) {
+    return this.business
+      .transaction(async () => {
+        const { record } = await this.access(actor);
+        const { receipt, created } = await reaskLesson(record, actor, raw, this.knowledge);
+        if (created) {
+          await this.save(record);
+          this.business.afterCommit(() => this.notify(record.id));
+        }
+        return receipt;
+      })
+      .immediate();
   }
   async requestOpinion(actor: TeamActor, taskId: string, raw: unknown) {
     const input = TeamDeliveryOpinionInput.parse(raw);

@@ -12,6 +12,10 @@ import { streamTeamChat } from "../team-chat-sse";
 export function teamChatRoutes(service: TeamService, shutdown?: AbortSignal) {
   const app = new Hono<{ Variables: { actor: TeamActor } }>();
   app.get("/chat/events", (c) => streamTeamChat(c, service, c.get("actor"), shutdown));
+  app.post("/chat/recall/reask", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await service.chat.reask(c.get("actor"), await c.req.json()));
+  });
   app.post("/chat/cancel", async (c) =>
     c.json(await service.chat.cancel(c.get("actor"), await c.req.json())),
   );

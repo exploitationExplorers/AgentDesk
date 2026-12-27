@@ -39,6 +39,7 @@ export type RoomRecord = {
       dispatch?: true;
       recallRevision?: number;
       providedAt?: string;
+      reaskOf?: string;
     }[]
   >;
   chatListeners?: Record<

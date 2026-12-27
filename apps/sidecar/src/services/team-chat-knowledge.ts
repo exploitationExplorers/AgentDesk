@@ -17,7 +17,7 @@ import { deliveryFor, updateDelivery } from "./team-chat-deliveries";
 import { chatRecallRevision } from "./team-recall";
 import { safeSopMaterial, sopQuestion } from "./team-sop-recall";
 
-function allowed(
+export function allowedChatKnowledge(
   record: RoomRecord,
   message: TeamMessage,
   id: string,
@@ -63,7 +63,7 @@ export function cancelUnauthorizedKnowledge(record: RoomRecord) {
     for (const delivery of message.deliveries ?? []) {
       if (
         pending(message, delivery.connectionId) &&
-        !allowed(record, message, delivery.connectionId)
+        !allowedChatKnowledge(record, message, delivery.connectionId)
       )
         updateDelivery(delivery, "cancelled");
     }
@@ -185,7 +185,7 @@ export class ChatKnowledge {
   private async recallSop(message: TeamMessage) {
     const id = message.mentionConnectionIds?.[0];
     const revision = id && this.record.recall?.[id]?.revision;
-    if (!id || !revision || !allowed(this.record, message, id, revision)) return;
+    if (!id || !revision || !allowedChatKnowledge(this.record, message, id, revision)) return;
     // Pin only the newest approved inspection. Retries never substitute a newer entry.
     const latest = (await this.load(true)).sort(
       (a, b) => b.createdAt.localeCompare(a.createdAt) || a.entryId.localeCompare(b.entryId),
@@ -204,7 +204,7 @@ export class ChatKnowledge {
   async beforeSave(message: TeamMessage, actor: TeamActor, briefId?: string) {
     if (message.knowledgeMode) {
       const id = message.mentionConnectionIds?.[0];
-      if (!id || !allowed(this.record, message, id))
+      if (!id || !allowedChatKnowledge(this.record, message, id))
         throw new AppError(ErrorCode.Forbidden, "TEAM_CHAT_KNOWLEDGE_DENIED");
       const query = terms(message.content);
       const summary = message.knowledgeMode === "summary";
@@ -235,11 +235,11 @@ export class ChatKnowledge {
   }
   async context(message: TeamMessage, id: string) {
     const pins = this.record.chatKnowledge?.[message.id];
-    if (!pins?.length || !allowed(this.record, message, id)) return;
+    if (!pins?.length || !allowedChatKnowledge(this.record, message, id)) return;
     const sop = pins[0]?.recallRevision !== undefined;
     if (sop && (pins.length !== 1 || message.knowledgeMode !== "summary")) return;
     const entries = await this.load(sop);
-    if (sop && !allowed(this.record, message, id)) return;
+    if (sop && !allowedChatKnowledge(this.record, message, id)) return;
     const items: Material[] = [];
     for (const pin of pins) {
       const revision = entries.find(
