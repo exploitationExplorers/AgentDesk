@@ -1,0 +1,221 @@
+dialog.reask-dialog {
+  width: 760px;
+}
+dialog.reask-dialog::backdrop {
+  background: #020d1f99;
+  backdrop-filter: blur(12px);
+}
+.lb-glass.reask-panel {
+  padding: clamp(16px, 2vw, 24px);
+  background:
+    radial-gradient(ellipse at 64% -18%, #00a6d43b, transparent 56%),
+    linear-gradient(142deg, #0e354d, #071a2b);
+  border: 1px solid #67e8f947;
+  border-radius: 20px;
+  display: grid;
+  gap: 16px;
+}
+.reask-diff {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.reask-diff-col {
+  padding: 16px;
+  background: #07142577;
+  border-radius: 12px;
+  border: 1px solid #76e2ff33;
+  min-width: 0;
+}
+.reask-diff-col.is-after {
+  background: #004e5538;
+  border-color: #48dfc653;
+}
+.reask-diff-head {
+  margin-bottom: 12px;
+}
+.reask-diff-body {
+  max-height: 34dvh;
+  overflow: auto;
+}
+.reask-diff .is-before mark {
+  background: #64829e38;
+  color: #cfe4ff;
+}
+.reask-diff .is-after mark {
+  background: #2dd4bf33;
+  color: #84ffe3;
+}
+button.reask-action {
+  background: linear-gradient(125deg, #074269, #03676d);
+  color: #d9faff;
+  border-radius: 22px;
+  border: 1px solid #57ecf654;
+  cursor: pointer;
+  padding: 4px 11px;
+}
+button.reask-action:hover {
+  filter: brightness(1.17);
+}
+@media (max-width: 600px) {
+  .reask-diff {
+    grid-template-columns: 1fr;
+  }
+}
+
+.reask-dialog {
+  padding: 0;
+  margin: auto;
+  max-width: calc(100vw - 24px);
+  max-height: 92dvh;
+  border: none;
+  border-radius: 20px;
+  color: #f0fcff;
+  overflow: auto;
+  background: #061b2b;
+}
+.reask-dialog .lb-glass.reask-panel {
+  color: #eafaff;
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+}
+.reask-dialog .reask-panel::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  top: -105px;
+  right: 4%;
+  width: 46%;
+  height: 160px;
+  transform: rotate(-21deg);
+  border-radius: 50%;
+  border: 1px solid #6feeff38;
+  box-shadow:
+    0 0 30px #1cbdef26,
+    0 0 0 16px #69e8ff08,
+    0 0 0 34px #69e8ff05;
+}
+.reask-dialog :is(.reask-title, .reask-meta, .reask-ver, .reask-head, .reask-diff-head) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.reask-dialog .reask-head {
+  justify-content: space-between;
+}
+.reask-title svg,
+.reask-ver svg,
+.reask-diff-head svg {
+  color: #72eceb;
+}
+.reask-dialog .reask-title h2 {
+  font-size: 20px;
+  font-weight: 650;
+  margin: 0;
+  line-height: 1.45;
+}
+.reask-dialog .reask-close {
+  padding: 8px;
+  border-radius: 50%;
+  background: #e2fbff10;
+  border: 1px solid #cefbff28;
+  color: #c2e7f8;
+  cursor: pointer;
+}
+.reask-dialog .reask-close:hover {
+  background: #d9f8ff2b;
+}
+.reask-dialog .reask-meta {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  color: #caf2fc;
+  font-size: 13px;
+}
+.reask-ver {
+  color: #8ef3e8;
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 18px;
+  background: #5aeedd16;
+  border: 1px solid #80f1eb36;
+}
+.reask-dialog .reask-notice {
+  color: #aed0e1;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.reask-dialog .reask-question {
+  background: #00132266;
+  border: 1px solid #89dbfd30;
+  padding: 16px;
+  border-radius: 12px;
+  margin: 0 0 16px;
+}
+.reask-dialog .reask-question strong {
+  font-size: 12px;
+  color: #79e4f5;
+  letter-spacing: 0.02em;
+}
+.reask-dialog .reask-question p {
+  max-height: 19dvh;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 14px;
+  line-height: 1.65;
+  color: #e6f6fa;
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+.reask-dialog .reask-diff-body {
+  font-size: 15px;
+  line-height: 1.85;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reask-dialog .reask-diff-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+button.reask-action,
+.reask-state {
+  margin: 7px 0 0 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.reask-state {
+  opacity: 0.84;
+}
+.recall-record {
+  color: #b3ddf2;
+}
+.recall-record :is(.reask-action, .reask-state) {
+  margin: 0 0 10px 6px;
+}
+.reask-dialog button.reask-action {
+  font-size: 14px;
+  font-weight: 620;
+  display: flex;
+  margin-left: auto;
+  justify-content: center;
+  background: linear-gradient(110deg, #86f5db, #72cffa);
+  padding: 10px 20px;
+  color: #00243a;
+}
+.reask-dialog [role="alert"] {
+  color: #ffcda5;
+  font-size: 13px;
+}
+.reask-action:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+button.reask-action:focus-visible,
+.reask-dialog button:focus-visible {
+  outline: 2px solid #2bc1d7;
+  outline-offset: 2px;
+}

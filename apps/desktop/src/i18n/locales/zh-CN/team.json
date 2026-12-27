@@ -98,6 +98,28 @@
       "cancelled": "已停止"
     }
   },
+  "chatReask": {
+    "open": "按新版重答",
+    "title": "用已审核的新版重新提问",
+    "note": "仅向原连接发送原问题和新版摘要。保留旧回复，不转发旧答案。",
+    "submit": "确认重答",
+    "sending": "正在提交…",
+    "waiting": "正在重答",
+    "stopped": "重答已停止",
+    "offline": "当前连接不可用",
+    "failed": "重答未完成",
+    "error": "无法确认提交结果。请刷新并核对版本、连接和权限。",
+    "close": "关闭",
+    "compare": "对比回答",
+    "diff": "新旧回答对比",
+    "diffNote": "高亮显示文字变化，请结合预检记录复核。",
+    "same": "两次回复文字一致。",
+    "before": "原回答 · V{{version}}",
+    "after": "重答 · V{{version}}",
+    "question": "原问题 #{{seq}}",
+    "scope": "{{agent}} · 连接 {{id}}",
+    "history": "此版本已失效，仅供历史复核。"
+  },
   "chatRecall": {
     "waitingReply": "待回复",
     "associated": "关联 V{{version}} · 无摘要提供记录",

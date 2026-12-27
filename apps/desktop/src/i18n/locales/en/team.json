@@ -98,6 +98,28 @@
       "cancelled": "Stopped"
     }
   },
+  "chatReask": {
+    "open": "Ask again",
+    "title": "Ask again with the approved revision",
+    "note": "Send only the original question and revised summary to the same connection. Keep the original reply without forwarding it.",
+    "submit": "Confirm and send",
+    "sending": "Submitting…",
+    "waiting": "Awaiting new reply",
+    "stopped": "Request stopped",
+    "offline": "Connection unavailable",
+    "failed": "No new reply",
+    "error": "Unable to verify submission. Refresh and check the version, connection and access.",
+    "close": "Close",
+    "compare": "Compare replies",
+    "diff": "Compare replies",
+    "diffNote": "Text changes are highlighted. Verify them against the inspection.",
+    "same": "The replies are identical.",
+    "before": "Original · V{{version}}",
+    "after": "New reply · V{{version}}",
+    "question": "Original question #{{seq}}",
+    "scope": "{{agent}} · Connection {{id}}",
+    "history": "This revision is no longer active. For reference only."
+  },
   "chatRecall": {
     "waitingReply": "Awaiting reply",
     "associated": "Linked to V{{version}} · Delivery unverified",
