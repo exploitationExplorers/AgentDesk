@@ -138,6 +138,25 @@ test("a project owner and an invited member enter separate standalone sessions",
     await expect(assignments.locator("textarea")).toHaveValue("器材导入规则？品牌排序字段？");
     await page.keyboard.press("Escape");
     await expect(assignments).toBeHidden();
+    await btn(page, "长期记忆").click();
+    const graph = page.getByTestId("team-memory-graph");
+    await expect(graph).toBeVisible();
+    await expect(page.locator("dialog.memory-flux:modal")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog.memory-flux:modal")).toHaveCount(0);
+    await page.getByLabel("导入文档（MD、TXT、JSON）").setInputFiles({
+      name: "项目须知.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("球桌资料由运营核对。"),
+    });
+    await btn(page, "保存为草稿").click();
+    await page.getByText(/项目须知.md · 第 1 版 · 待审核/).click();
+    await expect(graph.getByTestId("team-memory-node")).toHaveCount(0);
+    await btn(page, "审核通过并供任务引用").click();
+    await expect(graph.getByTestId("team-memory-node").first()).toBeVisible();
+    await btn(page, "长期记忆").click();
+    await expect(page.locator("dialog.memory-flux:modal")).toBeVisible();
+    await page.keyboard.press("Escape");
     await btn(page, "群聊讨论").click();
     await btn(page, "邀请成员").click();
     await page.addStyleTag({
@@ -158,8 +177,11 @@ test("a project owner and an invited member enter separate standalone sessions",
     await shot(member, "invite");
     await login(member, "pilot.ops");
     await shot(member, "member");
+    await expect(btn(member, "长期记忆")).toHaveCount(0);
     await btn(member, "群聊讨论").click();
     await expect(btn(member, "邀请成员")).toHaveCount(0);
+    await expect(btn(member, "长期记忆")).toHaveCount(0);
+    await expect(btn(member, "知识库")).toHaveCount(0);
     await member.getByLabel("发送到项目群").fill("球桌资料已整理，先核对重复型号。");
     await btn(member, "发送群消息").click();
     await expect(page.getByText("球桌资料已整理，先核对重复型号。", { exact: true })).toBeVisible({

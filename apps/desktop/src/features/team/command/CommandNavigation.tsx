@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
-import { teamGrant, teamRole, type TeamDetail } from "@agentdesk/shared";
+import { BookOpen } from "lucide-react";
+import { TeamMemoryLink } from "../TeamMemoryLink";
+import { teamCan, teamGrant, teamRole, type TeamDetail } from "@agentdesk/shared";
 import { useTranslation } from "react-i18next";
 import { isTeamHost } from "../team-api";
 import { isTeamWorkerOnline } from "../team-task-display";
@@ -27,6 +29,8 @@ export function CommandNavigation({
   active = "command",
 }: CommandNavigationProps & { toggle: () => void; active?: TeamProjectView }) {
   const { t } = useTranslation("team");
+  const canManageKnowledge = teamCan(team.room, team.me, "knowledge");
+  const openMemory = () => navigate("memory");
   const activeMembers = team.members.filter((member) => !member.revoked);
   const onlineCount = activeMembers.filter((member) => isTeamWorkerOnline(member)).length;
   return (
@@ -58,6 +62,7 @@ export function CommandNavigation({
               {view === "chat" && <span className="badge">{team.messages.length}</span>}
             </button>
           ))}
+          {canManageKnowledge && <TeamMemoryLink openMemory={openMemory} />}
         </nav>
         <div className="account-switcher">
           <div className="role-select-wrap">
@@ -93,6 +98,15 @@ export function CommandNavigation({
             )}
           </button>
         ))}
+        {canManageKnowledge && (
+          <>
+            <button onClick={() => navigate("knowledge")} title={t("page.tabs.knowledge")}>
+              <BookOpen size={16} aria-hidden />
+              <span className="rail-text">{t("connect.knowledge")}</span>
+            </button>
+            <TeamMemoryLink openMemory={openMemory} />
+          </>
+        )}
         <button
           className={active === "imports" ? "active" : ""}
           onClick={() => navigate("imports")}
