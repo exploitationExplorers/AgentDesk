@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type Page, type APIRequestContext } from "@playwright/test";
 import {
   ProjectKnowledgeEntry,
   TeamChatKnowledgeHeader,
@@ -149,7 +149,80 @@ async function answerFromLesson(request: APIRequestContext, owner: TeamSession) 
       );
     };
   };
-  return { replyId: reply.id, revise };
+  const repair = async (page: Page) => {
+    const ticket = z.object({ code: z.string() }).parse(await post("/pairing-code", {}));
+    const peer = TeamSession.extend({ connectionId: z.uuid() }).parse(
+      await post("/pair", { code: ticket.code, name: "Equipment reviewer" }),
+    );
+    await post("/memory/recall-settings", {
+      roomId,
+      connectionId: peer.connectionId,
+      revision: 0,
+      enabled: true,
+    });
+    const attach = async (target: typeof agent) => {
+      const binding = { roomId, memberId: target.member.id, connectionId: target.connectionId };
+      const { listenerId } = TeamChatListenerResult.parse(
+        await post("/chat/listener", { ...binding, action: "start" }, target.token),
+      );
+      const poll = async () =>
+        TeamInboxPage.parse(
+          await post(
+            "/chat/inbox",
+            { ...binding, listenerId, mode: "listen", after: 0 },
+            target.token,
+          ),
+        ).messages;
+      expect(await poll()).toHaveLength(0);
+      return async (content: string) => {
+        const [message] = await poll();
+        expect(message?.knowledge?.items[0]?.version).toBe(2);
+        await post(
+          "/chat/reply",
+          { ...binding, listenerId, messageId: message!.id, content },
+          target.token,
+        );
+      };
+    };
+    const draft = await attach(agent);
+    const check = await attach(peer);
+    const button = (name: string) => page.getByRole("button", { name, exact: true }).first();
+    const step = async (name: string) => {
+      const response = page.waitForResponse(
+        (r) => r.request().method() === "POST" && r.url().includes("/memory/repairs/"),
+      );
+      await button(name).click();
+      expect((await response).ok()).toBe(true);
+    };
+    await button("项目中控").click();
+    await button("项目待办").click();
+    await button("跟进").click();
+    await step("发起返修");
+    await draft("预检 2 行。资料明确重量以盎司计。");
+    await step("提交独立复核");
+    await check("PASS: 盎司与摘要一致。");
+    await expect(page.locator(".rf-opinion")).toContainText("盎司与摘要一致", { timeout: 10000 });
+    await expect(page.locator(".rf-diff mark").first()).toBeVisible();
+    await step("验收并关闭");
+    await expect(page.locator(".rf-memory")).toContainText("待办已关闭");
+    await button("返回待办").click();
+    await expect(page.locator(".todo-segments").getByText("未解决")).toContainText("0");
+    await button("跟进记录").click();
+    await page.locator(".rf-record").first().click();
+    await expect(page.locator(".rf-opinion")).toBeVisible();
+    await post("/memory/recall-settings", {
+      roomId,
+      connectionId: peer.connectionId,
+      revision: 1,
+      enabled: false,
+    });
+    await expect(page.locator(".repair-flow [role=alert]")).toContainText("记录只读", {
+      timeout: 10000,
+    });
+    await expect(page.locator(".rf-opinion, .rf-diff, .rf-memory")).toHaveCount(0);
+    await button("查看群聊来源").click();
+  };
+  return { replyId: reply.id, revise, repair };
 }
 
 test("owner inspects a real archive, reviews it and signs the SOP receipt in project chat", async ({
@@ -283,7 +356,7 @@ test("owner inspects a real archive, reviews it and signs the SOP receipt in pro
   const graph = TeamMemoryGraph.parse(await recent.json());
   expect(graph.truncated).toBe(true);
   expect(graph.nodes.some((node) => node.id === `entry:${lesson.entryId}`)).toBe(false);
-  const { replyId, revise } = await answerFromLesson(request, owner);
+  const { replyId, revise, repair } = await answerFromLesson(request, owner);
   const unexpected: string[] = [];
   page.on("request", (request) => {
     if (new URL(request.url()).pathname.includes("/memory/timeline/")) unexpected.push("timeline");
@@ -386,6 +459,8 @@ test("owner inspects a real archive, reviews it and signs the SOP receipt in pro
   await filters.getByRole("button", { name: /最近/ }).click();
   await preview.locator(".recall-signal-action").last().click();
   await expect(reply).toBeFocused();
+  await repair(page);
+  await expect(page.locator(`#team-message-${verdict.replyId}`)).toBeFocused();
   // Withdrawal changes validity without adding a new chat message.
   const withdrawal = await request.post(api + "/memory/experience/changes", {
     headers,
