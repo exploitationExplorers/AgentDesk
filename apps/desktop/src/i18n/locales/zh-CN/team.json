@@ -1011,6 +1011,17 @@
     "requirements": "配置要求"
   },
   "error": "团队操作未完成。",
+  "routing": {
+    "quick": "快速回答",
+    "recall": "项目检索",
+    "analysis": "综合分析",
+    "followup": "接续对话",
+    "proposal": "执行提案",
+    "elapsed": "{{ms}} 毫秒",
+    "tokens": "{{value}} tokens",
+    "sources": "{{value}} 条引用",
+    "retry": "不引用资料重答"
+  },
   "conversation": {
     "ask": "询问 AgentDesk",
     "useKnowledge": "向模型提供相关的已审核资料，用于对话和规划。切换会开始新对话。",

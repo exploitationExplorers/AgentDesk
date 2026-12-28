@@ -1,0 +1,135 @@
+.composer-wrap .route-thread {
+  background: linear-gradient(125deg, rgba(22, 51, 65, 0.92), rgba(9, 22, 34, 0.94));
+  border: 1px solid rgba(161, 224, 239, 0.23);
+  box-shadow:
+    inset 0 1px 0 #ffffff12,
+    0 14px 44px #010c1933;
+  backdrop-filter: blur(28px) saturate(145%);
+  color: #eefbff;
+  border-radius: 22px;
+  padding: 14px 17px;
+  margin-bottom: 10px;
+  text-align: left;
+  font-size: 14px;
+}
+.route-thread .text-muted {
+  color: #adc3cc;
+}
+.route-thread .text-brand {
+  color: #8de6dc;
+}
+.route-thread [role="log"] {
+  scrollbar-width: thin;
+  scrollbar-color: #a8dbe440 transparent;
+}
+.route-thread article + article {
+  border-top: 1px solid #d2f4ff18;
+  padding-top: 12px;
+}
+.route-thread .route-proposal {
+  padding: 14px;
+  background: linear-gradient(130deg, #67dcec12, #98e2f808);
+  border: 1px solid #9cecf330;
+  border-radius: 16px;
+}
+.route-receipt {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #a4bcc9;
+}
+.route-line,
+.route-name,
+.route-evidence,
+.route-evidence summary,
+.route-evidence button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.route-line,
+.route-evidence {
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-block: 5px;
+}
+.route-name {
+  color: #8ceddf;
+  background: linear-gradient(130deg, #55e6cf20, #55e6cf0a);
+  border: 1px solid #8ceee236;
+  border-radius: 99px;
+  padding: 3px 9px;
+  box-shadow: inset 0 1px #ffffff12;
+}
+.route-name[data-route="proposal"] {
+  color: #ffda9d;
+  background: #ffca8514;
+  border-color: #ffca8530;
+}
+.route-name:is([data-route="analysis"], [data-route="followup"]) {
+  color: #9cdcff;
+  background: #74c1ff14;
+  border-color: #96dcff33;
+}
+.route-evidence {
+  border-radius: 12px;
+  background: #0c243499;
+  border: 1px solid #5cd6ff44;
+  backdrop-filter: blur(16px);
+  box-shadow: inset 0 1px #c8f2ff3d;
+  padding: 7px 10px;
+  align-items: flex-start;
+}
+.route-evidence details {
+  flex: 1;
+  min-width: 8em;
+}
+.route-evidence summary,
+.route-evidence button {
+  cursor: pointer;
+  color: #bfe3ed;
+  min-height: 25px;
+}
+.route-evidence summary::-webkit-details-marker {
+  display: none;
+}
+.route-evidence details[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.route-evidence li {
+  padding: 4px 0 4px 19px;
+  overflow-wrap: anywhere;
+}
+.route-evidence button {
+  border-radius: 8px;
+  padding: 2px 6px;
+}
+.route-evidence button:not(:disabled):hover {
+  background: #5cd6ff29;
+  color: #dff;
+}
+.route-evidence summary:hover {
+  color: #86ebda;
+}
+.route-evidence button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.route-thread :focus-visible {
+  outline: 2px solid #8ceee2;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .route-line,
+  .route-evidence {
+    animation: receipt-in 0.22s ease-out both;
+  }
+  .route-evidence summary svg:last-child {
+    transition: transform 0.18s ease-out;
+  }
+}
+@keyframes receipt-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}

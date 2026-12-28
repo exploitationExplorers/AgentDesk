@@ -1,3 +1,4 @@
+import { RouteReceipt } from "./RouteReceipt";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation } from "@tanstack/react-query";
@@ -67,15 +68,28 @@ export function CommandComposer({
   const ask = useMutation({
     retry: false,
     gcTime: 0,
-    mutationFn: async (question: string) => {
-      const history = turns.slice(-4).map((turn) => ({
-        question: turn.question.slice(0, 1200),
-        answer: turn.reply.answer.slice(0, 1600),
-      }));
+    mutationFn: async ({
+      question,
+      withoutSources,
+    }: {
+      question: string;
+      withoutSources?: boolean;
+    }) => {
+      const history = withoutSources
+        ? []
+        : turns.slice(-4).map((turn) => ({
+            question: turn.question.slice(0, 1200),
+            answer: turn.reply.answer.slice(0, 1600),
+          }));
       controller.current = new AbortController();
       const result = await askAssistant(
         token,
-        { question, history, ...(includeKnowledge && { includeKnowledge, handoffEnvironment }) },
+        {
+          question,
+          history,
+          withRouting: true,
+          ...(!withoutSources && includeKnowledge && { includeKnowledge, handoffEnvironment }),
+        },
         controller.current.signal,
       );
       if (result.references?.some((reference) => reference.projectId !== roomId)) throw new Error();
@@ -100,16 +114,25 @@ export function CommandComposer({
         ? "busy"
         : "failed";
 
-  function submitQuestion() {
-    const question = draft.trim();
+  function submitQuestion(retry?: string) {
+    const question = retry ?? draft.trim();
     if (!canAsk || !question || busy) return;
     post.reset();
-    ask.mutate(question, {
-      onSuccess(result) {
-        setTurns((previous) => [...previous.slice(-3), { question, ...result }]);
-        setDraft("");
+    if (retry) {
+      setIncludeKnowledge(false);
+      setHandoffEnvironment(undefined);
+      setTurns([]);
+      setDraft(question);
+    }
+    ask.mutate(
+      { question, withoutSources: !!retry },
+      {
+        onSuccess(result) {
+          setTurns((previous) => [...previous.slice(-3), { question, ...result }]);
+          setDraft("");
+        },
       },
-    });
+    );
   }
   function share(content: string, plan: boolean) {
     if (!content || busy) return;
@@ -130,7 +153,7 @@ export function CommandComposer({
   return (
     <div className="composer-wrap">
       {turns.length > 0 && (
-        <div className="mb-3 rounded-2xl border border-brand/20 bg-surface-2 p-3 text-left text-sm text-fg">
+        <div className="route-thread">
           <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted">
             <span className="flex min-w-0 items-center gap-2">
               <MessageCircle size={15} />
@@ -155,49 +178,43 @@ export function CommandComposer({
             aria-label={t("conversation.history")}
             className="max-h-[26dvh] space-y-3 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]"
           >
-            {turns.map(({ question, reply, references, handoffs }, index) => (
-              <div key={index} className="space-y-1">
-                <p className="text-xs text-muted">{question}</p>
-                <p className="leading-relaxed">{reply.answer}</p>
-                {handoffs?.map((receipt) => (
-                  <p key={receipt.taskId} className="text-xs text-muted">
-                    {t(`memory.${receipt.environment}`)} · {receipt.title} ·{" "}
-                    {receipt.interfaceVersion ?? receipt.revision.slice(0, 10)}
-                  </p>
-                ))}
-                {references && (references.length > 0 || !handoffs?.length) && (
-                  <div className="space-y-1 text-xs text-muted">
-                    <p>
-                      {t(references.length ? "conversation.retrieved" : "conversation.noMatch")}
-                    </p>
-                    {references.map((reference) => (
-                      <p key={reference.entryId}>
-                        {reference.title} · {t("knowledge.version", { version: reference.version })}
-                      </p>
-                    ))}
-                  </div>
-                )}
-                {prepareKnowledge && reply.kind === "answer" && !draft.trim() && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className="text-xs text-brand hover:underline"
-                    onClick={() =>
-                      prepareKnowledge({
-                        title: question.slice(0, 200),
-                        source: `agentdesk:conversation/${crypto.randomUUID()}`,
-                        content: reply.answer,
-                      })
+            {turns.map((turn, index) => {
+              const { question, reply } = turn;
+              return (
+                <article key={index} className="space-y-1">
+                  <p className="text-xs text-muted">{question}</p>
+                  <p className="leading-relaxed">{reply.answer}</p>
+                  <RouteReceipt
+                    result={turn}
+                    busy={busy}
+                    retry={
+                      index === turns.length - 1 && !draft.trim() && reply.kind === "answer"
+                        ? () => submitQuestion(question)
+                        : undefined
                     }
-                  >
-                    {t("conversation.prepareDraft")}
-                  </button>
-                )}
-              </div>
-            ))}
+                  />
+                  {prepareKnowledge && reply.kind === "answer" && !draft.trim() && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className="text-xs text-brand hover:underline"
+                      onClick={() =>
+                        prepareKnowledge({
+                          title: question.slice(0, 200),
+                          source: `agentdesk:conversation/${crypto.randomUUID()}`,
+                          content: reply.answer,
+                        })
+                      }
+                    >
+                      {t("conversation.prepareDraft")}
+                    </button>
+                  )}
+                </article>
+              );
+            })}
           </div>
           {latest?.kind === "request" && !draft.trim() && (
-            <div className="mt-3 space-y-2 border-t border-border pt-2">
+            <div className="route-proposal mt-3 space-y-2">
               <p className="text-xs text-muted">{t("conversation.preview")}</p>
               <p className="max-h-24 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">
                 {latest.draft}

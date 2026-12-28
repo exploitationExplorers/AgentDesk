@@ -1011,6 +1011,17 @@
     "requirements": "Configuration requirements"
   },
   "error": "The team action could not be completed.",
+  "routing": {
+    "quick": "Quick answer",
+    "recall": "Project search",
+    "analysis": "Analysis",
+    "followup": "Follow-up",
+    "proposal": "Proposal",
+    "elapsed": "{{ms}} ms",
+    "tokens": "{{value}} tokens",
+    "sources": "Sources · {{value}}",
+    "retry": "Retry without sources"
+  },
   "conversation": {
     "ask": "Ask AgentDesk",
     "useKnowledge": "Send relevant approved excerpts to the model for chat and planning. Switching starts a new chat.",
