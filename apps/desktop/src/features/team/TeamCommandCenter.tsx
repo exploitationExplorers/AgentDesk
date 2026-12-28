@@ -147,6 +147,7 @@ export function TeamCommandCenter({
                 team={team}
                 token={token}
                 locate={openTodo}
+                locateMessage={locateMessage}
               />
             )}
             {isTeamHost() &&

@@ -23,8 +23,14 @@ import {
 } from "@agentdesk/shared";
 import { teamRequest } from "../team-api";
 import "./project-inbox.css";
+import { RepairFollowUp } from "./RepairFollowUp";
 
-type Props = { team: TeamDetail; token: string; locate: (item: TeamProjectTodo) => void };
+type Props = {
+  team: TeamDetail;
+  token: string;
+  locateMessage: (id: string) => void;
+  locate: (item: TeamProjectTodo) => void;
+};
 type Filter = "all" | TeamTodoGroup;
 const filters: Filter[] = ["all", ...TeamTodoGroup.options];
 const icons = {
@@ -82,9 +88,11 @@ function TodoRow({ item, open }: { item: TeamProjectTodo; open: () => void }) {
   );
 }
 
-export function ProjectInbox({ team, token, locate }: Props) {
+export function ProjectInbox({ team, token, locate, locateMessage }: Props) {
   const { t } = useTranslation("team", { keyPrefix: "projectTodos" });
   const closeLabel = useTranslation("team").t("page.close");
+  const [follow, selectFollow] = useState<string>();
+  const { t: label } = useTranslation("team", { keyPrefix: "repairs" });
   const [open, setOpen] = useState(false);
   const [filter, select] = useState<Filter>("all");
   const [offset, page] = useState(0);
@@ -135,6 +143,7 @@ export function ProjectInbox({ team, token, locate }: Props) {
         aria-haspopup="dialog"
         aria-label={t("title")}
         onClick={() => {
+          selectFollow(undefined);
           change("all");
           setOpen(true);
         }}
@@ -146,84 +155,115 @@ export function ProjectInbox({ team, token, locate }: Props) {
       {open && (
         <Dialog
           open
-          title={t("title")}
-          description={t("hint")}
+          title={follow ? label(follow === "history" ? "history" : "title") : t("title")}
+          description={follow ? label("subtitle") : t("hint")}
           closeLabel={closeLabel}
           onOpenChange={setOpen}
           className="project-inbox"
         >
-          <div className="todo-tools">
-            <div className="todo-segments" role="group" aria-label={t("title")}>
-              {filters.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={filter === id}
-                  onClick={() => change(id)}
-                >
-                  {t(id)}
-                  <span>{id === "all" ? total : data?.counts[id]}</span>
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="todo-reload"
-              aria-label={t("refresh")}
-              disabled={query.isFetching}
-              onClick={() => void query.refetch()}
-            >
-              <RefreshCw size={16} aria-hidden />
-            </button>
-          </div>
-          {query.isError ? (
-            <p className="todo-notice" role="alert">
-              {t("error")}
-            </p>
-          ) : !data ? (
-            <p className="todo-notice" role="status">
-              {t("loading")}
-            </p>
+          {follow ? (
+            <RepairFollowUp
+              key={follow}
+              roomId={room.id}
+              token={token}
+              scope={["team", room.id, me.id, revision]}
+              replyId={follow}
+              back={() => selectFollow(undefined)}
+              select={selectFollow}
+              changed={() => void query.refetch()}
+              source={() => {
+                setOpen(false);
+                locateMessage(follow);
+              }}
+            />
           ) : (
             <>
-              <div className="todo-list" key={filter + offset}>
-                {data.items.map((item) => (
-                  <TodoRow
-                    key={item.source + item.id}
-                    item={item}
-                    open={() => {
-                      setOpen(false);
-                      locate(item);
-                    }}
-                  />
-                ))}
-              </div>
-              {!data.items.length && (
-                <p className="todo-notice" role="status">
-                  <CheckCheck size={24} aria-hidden />
-                  {t(total ? "empty" : "clear")}
-                </p>
-              )}
-              {count !== undefined && (offset > 0 || count > TeamTodoPageSize) && (
-                <div className="todo-pages">
-                  <button
-                    aria-label={t("prev")}
-                    disabled={!offset}
-                    onClick={() => page(Math.max(0, offset - TeamTodoPageSize))}
-                  >
-                    <ChevronLeft size={16} />
-                  </button>
-                  {data.items.length > 0 &&
-                    t("page", { from: offset + 1, to: offset + data.items.length, count })}
-                  <button
-                    aria-label={t("next")}
-                    disabled={offset + TeamTodoPageSize >= count}
-                    onClick={() => page(offset + TeamTodoPageSize)}
-                  >
-                    <ChevronRight size={16} />
-                  </button>
+              <div className="todo-tools">
+                <div className="todo-segments" role="group" aria-label={t("title")}>
+                  {filters.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={filter === id}
+                      onClick={() => change(id)}
+                    >
+                      {t(id)}
+                      <span>{id === "all" ? total : data?.counts[id]}</span>
+                    </button>
+                  ))}
                 </div>
+                <button
+                  type="button"
+                  className="todo-reload"
+                  aria-label={t("refresh")}
+                  disabled={query.isFetching}
+                  onClick={() => void query.refetch()}
+                >
+                  <RefreshCw size={16} aria-hidden />
+                </button>
+              </div>
+              {query.isError ? (
+                <p className="todo-notice" role="alert">
+                  {t("error")}
+                </p>
+              ) : !data ? (
+                <p className="todo-notice" role="status">
+                  {t("loading")}
+                </p>
+              ) : (
+                <>
+                  <div className="todo-list" key={filter + offset}>
+                    {data.items.map((item) => (
+                      <div
+                        key={item.source + item.id}
+                        className={item.group === "unresolved" ? "rf-line" : undefined}
+                      >
+                        <TodoRow
+                          item={item}
+                          open={() => {
+                            setOpen(false);
+                            locate(item);
+                          }}
+                        />
+                        {item.group === "unresolved" && (
+                          <button className="rf-follow" onClick={() => selectFollow(item.id)}>
+                            {label("follow")}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  {!data.items.length && (
+                    <p className="todo-notice" role="status">
+                      <CheckCheck size={24} aria-hidden />
+                      {t(total ? "empty" : "clear")}
+                    </p>
+                  )}
+                  {count !== undefined && (offset > 0 || count > TeamTodoPageSize) && (
+                    <div className="todo-pages">
+                      <button
+                        aria-label={t("prev")}
+                        disabled={!offset}
+                        onClick={() => page(Math.max(0, offset - TeamTodoPageSize))}
+                      >
+                        <ChevronLeft size={16} />
+                      </button>
+                      {data.items.length > 0 &&
+                        t("page", { from: offset + 1, to: offset + data.items.length, count })}
+                      <button
+                        aria-label={t("next")}
+                        disabled={offset + TeamTodoPageSize >= count}
+                        onClick={() => page(offset + TeamTodoPageSize)}
+                      >
+                        <ChevronRight size={16} />
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
+              <button type="button" className="rf-history" onClick={() => selectFollow("history")}>
+                {label("history")} <ChevronRight size={14} />
+              </button>
             </>
           )}
         </Dialog>
