@@ -85,7 +85,14 @@ export async function runConversation(
         : [];
     const prompt = !connectors
       ? JSON.stringify({ modelId: model.model.id, question: input.question, history: [] })
-      : conversationPrompt(detail, connectors, input, model.model.id, knowledge?.text, handoffs);
+      : conversationPrompt(
+          detail,
+          connectors,
+          { ...input, history: plan.history },
+          model.model.id,
+          knowledge?.text,
+          handoffs,
+        );
     await validate();
     let tokens = 0;
     let reply: TeamConversationResult["reply"];
@@ -95,6 +102,12 @@ export async function runConversation(
           models: [quickAnswerModel(model, input.question) ?? model],
           systemPrompt:
             conversationInstructions +
+            (plan.continuity === "missing"
+              ? "\nThe subject is missing. Ask which topic to continue. Do not infer a project fact."
+              : "") +
+            (plan.continuity === "resumed"
+              ? "\nUse the earlier question only to identify the subject. Refer only to currently supplied evidence. If it is missing, say so."
+              : "") +
             (plan.route === "proposal"
               ? ""
               : "\nAnswer only. Do not emit a request or suggest an action was authorized.") +
@@ -129,6 +142,7 @@ export async function runConversation(
             routing: {
               route: plan.route === "proposal" && reply.kind === "answer" ? "analysis" : plan.route,
               hits: sources.length + handoffs.length,
+              ...(input.withContinuity && plan.continuity ? { continuity: plan.continuity } : {}),
               elapsedMs: Math.round(performance.now() - started),
               ...(tokens ? { tokens } : {}),
             },

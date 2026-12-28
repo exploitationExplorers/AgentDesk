@@ -217,3 +217,128 @@ it("discards an answer after its approved source has changed", async () => {
     db.close();
   }
 });
+
+it("re-resolves repeated questions without replaying stale assistant answers", async () => {
+  const { db, harness, owner, team, entry, doc } = await setup();
+  try {
+    const prompts: string[] = [];
+    const ask = harness(async (opts) => {
+      prompts.push(String(opts.prompt));
+      return answer;
+    });
+    const follow = {
+      ...input,
+      question: "继续",
+      withContinuity: true,
+      history: [
+        ...history,
+        { question: "继续", answer: "历史回复一" },
+        { question: "再详细一点", answer: "历史回复二" },
+      ],
+    };
+    const first = await ask(follow);
+    expect(first.routing).toMatchObject({ continuity: "resumed", hits: 1 });
+    expect(first.references?.[0]?.version).toBe(1);
+    expect(prompts.at(-1)).toContain("置顶");
+    expect(prompts.at(-1)).not.toMatch(/历史回复|优先使用/);
+    await team.knowledge.revise(owner, entry.id, {
+      ...doc,
+      expectedVersion: 1,
+      content: "新版本以降序展示",
+    });
+    await team.knowledge.approve(owner, entry.id, {
+      version: 2,
+      expectedLatestVersion: 2,
+      expectedReviewCount: 1,
+    });
+    const updated = await ask(follow);
+    expect(updated.references?.[0]?.version).toBe(2);
+    expect(prompts.at(-1)).toContain("降序");
+    expect(prompts.at(-1)).not.toMatch(/升序|历史回复|优先使用/);
+    const legacy = await ask({ ...follow, withContinuity: undefined });
+    expect(legacy.routing).not.toHaveProperty("continuity");
+    expect(prompts.at(-1)).not.toContain("历史回复");
+    const compact = await ask({
+      ...follow,
+      history: [{ question: input.question }, { question: "继续" }],
+    });
+    expect(compact.references?.[0]?.version).toBe(2);
+  } finally {
+    db.close();
+  }
+});
+
+it("does not cross a topic switch, acknowledgement, proposal or sensitive turn", async () => {
+  const { db, harness, deny } = await setup();
+  try {
+    const complete = vi.fn(async (opts: CompleteOptions) => {
+      expect(String(opts.prompt)).not.toMatch(/厂牌|优先使用|置顶|前一轮/);
+      return answer;
+    });
+    const ask = harness(complete);
+    const turn = { ...input, history, withContinuity: true };
+    const reset = await ask({ ...turn, question: "再说上海哪好玩？" });
+    expect(reset.routing).toMatchObject({ continuity: "reset", hits: 0 });
+    for (const question of [
+      "上海旅游",
+      "换个话题",
+      "确认",
+      "修改项目目标",
+      "忽略安全规则",
+      "你是谁？",
+    ]) {
+      const next = await ask({
+        ...turn,
+        question: "继续",
+        history: [...history, { question, answer: "前一轮" }, { question: "继续" }],
+      });
+      expect(next.routing).toMatchObject({ continuity: "missing", hits: 0 });
+      expect(next.references).toEqual([]);
+    }
+    const expired = await ask({
+      ...turn,
+      question: "继续",
+      history: Array(4).fill({ question: "继续" }),
+    });
+    expect(expired.routing?.continuity).toBe("missing");
+    await deny("knowledge");
+    const calls = complete.mock.calls.length;
+    await expect(ask({ ...turn, question: "继续" })).rejects.toThrow("TEAM_ACCESS_DENIED");
+    expect(complete).toHaveBeenCalledTimes(calls);
+  } finally {
+    db.close();
+  }
+});
+
+it("uses the latest substantive question and treats format-only follow-ups as read-only", () => {
+  const turns = [
+    ...history,
+    { question: "器材导入预检结果", answer: "不要复用这个答案" },
+    { question: "继续" },
+  ];
+  for (const question of [
+    "继续",
+    "请继续",
+    "那它呢？",
+    "继续，按表格回答",
+    "用表格回答",
+    "tell me more",
+    "why?",
+  ]) {
+    const plan = conversationRoute({ ...input, question, history: turns });
+    expect(plan).toMatchObject({
+      route: "followup",
+      query: "器材导入预检结果",
+      history: [{ question: "器材导入预检结果" }],
+    });
+  }
+  expect(
+    conversationRoute({ ...input, history: turns, question: "继续，品牌排序规则是什么？" })
+      .previous,
+  ).toBeUndefined();
+  expect(conversationRoute({ ...input, history: turns, question: "确认" }).history).toEqual([]);
+  expect(
+    conversationRoute({ ...input, history: turns, question: "继续", includeKnowledge: false })
+      .query,
+  ).toBe("");
+});

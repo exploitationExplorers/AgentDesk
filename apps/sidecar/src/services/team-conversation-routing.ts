@@ -38,18 +38,57 @@ export function recallQuery(question: string) {
   return text && /[?？]/u.test(question) ? text + (question.includes("？") ? "？" : "?") : text;
 }
 
+const acknowledgement = /^(?:确认|同意|照做|好的?|yes|confirm)[!！。.]?$/iu;
+const switchTopic =
+  /^(?:换个?话题|另一个问题|新话题|说点别的|new topic\b|change (?:the )?subject\b)/iu;
+const dependent =
+  /^(?:请)?(?:继续|接着|接着说|继续说|继续讲|展开说说|详细说说|再详细(?:点|一点)|还有呢|然后呢|为什么|怎么办|那(?:么)?(?:它|这个|那个|它们|这些)呢|(?:那|那么)?(?:具体|详细|风险|原因|依据|来源|下一步|第二个)呢|go on|continue|tell me more|why|what next)[?？!！。.]*$/iu;
+const relative =
+  /^(?:which\b|what about (?:it|them)\b|上一[条轮次]|刚才|(?:那|那么)?(?:它|这个|那个|它们|这些))/iu;
+
+function isContinuation(q: string) {
+  return (
+    dependent.test(q) ||
+    formatting.test(q) ||
+    (/^(?:请)?(?:继续|接着)[，,\s]/u.test(q) && !recallQuery(q) && !unrelated.test(q))
+  );
+}
+
+// A request can carry four turns. Never scan through a topic boundary or use a
+// previous assistant's answer as a search term, project fact or approval.
+function previousSubject(history: TeamConversationInput["history"]) {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const q = history[i]!.question.trim();
+    if (
+      !canRecallMemory(q) ||
+      isSimpleQuestion(q) ||
+      acknowledgement.test(q) ||
+      unrelated.test(q) ||
+      switchTopic.test(q) ||
+      (command.test(q) && !questionOrVeto.test(q))
+    )
+      return;
+    if (isContinuation(q)) continue;
+    const query = recallQuery(q);
+    return query ? { question: q, query } : undefined;
+  }
+}
+
 export function conversationRoute(input: TeamConversationInput) {
   const q = input.question.trim();
   const quick = isSimpleQuestion(q);
-  const follow = continuation.test(q) || /^好的?[。！!]?$/u.test(q);
-  const proposal = !follow && command.test(q) && !questionOrVeto.test(q);
-  const acknowledgement = /^(?:确认|同意|照做|好的?|yes|confirm)[!！。.]?$/iu.test(q);
-  const previous =
-    follow && !acknowledgement && !unrelated.test(q) ? input.history.at(-1)?.question : undefined;
-  const search = quick || acknowledgement || !input.includeKnowledge ? "" : recallQuery(q);
-  const fallback =
-    previous && input.includeKnowledge && canRecallMemory(q) ? recallQuery(previous) : undefined;
-  const query = search || fallback || "";
+  const ack = acknowledgement.test(q);
+  const safe = canRecallMemory(q);
+  const boundary = unrelated.test(q) || switchTopic.test(q);
+  const repeat = safe && !boundary && isContinuation(q);
+  const follow = continuation.test(q) || repeat || ack || relative.test(q);
+  const proposal = !follow && safe && command.test(q) && !questionOrVeto.test(q);
+  const subject =
+    input.includeKnowledge && safe && !boundary && !ack && (repeat || relative.test(q))
+      ? previousSubject(input.history)
+      : undefined;
+  const search = quick || ack || !input.includeKnowledge || repeat ? "" : recallQuery(q);
+  const query = search || subject?.query || "";
   const route: TeamConversationRouting["route"] = quick
     ? "quick"
     : follow
@@ -59,5 +98,26 @@ export function conversationRoute(input: TeamConversationInput) {
         : analysis.test(q) || !query
           ? "analysis"
           : "recall";
-  return { route, query, previous: search ? fallback : undefined };
+  const continuity: TeamConversationRouting["continuity"] = subject
+    ? "resumed"
+    : repeat && input.includeKnowledge
+      ? "missing"
+      : input.history.length && (boundary || quick)
+        ? "reset"
+        : undefined;
+  // With knowledge enabled every source must be selected again from current grants.
+  // Old clients can still send answer text; do not forward it to the model.
+  const history = subject
+    ? [{ question: subject.question }]
+    : input.includeKnowledge || boundary || quick || ack || !safe
+      ? []
+      : input.history.slice(
+          input.history.findLastIndex(
+            (turn) =>
+              unrelated.test(turn.question) ||
+              switchTopic.test(turn.question) ||
+              !canRecallMemory(turn.question),
+          ) + 1,
+        );
+  return { route, query, previous: search ? subject?.query : undefined, history, continuity };
 }
