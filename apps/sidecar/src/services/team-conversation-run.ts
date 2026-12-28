@@ -9,6 +9,7 @@ import {
 import {
   AppError,
   ErrorCode,
+  teamCan,
   TeamConversationReply,
   TeamConversationResult,
   type TeamConversationInput,
@@ -18,7 +19,7 @@ import {
 import { withAbort } from "./public-fetch";
 import type { TeamActor, TeamService } from "./team";
 import { conversationInstructions, conversationPrompt } from "./team-conversation";
-import { conversationRoute } from "./team-conversation-routing";
+import { conversationRoute, isContinuation } from "./team-conversation-routing";
 import { verifyCommandSources } from "./team-command-memory";
 import { approvedHandoffs } from "./team-memory";
 
@@ -33,6 +34,15 @@ export async function runConversation(
   started: number,
 ) {
   const plan = conversationRoute(input);
+  const track = input.withMemoryInsights && input.includeKnowledge;
+  if (track && !teamCan(detail.room, detail.me, "knowledge"))
+    throw new AppError(ErrorCode.Forbidden, "TEAM_ACCESS_DENIED");
+  const resume =
+    track &&
+    plan.continuity === "missing" &&
+    input.history.every((turn) => isContinuation(turn.question.trim()))
+      ? input.resumeTopicId
+      : undefined;
   const quick = plan.route === "quick";
   const policy = detail.room.access?.revision ?? 0;
   const revoked = new AbortController();
@@ -65,6 +75,13 @@ export async function runConversation(
   try {
     await validate();
     const connectors = quick ? undefined : await team.operations.list(actor);
+    const restored = resume
+      ? await team.knowledge.ledger.resume(actor, input.handoffEnvironment, policy, resume)
+      : undefined;
+    if (restored) {
+      plan.continuity = "resumed";
+      plan.history = [{ question: restored.references.map((ref) => ref.title).join(" · ") }];
+    }
     const knowledge = plan.query
       ? await withAbort(
           team.knowledge.contextForCommand(
@@ -77,7 +94,7 @@ export async function runConversation(
           ),
           deadline,
         )
-      : undefined;
+      : restored;
     sources = knowledge?.references ?? [];
     const handoffs =
       plan.query && input.handoffEnvironment
@@ -131,7 +148,22 @@ export async function runConversation(
       throw new AppError(ErrorCode.IntegrationFailed, "TEAM_CONVERSATION_FAILED");
     }
     await validate();
+    const elapsedMs = Math.round(performance.now() - started);
+    const memoryReceipt =
+      track && (plan.query || restored) && reply.kind === "answer"
+        ? await team.knowledge.ledger.record(
+            actor,
+            input.handoffEnvironment,
+            policy,
+            sources,
+            elapsedMs,
+            tokens,
+            deadline,
+          )
+        : undefined;
+    if (memoryReceipt) await validate();
     return TeamConversationResult.parse({
+      ...(memoryReceipt && { memoryReceipt }),
       reply,
       modelId: model.model.id,
       ...(input.includeKnowledge
@@ -143,7 +175,7 @@ export async function runConversation(
               route: plan.route === "proposal" && reply.kind === "answer" ? "analysis" : plan.route,
               hits: sources.length + handoffs.length,
               ...(input.withContinuity && plan.continuity ? { continuity: plan.continuity } : {}),
-              elapsedMs: Math.round(performance.now() - started),
+              elapsedMs,
               ...(tokens ? { tokens } : {}),
             },
           }

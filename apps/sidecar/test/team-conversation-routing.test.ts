@@ -342,3 +342,115 @@ it("uses the latest substantive question and treats format-only follow-ups as re
       .query,
   ).toBe("");
 });
+
+const measured = { ...input, withContinuity: true, withMemoryInsights: true };
+it("retains only a scoped source trail across ten turns, reopens it after login and refreshes versions", async () => {
+  const { db, team, owner, harness, entry, doc } = await setup();
+  try {
+    const prompts: string[] = [];
+    const ask = harness(async (options) => {
+      prompts.push(String(options.prompt));
+      return answer;
+    });
+    const history: { question: string; answer: string }[] = [];
+    let topic: string | undefined;
+    for (let i = 0; i < 10; i++) {
+      const question = i ? "继续" : input.question;
+      const result = await ask(
+        { ...measured, question, history: history.slice(-4), resumeTopicId: topic },
+        owner,
+      );
+      expect(result.references?.[0]?.version).toBe(1);
+      topic = result.memoryReceipt?.topicId;
+      expect(topic).toBeTruthy();
+      history.push({ question, answer: "old-value-119" });
+    }
+    expect(JSON.stringify(prompts)).not.toContain("old-value-119");
+    await team.knowledge.revise(owner, entry.id, {
+      ...doc,
+      content: "新规则按编号降序",
+      expectedVersion: 1,
+    });
+    await team.knowledge.approve(owner, entry.id, {
+      version: 2,
+      expectedLatestVersion: 2,
+      expectedReviewCount: 1,
+    });
+    const restarted = new TeamService(db.db);
+    const view = await restarted.knowledge.ledger.inspect(owner, {});
+    expect(view.stats).toMatchObject({ samples: 10, hits: 10, usageSamples: 0 });
+    expect(view.topics).toMatchObject([{ version: 2, changed: true }]);
+    expect(JSON.stringify(view)).not.toContain(input.question);
+    const result = await ask({ ...measured, question: "继续", resumeTopicId: topic }, owner);
+    expect(result.routing?.continuity).toBe("resumed");
+    expect(prompts.at(-1)).toContain("降序");
+    expect(prompts.at(-1)).not.toContain("升序");
+    const next = await ask(
+      {
+        ...measured,
+        question: "继续",
+        resumeTopicId: topic,
+        history: [{ question: "再说上海哪好玩？" }],
+      },
+      owner,
+    );
+    expect(next.references).toEqual([]);
+    expect(next.memoryReceipt).toBeUndefined();
+  } finally {
+    db.close();
+  }
+});
+
+it("rejects cross-member, cross-environment, agent and revoked access to saved topics", async () => {
+  const { db, team, owner, guest, deny, harness } = await setup();
+  try {
+    const ask = harness(async () => answer);
+    const topic = (await ask(measured, owner)).memoryReceipt!.topicId!;
+    const resume = { ...measured, question: "继续", resumeTopicId: topic };
+    expect((await ask({ ...resume, handoffEnvironment: "test" }, owner)).references).toEqual([]);
+    await expect(ask(resume, guest)).rejects.toThrow("TEAM_ACCESS_DENIED");
+    const ledger = team.knowledge.ledger;
+    await expect(ledger.inspect({ ...owner, kind: "agent" }, {})).rejects.toThrow(
+      "TEAM_ACCESS_DENIED",
+    );
+    await expect(ledger.inspect({ ...owner, deviceId: "bound" }, {})).rejects.toThrow(
+      "TEAM_ACCESS_DENIED",
+    );
+    await expect(
+      ledger.inspect(guest, { rating: { sampleId: topic, verdict: "correct" } }),
+    ).rejects.toThrow();
+    await deny("knowledge");
+    await expect(ledger.inspect(guest, {})).rejects.toThrow("TEAM_ACCESS_DENIED");
+    expect((await ledger.inspect(owner, {})).topics).toEqual([]);
+    expect((await ask(resume, owner)).references).toEqual([]);
+  } finally {
+    db.close();
+  }
+});
+
+it("aggregates only labeled retrievals, with idempotent corrections and no legacy collection", async () => {
+  const { db, team, owner, harness } = await setup();
+  try {
+    const ask = harness(async () => answer);
+    expect((await ask(input, owner)).memoryReceipt).toBeUndefined();
+    const hit = (await ask(measured, owner)).memoryReceipt!;
+    const miss = (await ask({ ...measured, question: "月球重力是多少？" }, owner)).memoryReceipt!;
+    const rate = (sampleId: string, verdict: string) =>
+      team.knowledge.ledger.inspect(owner, { rating: { sampleId, verdict } });
+    await rate(hit.sampleId, "wrong");
+    await rate(hit.sampleId, "wrong");
+    await rate(miss.sampleId, "missed");
+    await expect(rate(miss.sampleId, "correct")).rejects.toThrow();
+    const view = await rate(hit.sampleId, "correct");
+    expect(view.stats).toMatchObject({
+      samples: 2,
+      correct: 1,
+      wrong: 0,
+      missed: 1,
+      irrelevant: 0,
+    });
+    expect(view.stats.tokens).toBeUndefined();
+  } finally {
+    db.close();
+  }
+});

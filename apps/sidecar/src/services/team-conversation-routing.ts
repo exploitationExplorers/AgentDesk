@@ -46,7 +46,7 @@ const dependent =
 const relative =
   /^(?:which\b|what about (?:it|them)\b|上一[条轮次]|刚才|(?:那|那么)?(?:它|这个|那个|它们|这些))/iu;
 
-function isContinuation(q: string) {
+export function isContinuation(q: string) {
   return (
     dependent.test(q) ||
     formatting.test(q) ||
