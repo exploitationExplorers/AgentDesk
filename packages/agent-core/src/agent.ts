@@ -9,8 +9,8 @@ import {
 } from "@mariozechner/pi-ai";
 import type { AgentName, AgentStreamEvent, ToolCallRecord } from "@agentdesk/shared";
 import { OrderedEventSink } from "./event-sink";
-import type { ResolvedModel } from "./llm";
-import { DEFAULT_CONTEXT_WINDOW } from "./llm";
+import { DEFAULT_CONTEXT_WINDOW, type ResolvedModel } from "./llm";
+import { modelForTurn } from "./deepseek-thinking";
 import {
   estimateMessageTokens,
   estimateTokens,
@@ -147,7 +147,7 @@ async function readModelAttempt(
   };
   refresh();
   const consume = async () => {
-    const events = streamSimple(candidate.model, context, {
+    const events = streamSimple(modelForTurn(candidate, context), context, {
       apiKey: candidate.apiKey,
       signal: controller.signal,
       maxTokens: candidate.model.maxTokens,
