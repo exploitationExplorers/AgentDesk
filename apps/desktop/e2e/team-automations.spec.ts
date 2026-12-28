@@ -205,6 +205,24 @@ async function answerFromLesson(request: APIRequestContext, owner: TeamSession) 
     await expect(page.locator(".rf-diff mark").first()).toBeVisible();
     await step("验收并关闭");
     await expect(page.locator(".rf-memory")).toContainText("待办已关闭");
+    await page.getByText("沉淀为项目经验", { exact: true }).click();
+    await page
+      .locator(".rf-memory textarea")
+      .fill("预检 2 行器材，确认重量按盎司、长度按英寸核对。");
+    await step("提交记忆审核");
+    const link = page.locator(".repair-flow .mr-card");
+    await expect(link).toContainText("待独立复核", { timeout: 12000 });
+    await link.click();
+    const review = page.locator(".repair-flow .mr-panel");
+    await expect(review.locator("mark").first()).toBeVisible();
+    await expect(review.getByRole("button", { name: "批准入库" })).toHaveCount(0);
+    await expect(button("驳回草稿")).toBeDisabled();
+    await review.locator("textarea").fill("先核对资料来源");
+    await button("驳回草稿").click();
+    await page.locator(".mr-confirm .mr-primary").click();
+    await expect(page.locator(".mr-summary")).toContainText("已驳回");
+    await page.locator(".repair-flow .mr-back").click();
+    await expect(link).toContainText("已驳回");
     await button("返回待办").click();
     await expect(page.locator(".todo-segments").getByText("未解决")).toContainText("0");
     await button("跟进记录").click();
@@ -468,7 +486,7 @@ test("owner inspects a real archive, reviews it and signs the SOP receipt in pro
       roomId: owner.room.id,
       entryId: lesson.entryId,
       expectedVersion: 2,
-      expectedSequence: 2,
+      expectedSequence: 4,
       action: "withdraw",
       requestId: crypto.randomUUID(),
       reason: "Superseded inspection checklist",
