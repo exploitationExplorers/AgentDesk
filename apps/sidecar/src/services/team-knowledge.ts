@@ -46,7 +46,7 @@ export class TeamKnowledge {
     private readonly documents: TeamDocuments,
     private readonly authorize: ReturnType<typeof knowledgeAccess>,
     private readonly wakeChat: (roomId: string) => void,
-    private readonly index?: TeamMemoryIndex,
+    readonly index?: TeamMemoryIndex,
   ) {
     this.atlas = new TeamAtlasService(business, documents, authorize);
   }
@@ -316,7 +316,7 @@ export class TeamKnowledge {
   }
 
   private forRoom(id: string, includeSop = false) {
-    return roomKnowledge(this.business, this.documents, id, includeSop);
+    return roomKnowledge(this.business, this.documents, id, includeSop, this.index);
   }
   sopLessons(id: string) {
     return new SopLessons(this.forRoom(id, true), this.documents("team_sop_decisions:" + id));

@@ -1,3 +1,4 @@
+import { Client } from "pg";
 import { TeamReminderQueue, TeamTaskDeadline } from "@agentdesk/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { openDatabase } from "../src/db/client";
@@ -362,4 +363,123 @@ it.runIf(process.env.AGENTDESK_TEST_MEMORY_PG)(
       await index.close();
     }
   },
+);
+
+it.runIf(process.env.AGENTDESK_TEST_MEMORY_PG)(
+  "prunes obsolete passages without resurrecting old fills or losing a reviewed rollback",
+  async () => {
+    const url = process.env.AGENTDESK_TEST_MEMORY_PG!;
+    const index = new PostgresTeamMemoryIndex(url);
+    const client = new Client({ connectionString: url });
+    const { team, database, actor, entry, approve } = await fixture(index);
+    try {
+      await index.initialize();
+      await client.connect();
+      const keys = async () =>
+        (
+          await client.query<{ revision_key: string }>(
+            "SELECT revision_key FROM agentdesk_reviewed_memory WHERE room_id=$1 AND entry_id=$2",
+            [actor.roomId, entry.id],
+          )
+        ).rows.map((r) => r.revision_key);
+      const original = await approve(1);
+      const rank = async (item: typeof original) =>
+        index.rank(
+          actor.roomId,
+          [item],
+          item.revisions.find((r) => r.version === item.approvedVersion)!.content,
+        );
+      await rank(original);
+      expect(await keys()).toHaveLength(1);
+      await team.knowledge.revise(actor, entry.id, {
+        title: "Revised",
+        source: "manual.md",
+        content: "New inspection rule",
+        expectedVersion: 1,
+      });
+      const revised = await approve(2);
+      await expect.poll(keys).toHaveLength(0);
+      await rank(revised);
+      expect((await rank(original)).size).toBe(0);
+      expect(await keys()).toEqual([entry.id + ":2:p1:0"]);
+      const rollback = await team.knowledge.approve(actor, entry.id, {
+        version: 1,
+        expectedLatestVersion: 2,
+        expectedReviewCount: 2,
+      });
+      await rank(rollback);
+      expect(await keys()).toEqual([entry.id + ":1:p1:0"]);
+      await index.reconcile({
+        ...rollback,
+        approvedVersion: null,
+        withdrawnAt: new Date().toISOString(),
+      });
+      expect((await rank(rollback)).size).toBe(0);
+      expect(await keys()).toEqual([]);
+    } finally {
+      database.close();
+      await client.end();
+      await index.close();
+    }
+  },
+);
+
+it.runIf(process.env.AGENTDESK_TEST_MEMORY_PG && process.env.AGENTDESK_TEST_BGE_URL)(
+  "recalls Chinese billiards paraphrases and abstains on unrelated questions",
+  async () => {
+    const index = new PostgresTeamMemoryIndex(process.env.AGENTDESK_TEST_MEMORY_PG!, {
+      ollamaBaseUrl: process.env.AGENTDESK_TEST_BGE_URL,
+      ollamaModel: "quentinz/bge-small-zh-v1.5:latest",
+    });
+    const { team, actor, database } = await fixture(index);
+    try {
+      await index.initialize();
+      const examples = [
+        [
+          "器材导入",
+          "台球用品表格入库前已核对14行，检查重复编号和公式，核验重量。",
+          "球具批量上传共验过几条？",
+        ],
+        [
+          "品牌展示顺序",
+          "置顶由序号升序决定，若编号相同则按创建时间排序。",
+          "品牌列表谁会显示在第一位？",
+        ],
+        ["约球列表", "城市切换后重置分页，保留已选日期。", "改城市后约球日期会丢吗？"],
+      ] as const;
+      for (const [title, content] of examples) {
+        const row = await team.knowledge.create(actor, { title, content, source: title + ".md" });
+        await team.knowledge.approve(actor, row.id, {
+          version: 1,
+          expectedLatestVersion: 1,
+          expectedReviewCount: 0,
+        });
+      }
+      const entries = (await team.knowledge.list(actor)).filter((e) => e.approvedVersion);
+      for (const [title, , query] of [
+        ...examples,
+        ["器材导入", "", "球杆清单预检了多少条记录？"],
+        ["约球列表", "", "换地区时比赛日还在吗？"],
+      ] as const) {
+        const matches = await index.rank(actor.roomId, entries, query);
+        expect([...matches.keys()]).toEqual([
+          entries.find((e) => e.revisions[0]?.title === title)?.id,
+        ]);
+      }
+      for (const query of [
+        "今天的天气怎么样？",
+        "我想吃披萨",
+        "你是谁",
+        "台球杆要多少钱？",
+        "球杆在哪里买？",
+        "今晚的球局要多少钱？",
+        "哪个城市最适合打球？",
+      ])
+        expect((await index.rank(actor.roomId, entries, query)).size).toBe(0);
+    } finally {
+      database.close();
+      await index.close();
+    }
+  },
+  20000,
 );

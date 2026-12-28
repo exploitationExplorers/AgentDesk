@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 import { z } from "zod";
 import type { ProjectKnowledgeEntry } from "@agentdesk/shared";
 import { canRecallMemory } from "./memory-safety";
@@ -13,6 +13,7 @@ export interface TeamMemoryMatch {
 }
 
 export interface TeamMemoryIndex {
+  reconcile?(entry: ProjectKnowledgeEntry): Promise<void>;
   rank(
     roomId: string,
     entries: readonly ProjectKnowledgeEntry[],
@@ -51,11 +52,61 @@ export class PostgresTeamMemoryIndex implements TeamMemoryIndex {
       embedding vector NOT NULL, indexed_at timestamptz NOT NULL DEFAULT now(),
       PRIMARY KEY(room_id,revision_key,provider)
     )`);
+    await this.pool.query(`CREATE TABLE IF NOT EXISTS agentdesk_memory_heads (
+      room_id text NOT NULL, entry_id text NOT NULL, generation bigint NOT NULL,
+      PRIMARY KEY(room_id,entry_id)
+    )`);
+  }
+
+  async reconcile(entry: ProjectKnowledgeEntry) {
+    await this.withCurrentEntries([entry]);
+  }
+
+  // Review order, not version number, allows an explicit rollback. Serialize cache fills
+  // with invalidation so an embedding that finishes after withdrawal cannot restore a row.
+  private async withCurrentEntries(
+    entries: readonly ProjectKnowledgeEntry[],
+    write?: (client: PoolClient) => Promise<unknown>,
+  ) {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      for (const entry of [...entries].sort((a, b) => a.id.localeCompare(b.id))) {
+        const generation = entry.reviews.length * 2 + Number(!!entry.withdrawnAt);
+        const head = await client.query(
+          `INSERT INTO agentdesk_memory_heads(room_id,entry_id,generation)
+          VALUES($1,$2,$3) ON CONFLICT(room_id,entry_id) DO UPDATE SET generation=excluded.generation
+          WHERE agentdesk_memory_heads.generation <= excluded.generation`,
+          [entry.projectId, entry.id, generation],
+        );
+        if (!head.rowCount) {
+          await client.query("ROLLBACK");
+          return false;
+        }
+        await client.query(
+          `DELETE FROM agentdesk_reviewed_memory WHERE room_id=$1 AND entry_id=$2
+          AND ($3::text IS NULL OR NOT starts_with(revision_key,$3))`,
+          [
+            entry.projectId,
+            entry.id,
+            entry.withdrawnAt || !entry.approvedVersion ? null : revisionKey(entry) + ":p1:",
+          ],
+        );
+      }
+      await write?.(client);
+      await client.query("COMMIT");
+      return true;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async rank(roomId: string, entries: readonly ProjectKnowledgeEntry[], query: string) {
     const documents = entries.flatMap((entry) => {
-      if (entry.projectId !== roomId) return [];
+      if (entry.projectId !== roomId || entry.withdrawnAt) return [];
       const revision = entry.revisions.find((item) => item.version === entry.approvedVersion);
       if (!revision) return [];
       const text = `${revision.title}\n${revision.content}`;
@@ -66,6 +117,7 @@ export class PostgresTeamMemoryIndex implements TeamMemoryIndex {
       const tail = sections.pop();
       if (tail) sections.splice(1, 0, tail);
       return sections.map(({ text, start }, round) => ({
+        entry,
         round,
         id: entry.id,
         key: `${revisionKey(entry)}:p1:${start}`,
@@ -98,22 +150,26 @@ export class PostgresTeamMemoryIndex implements TeamMemoryIndex {
     if (!vectors || !vector || !vector.some(Boolean)) return scores;
     if (pending.length) {
       // Insert a batch atomically. Never store or reconstruct source content from the index.
-      await this.pool.query(
-        `INSERT INTO agentdesk_reviewed_memory(room_id,revision_key,entry_id,provider,digest,terms,embedding)
+      const changed = [...new Set(pending.map((doc) => doc.entry))];
+      const current = await this.withCurrentEntries(changed, (client) =>
+        client.query(
+          `INSERT INTO agentdesk_reviewed_memory(room_id,revision_key,entry_id,provider,digest,terms,embedding)
           SELECT $1,part.key,part.id,$2,part.digest,to_tsvector('simple',part.body),part.vec::vector
           FROM unnest($3::text[], $4::text[], $5::text[], $6::text[], $7::text[]) AS part(key,id,digest,body,vec)
           ON CONFLICT(room_id,revision_key,provider) DO UPDATE SET digest=excluded.digest,terms=excluded.terms,
             embedding=excluded.embedding,indexed_at=now()`,
-        [
-          roomId,
-          provider,
-          pending.map((item) => item.key),
-          pending.map((item) => item.id),
-          pending.map((item) => item.digest),
-          pending.map((item) => item.text),
-          vectors.slice(1).map((value) => JSON.stringify([...value])),
-        ],
+          [
+            roomId,
+            provider,
+            pending.map((item) => item.key),
+            pending.map((item) => item.id),
+            pending.map((item) => item.digest),
+            pending.map((item) => item.text),
+            vectors.slice(1).map((value) => JSON.stringify([...value])),
+          ],
+        ),
       );
+      if (!current) return scores;
     }
     const result = await this.pool.query(
       `SELECT * FROM (SELECT DISTINCT ON (m.entry_id) m.entry_id,m.revision_key,
@@ -133,9 +189,19 @@ export class PostgresTeamMemoryIndex implements TeamMemoryIndex {
       ],
     );
     const locations = new Map(documents.map((item) => [item.key, item]));
-    for (const row of result.rows) {
+    // Only relax the cutoff for a clear winner on the evaluated Chinese encoder.
+    // An isolated document cannot establish a margin against a runner-up.
+    const runnerUp = hitSchema.safeParse(result.rows[1]);
+    for (const [position, row] of result.rows.entries()) {
       const hit = hitSchema.safeParse(row);
-      if (!hit.success || hit.data.score < (model ? 0.6 : 0.42)) continue;
+      if (!hit.success) continue;
+      const distinct =
+        position === 0 &&
+        model === "quentinz/bge-small-zh-v1.5:latest" &&
+        runnerUp.success &&
+        hit.data.score >= 0.57 &&
+        hit.data.score - runnerUp.data.score >= 0.08;
+      if (!distinct && hit.data.score < (model ? 0.6 : 0.42)) continue;
       const passage = locations.get(hit.data.revision_key);
       if (passage && passage.id === hit.data.entry_id)
         scores.set(passage.id, { score: hit.data.score, offset: passage.start });

@@ -1,3 +1,4 @@
+import type { TeamMemoryIndex } from "./team-memory-index";
 import {
   AppError,
   ErrorCode,
@@ -54,13 +55,36 @@ export function roomKnowledge(
   documents: TeamDocuments,
   roomId: string,
   withSop = false,
+  index?: TeamMemoryIndex,
 ) {
   const entries = documents<ProjectKnowledgeEntry>(`team_knowledge:${roomId}`);
+  const scoped = withSop ? entries : ordinary(entries);
+  const reconcile = index?.reconcile?.bind(index);
+  const tracked: Entries = {
+    get: scoped.get.bind(scoped),
+    list: scoped.list.bind(scoped),
+    put: scoped.put.bind(scoped),
+    delete: scoped.delete.bind(scoped),
+    update: async (id, change) => {
+      const result = await scoped.update(id, (entry) => {
+        const next = change(entry);
+        if (
+          reconcile &&
+          (next.reviews.length !== entry.reviews.length || next.withdrawnAt !== entry.withdrawnAt)
+        )
+          business.afterCommit(() => {
+            void reconcile(next).catch(() => console.warn("[memory] Index maintenance deferred"));
+          });
+        return next;
+      });
+      return result;
+    },
+  };
   return new ProjectKnowledgeService(
     async (projectId) => {
       if (projectId !== roomId) throw new AppError(ErrorCode.NotFound, "Team project not found");
     },
-    withSop ? entries : ordinary(entries),
+    reconcile ? tracked : scoped,
     { transaction: (action) => business.transaction(action).immediate() },
     documents(`team_knowledge_conflicts:${roomId}`),
   );
