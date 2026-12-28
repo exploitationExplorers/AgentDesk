@@ -1,3 +1,4 @@
+import { rankChat, type ChatRanking } from "./team-chat-ranking";
 import { changeListener, requireListener, touchListener } from "./team-chat-presence";
 import type { BusinessDatabase } from "../db/business-database";
 import {
@@ -117,21 +118,42 @@ export class TeamChatInbox {
     actor: TeamActor,
     create: (record: RoomRecord, member: TeamMember) => ReturnType<typeof postTeamMessage>,
     briefId?: string,
+    ranking?: ChatRanking,
   ) {
     return this.business
       .transaction(async () => {
         const { record, me } = await this.access(actor);
         const { message, created } = create(record, me);
         if (!created) return message;
-        await new ChatKnowledge(record, this.knowledge).beforeSave(message, actor, briefId);
+        await new ChatKnowledge(record, this.knowledge).beforeSave(
+          message,
+          actor,
+          briefId,
+          ranking,
+        );
         await this.save(record);
         this.business.afterCommit(() => this.notify(record.id));
         return message;
       })
       .immediate();
   }
-  post(actor: TeamActor, input: TeamMessageInput, taskId?: string, briefId?: string) {
-    return this.publish(actor, (record) => postTeamMessage(record, actor, input, taskId), briefId);
+  async post(actor: TeamActor, input: TeamMessageInput, taskId?: string, briefId?: string) {
+    const ranking =
+      taskId || briefId || input.knowledgeMode !== "summary" || !this.knowledge.index
+        ? undefined
+        : await rankChat(
+            this.business,
+            async () => (await this.access(actor)).record,
+            this.knowledge,
+            actor,
+            input,
+          );
+    return this.publish(
+      actor,
+      (record) => postTeamMessage(record, actor, input, taskId),
+      briefId,
+      ranking,
+    );
   }
   reply(actor: TeamActor, raw: unknown) {
     return this.publish(actor, (record, member) => replyTeamInbox(record, member, actor, raw));

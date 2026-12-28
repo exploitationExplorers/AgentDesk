@@ -1,3 +1,5 @@
+import { knowledgeTerms } from "./knowledge-terms";
+import type { ChatRanking } from "./team-chat-ranking";
 import {
   AppError,
   ErrorCode,
@@ -107,12 +109,11 @@ export function validateKnowledgePost(
     closed();
 }
 
-const segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
 const diff = /^(?:diff --git |@@ -\d+|--- (?:a\/|\/dev\/null)|\+\+\+ b\/)/m;
 // Team credentials are 32 random bytes encoded as unpadded base64url. Check the
 // whole revision before clipping a passage, including unlabeled credential lines.
-const opaqueCode = /(?:^|[^\w-])[\w-]{43}(?![\w-])/;
-function materials(entries: ProjectKnowledgeEntry[], roomId: string) {
+export const opaqueCode = /(?:^|[^\w-])[\w-]{43}(?![\w-])/;
+export function materials(entries: ProjectKnowledgeEntry[], roomId: string) {
   return entries.flatMap((entry) => {
     const rev = entry.revisions.find((r) => r.version === entry.approvedVersion);
     if (
@@ -128,16 +129,7 @@ function materials(entries: ProjectKnowledgeEntry[], roomId: string) {
     return [{ entryId: entry.id, reviewCount: entry.reviews.length, ...rev }];
   });
 }
-type Material = ReturnType<typeof materials>[number];
-function terms(text: string) {
-  return [
-    ...new Set(
-      Array.from(segmenter.segment(text.toLowerCase()))
-        .filter((s) => s.isWordLike)
-        .map((s) => s.segment),
-    ),
-  ].slice(0, 32);
-}
+type Material = ReturnType<typeof materials>[number] & { offset?: number };
 function rank(item: Material, query: string[], summary: boolean) {
   const title = item.title.toLowerCase();
   const content = summary ? item.content.toLowerCase() : "";
@@ -149,14 +141,20 @@ function project(message: TeamMessage, items: Material[]): TeamInboxKnowledge | 
   if (message.knowledgeMode === "index")
     return { mode: "index", items: items.map(({ title, version }) => ({ title, version })) };
   if (message.knowledgeMode !== "summary") return;
-  const query = terms(message.content);
-  const summaries = items.map(({ title, version, content }) => {
+  const query = knowledgeTerms(message.content, 32);
+  const summaries = items.map(({ title, version, content, offset }) => {
     const lower = content.toLowerCase();
     const hit = Math.min(...query.map((t) => lower.indexOf(t)).filter((i) => i >= 0));
-    const start = Number.isFinite(hit)
-      ? Math.max(0, Math.min(hit - 100, content.length - TeamChatExcerptLimit))
-      : 0;
-    const excerpt = content.slice(start, start + TeamChatExcerptLimit).trim();
+    let start =
+      offset ??
+      (Number.isFinite(hit)
+        ? Math.max(0, Math.min(hit - 100, content.length - TeamChatExcerptLimit))
+        : 0);
+    if (start > 0 && /[\uDC00-\uDFFF]/u.test(content.charAt(start))) start--;
+    const excerpt = content
+      .slice(start, start + TeamChatExcerptLimit)
+      .replace(/[\uD800-\uDBFF]$/u, "")
+      .trim();
     return { title, version, excerpt, truncated: excerpt.length < content.length };
   });
   if (summaries.some((s) => !s.excerpt || teamExecutionText(s.excerpt) !== s.excerpt)) return;
@@ -202,18 +200,33 @@ export class ChatKnowledge {
       },
     ];
   }
-  async beforeSave(message: TeamMessage, actor: TeamActor, briefId?: string) {
+  async beforeSave(
+    message: TeamMessage,
+    actor: TeamActor,
+    briefId?: string,
+    ranking?: ChatRanking,
+  ) {
     if (message.knowledgeMode) {
       const id = message.mentionConnectionIds?.[0];
       if (!id || !allowedChatKnowledge(this.record, message, id))
         throw new AppError(ErrorCode.Forbidden, "TEAM_CHAT_KNOWLEDGE_DENIED");
-      const query = terms(message.content);
+      if (ranking && ranking.policy !== (this.record.room.access?.revision ?? 0)) closed();
+      const query = knowledgeTerms(message.content, 32);
       const summary = message.knowledgeMode === "summary";
       const ranked = (await this.load())
         .filter(
           (item) => !briefId || (item.entryId === briefId && item.source.startsWith("atlas/test/")),
         )
-        .map((item) => ({ item, score: rank(item, query, summary) }))
+        .map((item): { item: Material; score: number } => {
+          const score = rank(item, query, summary);
+          const hit = ranking?.hits.get(item.entryId);
+          if (!hit || hit.version !== item.version || hit.reviewCount !== item.reviewCount)
+            return { item, score };
+          return {
+            item: { ...item, offset: hit.offset },
+            score: score + 2 * Math.min(1, hit.score),
+          };
+        })
         .filter((x) => briefId || !summary || x.score > 0)
         .sort((a, b) => b.score - a.score || a.item.entryId.localeCompare(b.item.entryId))
         .slice(0, TeamChatKnowledgeLimit)
@@ -221,7 +234,8 @@ export class ChatKnowledge {
       if (!project(message, ranked))
         throw new AppError(ErrorCode.Conflict, "TEAM_CHAT_KNOWLEDGE_EMPTY");
       (this.record.chatKnowledge ??= {})[message.id] = ranked.map(
-        ({ entryId, version, reviewCount }) => ({
+        ({ entryId, version, reviewCount, offset }) => ({
+          ...(offset === undefined ? {} : { offset }),
           entryId,
           version,
           reviewCount,
@@ -253,7 +267,7 @@ export class ChatKnowledge {
           e.reviewCount === pin.reviewCount,
       );
       if (!revision) return;
-      items.push(revision);
+      items.push({ ...revision, offset: pin.offset });
     }
     return project(message, items);
   }

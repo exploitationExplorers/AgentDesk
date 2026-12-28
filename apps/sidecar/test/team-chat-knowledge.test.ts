@@ -1,3 +1,4 @@
+import type { TeamMemoryIndex } from "../src/services/team-memory-index";
 import { randomUUID } from "node:crypto";
 import { TeamInboxPage, TeamChatKnowledgeHeader, TeamInboxKnowledge } from "@agentdesk/shared";
 import { afterEach, expect, it, vi } from "vite-plus/test";
@@ -11,9 +12,9 @@ afterEach(() => {
   db.close();
 });
 
-async function setup() {
+async function setup(index?: TeamMemoryIndex) {
   db = openDatabase(":memory:");
-  const service = new TeamService(db.db);
+  const service = new TeamService(db.db, undefined, undefined, undefined, undefined, index);
   const room = async () =>
     service.authenticate(
       (await service.create({ name: "Release", goal: "Share", ownerName: "Lin" })).token,
@@ -304,4 +305,102 @@ it("rechecks knowledge grants when the same listener retries a lost inbox respon
   const recovered = await read();
   expect(recovered.messages).toEqual([]);
   expect(recovered.after).toBe(message.seq);
+});
+
+it("pins only the reviewed matching passage and skips replays, other audiences and drafts", async () => {
+  const rank = vi.fn<TeamMemoryIndex["rank"]>(
+    async (_, entries) => new Map([[entries[0]!.id, { score: 0.84, offset: 600 }]]),
+  );
+  const { service, owner, foreign, first, second, input, send, add } = await setup({ rank });
+  const entry = await add("说明。".repeat(200) + "导入前检查编号是否重复。");
+  await service.knowledge.revise(owner, entry.id, {
+    title: "Draft",
+    source: "next.md",
+    content: "Never share",
+    expectedVersion: 1,
+  });
+  await add("Patch", "leak.diff");
+  await add("Unreviewed", undefined, owner, false);
+  await add("Foreign", undefined, foreign);
+  await add("Sample " + "q".repeat(43));
+  await send({ knowledgeMode: "index" });
+  expect(rank).not.toHaveBeenCalled();
+  await first.read();
+  const query = { ...input, content: "球具批量上传注意事项？" };
+  const posted = await send(query);
+  expect((await send(query)).id).toBe(posted.id);
+  expect(rank).toHaveBeenCalledTimes(1);
+  const candidates = rank.mock.calls[0]![1];
+  expect(candidates.map((e) => e.id)).toEqual([entry.id]);
+  expect(candidates[0]?.revisions).toHaveLength(1);
+  expect(await second.read()).toEqual([]);
+  const messages = await first.read();
+  expect(messages.find((m) => m.id === posted.id)?.knowledge?.items).toEqual([
+    { title: "Orchid", version: 1, excerpt: "导入前检查编号是否重复。", truncated: true },
+  ]);
+  expect(JSON.stringify(await service.detail(owner))).not.toContain("导入前检查");
+});
+
+it("rechecks grants after ranking, including revoke then regrant, outside the write lock", async () => {
+  const rank = vi.fn<TeamMemoryIndex["rank"]>();
+  const { third, send, grant, add } = await setup({ rank });
+  const entry = await add("Approved release");
+  const request = () => send({ mentionConnectionIds: [third.id] });
+  await grant("deny", 0);
+  await expect(request()).rejects.toThrow();
+  expect(rank).not.toHaveBeenCalled();
+  await grant("allow", 1);
+  rank.mockImplementationOnce(async () => {
+    await grant("deny", 2);
+    await grant("allow", 3);
+    return new Map([[entry.id, { score: 1, offset: 0 }]]);
+  });
+  await expect(request()).rejects.toThrow("TEAM_CHAT_KNOWLEDGE_CLOSED");
+  expect(await third.read()).toEqual([]);
+});
+
+it("discards superseded matches and falls back to keywords only when the index fails", async () => {
+  const rank = vi.fn<TeamMemoryIndex["rank"]>();
+  const { service, owner, add, send, first } = await setup({ rank });
+  const entry = await add("Approved release");
+  rank.mockImplementationOnce(async () => {
+    await service.knowledge.revise(owner, entry.id, {
+      title: "Orchid",
+      source: "next.md",
+      content: "Replacement",
+      expectedVersion: 1,
+    });
+    await service.knowledge.approve(owner, entry.id, {
+      version: 2,
+      expectedLatestVersion: 2,
+      expectedReviewCount: 1,
+    });
+    return new Map([[entry.id, { score: 1, offset: 0 }]]);
+  });
+  await expect(send({ content: "球具" })).rejects.toThrow("TEAM_CHAT_KNOWLEDGE_EMPTY");
+  rank.mockRejectedValue(new Error("unavailable"));
+  await send();
+  expect((await first.read())[0]?.knowledge?.items).toMatchObject([
+    { version: 2, excerpt: "Replacement" },
+  ]);
+});
+
+it("does not send other billiards policies just because the question contains a single shared character", async () => {
+  const rank = vi.fn<TeamMemoryIndex["rank"]>();
+  const { first, add, send } = await setup({ rank });
+  const target = await add(
+    "台球用品表格入库前已核对14行。",
+    undefined,
+    undefined,
+    true,
+    "器材导入",
+  );
+  await add("城市切换后重置分页。", undefined, undefined, true, "约球列表");
+  rank.mockResolvedValueOnce(new Map([[target.id, { score: 0.62, offset: 0 }]]));
+  await send({ content: "球具批量上传共验过几条？" });
+  expect((await first.read())[0]?.knowledge?.items.map((item) => item.title)).toEqual(["器材导入"]);
+  rank.mockResolvedValueOnce(new Map());
+  await expect(send({ content: "今晚的球局要多少钱？" })).rejects.toThrow(
+    "TEAM_CHAT_KNOWLEDGE_EMPTY",
+  );
 });

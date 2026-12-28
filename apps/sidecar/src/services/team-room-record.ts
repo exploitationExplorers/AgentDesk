@@ -52,6 +52,7 @@ export type RoomRecord = {
       entryId: string;
       version: number;
       reviewCount: number;
+      offset?: number;
       repair?: { source: string; round: number; stage: "draft" | "review" };
       dispatch?: true;
       recallRevision?: number;
