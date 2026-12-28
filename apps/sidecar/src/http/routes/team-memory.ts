@@ -124,6 +124,9 @@ export function teamMemoryRoutes(service: TeamService) {
   app.post("/memory/experience/review", async (c) =>
     c.json(await service.knowledge.reviewExperience(c.get("actor"), await c.req.json())),
   );
+  app.post("/memory/insights", async (c) =>
+    c.json(await service.knowledge.ledger.inspect(c.get("actor"), await c.req.json())),
+  );
   app.post("/memory/recall", async (c) => {
     const actor = c.get("actor");
     const input = TeamMemoryRecallInput.parse(await c.req.json());

@@ -92,6 +92,7 @@ export function formatProjectKnowledgeContext(
   conflicts: readonly ProjectKnowledgeConflict[],
   memoryScores?: ReadonlyMap<string, number>,
   passageOffsets?: ReadonlyMap<string, number>,
+  order: "ranked" | "pinned" = "ranked",
 ): ProjectKnowledgeContext | undefined {
   const queryTerms = knowledgeTerms(query, 64);
   const now = Date.now();
@@ -101,7 +102,7 @@ export function formatProjectKnowledgeContext(
       return reviewDueAt && Date.parse(reviewDueAt) <= now ? [entry.id] : [];
     }),
   );
-  const candidates = entries.flatMap((entry) => {
+  const candidates = entries.flatMap((entry, index) => {
     const revision = entry.revisions.find((item) => item.version === entry.approvedVersion);
     return revision
       ? [
@@ -109,13 +110,22 @@ export function formatProjectKnowledgeContext(
             entryId: entry.id,
             projectId: entry.projectId,
             revision,
-            score: relevance(revision, queryTerms) + (memoryScores?.get(entry.id) ?? 0),
+            score:
+              order === "pinned"
+                ? entries.length - index
+                : relevance(revision, queryTerms) + (memoryScores?.get(entry.id) ?? 0),
+            reviewedAt: memoryScores
+              ? Date.parse(currentProjectKnowledgeReview(entry)?.reviewedAt ?? "") || 0
+              : 0,
           },
         ]
       : [];
   });
   candidates.sort(
-    (left, right) => right.score - left.score || left.entryId.localeCompare(right.entryId),
+    (left, right) =>
+      right.score - left.score ||
+      right.reviewedAt - left.reviewedAt ||
+      left.entryId.localeCompare(right.entryId),
   );
   const sections: string[] = [];
   const references: ProjectKnowledgeReference[] = [];

@@ -41,7 +41,7 @@ export function selectReviewedMemory(
     ),
   );
   const eligible = entries.filter((entry) => {
-    if (entry.projectId !== roomId || blocked.has(entry.id)) return false;
+    if (entry.projectId !== roomId || entry.withdrawnAt || blocked.has(entry.id)) return false;
     const review = currentProjectKnowledgeReview(entry);
     if (!review || (review.reviewDueAt && Date.parse(review.reviewDueAt) <= at)) return false;
     const revision = entry.revisions.find((item) => item.version === review.version);
@@ -81,7 +81,7 @@ export function reviewedContext(
         (entry) => entry.id === item.id && entry.approvedVersion === item.approvedVersion,
       )
     ) {
-      currentScores.set(item.id, match.score);
+      currentScores.set(item.id, 2 * Math.min(1, Math.max(0, match.score)));
       offsets.set(item.id, match.offset);
     }
   }

@@ -1,3 +1,4 @@
+import { TeamMemoryLedger } from "./team-memory-ledger";
 import { invalidateReviews } from "./team-memory-reviews";
 import { TeamAtlasService } from "./team-atlas";
 import { commandView, rankCommand, type Environment } from "./team-command-memory";
@@ -39,6 +40,7 @@ import { activeRecall, changeRecall, checkPins, recallSettings } from "./team-re
 export { knowledgeAccess } from "./team-access";
 
 export class TeamKnowledge {
+  readonly ledger: TeamMemoryLedger;
   readonly atlas: TeamAtlasService;
   constructor(
     private readonly business: BusinessDatabase,
@@ -48,6 +50,7 @@ export class TeamKnowledge {
     readonly index?: TeamMemoryIndex,
   ) {
     this.atlas = new TeamAtlasService(business, documents, authorize);
+    this.ledger = new TeamMemoryLedger(business, documents, authorize, this.atlas);
   }
 
   list(actor: TeamActor) {
