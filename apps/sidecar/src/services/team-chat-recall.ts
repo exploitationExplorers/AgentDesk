@@ -16,7 +16,7 @@ import { canReadSopAnswers, safeSopMaterial } from "./team-sop-recall";
 
 // Derive status from the live delivery and the same authorized memory snapshot.
 // Keeping only the first provision time on the pin also covers historical rooms.
-async function chatRecallReport(
+export async function chatRecallReport(
   record: RoomRecord,
   actor: TeamActor,
   knowledge: ProjectKnowledgeService,

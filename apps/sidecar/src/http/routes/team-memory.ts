@@ -1,4 +1,9 @@
-import { TeamChatReaskHeader, TeamChatRecallQuery, TeamMemoryRecallInput } from "@agentdesk/shared";
+import {
+  TeamTodoQuery,
+  TeamChatReaskHeader,
+  TeamChatRecallQuery,
+  TeamMemoryRecallInput,
+} from "@agentdesk/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { TeamActor, TeamService } from "../../services/team";
@@ -64,6 +69,9 @@ export function teamMemoryRoutes(service: TeamService) {
   );
   app.post("/memory/deadlines", async (c) =>
     c.json(await service.knowledge.changeTaskDeadline(c.get("actor"), await c.req.json())),
+  );
+  app.get("/project-todos", async (c) =>
+    c.json(await service.todos.read(c.get("actor"), TeamTodoQuery.parse(c.req.query()))),
   );
   app.get("/memory/reminders", async (c) =>
     c.json(await service.knowledge.reminderQueue(c.get("actor"))),

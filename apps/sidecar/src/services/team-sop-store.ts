@@ -35,6 +35,9 @@ export class TeamSopStore {
   register(id: string, controller: AbortController) {
     this.business.afterCommit(() => this.live.set(id, controller));
   }
+  isRunning(id: string) {
+    return this.live.has(id);
+  }
   release(id: string, controller: AbortController) {
     if (this.live.get(id) === controller) this.live.delete(id);
   }

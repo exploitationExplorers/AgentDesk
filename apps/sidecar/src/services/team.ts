@@ -34,6 +34,7 @@ import type { TeamMemoryIndex } from "./team-memory-index";
 import { TeamMobileDevices, type TeamCredential } from "./team-mobile-devices";
 import type { TeamOperations } from "./team-operations";
 import type { TeamOrderConnectorRegistry } from "./team-order-connector";
+import { ProjectTodos } from "./team-project-todos";
 import { TeamProjectSetup } from "./team-project-setup";
 import { createRoomOperations } from "./team-room-operations";
 import type { RoomRecord, TeamActor } from "./team-room-record";
@@ -59,6 +60,7 @@ export class TeamService {
   readonly dispatch: TeamDispatch;
   readonly chat: TeamChatInbox;
   readonly connections: TeamAgentConnections;
+  readonly todos: ProjectTodos;
   readonly projectSetup: TeamProjectSetup;
   readonly mobileDevices: TeamMobileDevices;
   readonly operations: TeamOperations;
@@ -108,24 +110,26 @@ export class TeamService {
     );
     const access = (actor: TeamActor, owner?: boolean) => this.access(actor, owner);
     const wakeChat = (id: string) => this.business.afterCommit(() => this.chat.notify(id));
+    const put = async (record: RoomRecord) => {
+      await this.records.put(record);
+    };
     const audit = async (
       record: RoomRecord,
       content: string,
       ref?: string | TeamSopChatReceipt,
     ) => {
       const replyToId = typeof ref === "string" ? ref : undefined;
-      const message = appendTeamMessage(record, "system", record.room.ownerId, content, {
-        replyToId,
-      });
+      const owner = record.room.ownerId;
+      const message = appendTeamMessage(record, "system", owner, content, { replyToId });
       if (typeof ref === "object") message.sopReceipt = ref;
-      await this.records.put(record);
+      await put(record);
       wakeChat(record.id);
     };
     this.sop = new TeamSopStore(this.business, documents("team_automations"), access, audit);
     this.execution = new TeamExecutionHistory(documents("team_execution"));
     const auth = knowledgeAccess(access);
     this.knowledge = new TeamKnowledge(this.business, documents, auth, wakeChat, memoryIndex);
-    const put = (record: RoomRecord) => this.records.put(record);
+    this.todos = new ProjectTodos(this.business, documents, access, this.sop, this.knowledge);
     this.chat = new TeamChatInbox(this.business, access, put, this.knowledge);
     this.connections = new TeamAgentConnections(
       this.business,
@@ -151,9 +155,7 @@ export class TeamService {
       orderConnector,
       access,
       audit,
-      put: async (record) => {
-        await this.records.put(record);
-      },
+      put,
       notify: (roomId, id, label) => this.mobileDevices.notifyApproval(roomId, id, label),
     });
     this.membership = new TeamMembership({

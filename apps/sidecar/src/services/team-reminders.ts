@@ -153,13 +153,18 @@ export class TeamReminders {
     return projectReminders(this.record, now, (await this.loadDeadlines()).items);
   }
 
-  async list() {
+  async activeReminders() {
     const now = Date.now();
     const decisions = new Map((await this.feedback.list()).map((row) => [row.id, row]));
     const items = (await this.signals(now)).filter((item) => {
       const receipt = decisions.get(item.id);
       return !receipt || (receipt.resumeAt !== null && Date.parse(receipt.resumeAt) <= now);
     });
+    return items;
+  }
+
+  async list() {
+    const items = await this.activeReminders();
     return TeamReminderQueue.parse({
       roomId: this.record.id,
       total: items.length,
