@@ -32,6 +32,7 @@ export const TeamChatReviewReason = z.enum([
   "conflict",
   "insufficientEvidence",
 ]);
+export type TeamChatReviewReason = z.infer<typeof TeamChatReviewReason>;
 export const TeamChatReaskReviewInput = TeamChatReaskReceipt.extend({
   replyId: z.uuid(),
   decision: z.discriminatedUnion("outcome", [
