@@ -1,6 +1,6 @@
 import { invalidateReviews } from "./team-memory-reviews";
 import { TeamAtlasService } from "./team-atlas";
-import { atlasCommandContext } from "./team-atlas-graph";
+import { commandView, rankCommand, type Environment } from "./team-command-memory";
 import { ExperienceChanges, reservedExperience } from "./team-experience-change";
 import { recordExperienceUses } from "./team-experience-impact";
 import { chatRecallAccess, type RecallTransaction } from "./team-chat-recall";
@@ -13,7 +13,6 @@ import {
   TeamDeliveryHistoryQuery,
   TeamMemoryGraphQuery,
   TeamMemoryGraphRequest,
-  type TeamMemoryRecallInput,
   type TeamSkillPin,
   AppError,
   ErrorCode,
@@ -26,7 +25,7 @@ import { projectTeamMemoryGraph } from "./team-memory-graph";
 import { TeamReminders } from "./team-reminders";
 import { memoryTimeline } from "./team-memory-timeline";
 import { TeamExperience, type StoredDecision } from "./team-experience";
-import { reviewedContext, reviewedMemory } from "./team-memory";
+import { reviewedMemory } from "./team-memory";
 import type { TeamMemoryIndex } from "./team-memory-index";
 import { roomKnowledge, sopEntry, sopReader, type TeamDocuments } from "./team-knowledge-store";
 import { SopLessons } from "./team-sop-lesson";
@@ -111,27 +110,23 @@ export class TeamKnowledge {
     return projectTeamMemoryGraph(roomId, query, reviewed, tasks, history);
   }
 
-  async contextForCommand(
+  commandSources(actor: TeamActor, environment?: Environment, policy?: number) {
+    return this.manage(
+      actor,
+      (store, _, record) => commandView(this.atlas, record, actor, store, environment, policy),
+      "plan",
+    );
+  }
+  contextForCommand(
     actor: TeamActor,
     query: string,
-    previousQuestion?: string,
-    environment?: TeamMemoryRecallInput["environment"],
+    previous?: string,
+    environment?: Environment,
+    signal?: AbortSignal,
+    policy?: number,
   ) {
-    const read = () =>
-      this.manage(
-        actor,
-        (knowledge, _, record) =>
-          atlasCommandContext(this.atlas, record, actor.memberId, environment, knowledge),
-        "plan",
-      );
-    const initial = await read();
-    if (!this.index || !initial.eligible.length)
-      return reviewedContext(initial, query, previousQuestion);
-    // Remote ranking runs outside the business transaction. Recheck membership and revisions on return.
-    const scores = await this.index
-      .rank(actor.roomId, initial.eligible, query)
-      .catch(() => undefined);
-    return reviewedContext(await read(), query, previousQuestion, scores, initial.eligible);
+    const read = () => this.commandSources(actor, environment, policy);
+    return rankCommand(read, this.index, actor.roomId, query, previous, signal);
   }
 
   private experience<T>(actor: TeamActor, operation: (service: TeamExperience) => Promise<T>) {

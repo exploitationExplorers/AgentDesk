@@ -1,3 +1,4 @@
+import { recallQuery } from "./team-conversation-routing";
 import type { BusinessDatabase } from "../db/business-database";
 import { teamSopSourcePrefix, type TeamMessageInput } from "@agentdesk/shared";
 import { canRecallMemory } from "./memory-safety";
@@ -30,6 +31,8 @@ export async function rankChat(
     opaqueCode.test(input.content)
   )
     return;
+  const query = recallQuery(input.content);
+  if (!query) return;
   const snapshot = await business
     .transaction(async () => {
       const record = structuredClone(await load());
@@ -37,11 +40,11 @@ export async function rankChat(
       const target = message.mentionConnectionIds?.[0];
       if (!created || !target || !allowedChatKnowledge(record, message, target)) return;
       const entries = await knowledge.reviewedForChat(record.id);
-      return { record, message, entries };
+      return { record, entries };
     })
     .immediate();
   if (!snapshot) return;
-  const { record, message, entries } = snapshot;
+  const { record, entries } = snapshot;
   const safe = new Map(
     materials(entries, record.id)
       .filter((rev) => !rev.source.startsWith(teamSopSourcePrefix))
@@ -51,7 +54,7 @@ export async function rankChat(
     .filter((e) => safe.has(e.id))
     .map((e) => ({ ...e, revisions: e.revisions.filter((r) => r.version === e.approvedVersion) }));
   if (!approved.length) return;
-  const scores = await index.rank(record.id, approved, message.content).catch(() => undefined);
+  const scores = await index.rank(record.id, approved, query).catch(() => undefined);
   const hits: ChatRanking["hits"] = new Map();
   for (const [id, match] of scores ?? []) {
     const rev = safe.get(id);

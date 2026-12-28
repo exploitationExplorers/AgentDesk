@@ -18,6 +18,7 @@ export interface TeamMemoryIndex {
     roomId: string,
     entries: readonly ProjectKnowledgeEntry[],
     query: string,
+    signal?: AbortSignal,
   ): Promise<Map<string, TeamMemoryMatch>>;
 }
 
@@ -104,7 +105,13 @@ export class PostgresTeamMemoryIndex implements TeamMemoryIndex {
     }
   }
 
-  async rank(roomId: string, entries: readonly ProjectKnowledgeEntry[], query: string) {
+  async rank(
+    roomId: string,
+    entries: readonly ProjectKnowledgeEntry[],
+    query: string,
+    signal?: AbortSignal,
+  ) {
+    signal?.throwIfAborted();
     const documents = entries.flatMap((entry) => {
       if (entry.projectId !== roomId || entry.withdrawnAt) return [];
       const revision = entry.revisions.find((item) => item.version === entry.approvedVersion);
@@ -144,8 +151,9 @@ export class PostgresTeamMemoryIndex implements TeamMemoryIndex {
       .slice(0, passageBudget);
     const texts = [query, ...pending.map((passage) => passage.text)];
     const vectors = model
-      ? await encodeLoopbackBatch(this.embedding, texts)
+      ? await encodeLoopbackBatch(this.embedding, texts, signal)
       : texts.map(computeLocalEmbedding);
+    signal?.throwIfAborted();
     const vector = vectors?.[0];
     if (!vectors || !vector || !vector.some(Boolean)) return scores;
     if (pending.length) {

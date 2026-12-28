@@ -1,3 +1,4 @@
+import { recallQuery } from "./team-conversation-routing";
 import { knowledgeTerms } from "./knowledge-terms";
 import type { ChatRanking } from "./team-chat-ranking";
 import {
@@ -141,7 +142,7 @@ function project(message: TeamMessage, items: Material[]): TeamInboxKnowledge | 
   if (message.knowledgeMode === "index")
     return { mode: "index", items: items.map(({ title, version }) => ({ title, version })) };
   if (message.knowledgeMode !== "summary") return;
-  const query = knowledgeTerms(message.content, 32);
+  const query = knowledgeTerms(recallQuery(message.content), 32);
   const summaries = items.map(({ title, version, content, offset }) => {
     const lower = content.toLowerCase();
     const hit = Math.min(...query.map((t) => lower.indexOf(t)).filter((i) => i >= 0));
@@ -211,7 +212,7 @@ export class ChatKnowledge {
       if (!id || !allowedChatKnowledge(this.record, message, id))
         throw new AppError(ErrorCode.Forbidden, "TEAM_CHAT_KNOWLEDGE_DENIED");
       if (ranking && ranking.policy !== (this.record.room.access?.revision ?? 0)) closed();
-      const query = knowledgeTerms(message.content, 32);
+      const query = knowledgeTerms(recallQuery(message.content), 32);
       const summary = message.knowledgeMode === "summary";
       const ranked = (await this.load())
         .filter(

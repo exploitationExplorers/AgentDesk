@@ -466,6 +466,18 @@ it.runIf(process.env.AGENTDESK_TEST_MEMORY_PG && process.env.AGENTDESK_TEST_BGE_
           entries.find((e) => e.revisions[0]?.title === title)?.id,
         ]);
       }
+      for (const [title, , query] of [
+        ...examples,
+        ["器材导入", "", "球杆清单预检了多少条记录？"],
+        ["器材导入", "", "球具批量上传共验过几条？只回答阿拉伯数字。"],
+        ["器材导入", "", "球杆导入前一共查了多少条？"],
+        ["品牌展示顺序", "", "厂牌谁排在最前面？"],
+        ["约球列表", "", "换地区时比赛日还在吗？"],
+        ["品牌展示顺序", "", "继续，按表列出厂牌谁排在最前面？再说上海哪好玩？"],
+      ] as const) {
+        const context = await team.knowledge.contextForCommand(actor, query);
+        expect(context?.references.map((reference) => reference.title)).toEqual([title]);
+      }
       for (const query of [
         "今天的天气怎么样？",
         "我想吃披萨",
@@ -474,8 +486,10 @@ it.runIf(process.env.AGENTDESK_TEST_MEMORY_PG && process.env.AGENTDESK_TEST_BGE_
         "球杆在哪里买？",
         "今晚的球局要多少钱？",
         "哪个城市最适合打球？",
-      ])
+      ]) {
         expect((await index.rank(actor.roomId, entries, query)).size).toBe(0);
+        expect(await team.knowledge.contextForCommand(actor, query)).toBeUndefined();
+      }
     } finally {
       database.close();
       await index.close();
