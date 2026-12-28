@@ -262,6 +262,8 @@ test("a model draft reaches the correct review screen without executing a write"
     await expect(page.getByRole("log")).toContainText("Model response for Nova Studio");
     expect(modelRequests.at(-1)).not.toContain("Zone Z19");
     await knowledge.check();
+    const remember = page.getByRole("checkbox", { name: /Remember sources/ });
+    await remember.check();
     await field.fill("So, who is coordinating Checkout?");
     await field.press("Enter");
     await expect(page.getByRole("log")).toContainText("Reviewed: Zone Z19");
@@ -273,6 +275,13 @@ test("a model draft reaches the correct review screen without executing a write"
       expect(modelRequests.at(-1)).toContain("Zone Z19");
       expect(modelRequests.at(-1)).not.toContain("Reviewed: Zone Z19");
     }
+    await button("Memory insights").click();
+    const lens = page.getByRole("dialog");
+    await lens.getByRole("button", { name: "Relevant", exact: true }).click();
+    await expect(lens).toContainText("100%");
+    await lens.getByRole("button", { name: /Resume/ }).click();
+    await expect(page.getByRole("log").getByRole("article")).toHaveCount(1);
+    await expect(page.getByRole("log")).toContainText("Reviewed: Zone Z19");
     await field.fill("What about the weather?");
     await field.press("Enter");
     await expect(page.getByText("New topic", { exact: true })).toBeVisible();
