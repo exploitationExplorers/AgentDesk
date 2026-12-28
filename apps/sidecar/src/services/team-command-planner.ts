@@ -1,5 +1,6 @@
 import {
   completeTextResult,
+  quickAnswerModel,
   createMaskStore,
   extractJson,
   maskText,
@@ -79,16 +80,18 @@ export class TeamCommandPlanner {
       const model = await this.resolve(actor.roomId).catch(() => undefined);
       if (!model) throw new AppError(ErrorCode.ProviderUnavailable, "TEAM_PLANNER_UNAVAILABLE");
       const connectors = await this.team.operations.list(actor);
-      const knowledge = input.includeKnowledge
-        ? await this.team.knowledge.contextForCommand(
-            actor,
-            input.question,
-            input.history.at(-1)?.question,
-            input.handoffEnvironment,
-          )
-        : undefined;
+      const quick = quickAnswerModel(model, input.question);
+      const knowledge =
+        !quick && input.includeKnowledge
+          ? await this.team.knowledge.contextForCommand(
+              actor,
+              input.question,
+              input.history.at(-1)?.question,
+              input.handoffEnvironment,
+            )
+          : undefined;
       const handoffs =
-        input.includeKnowledge && input.handoffEnvironment
+        !quick && input.includeKnowledge && input.handoffEnvironment
           ? approvedHandoffs(detail, {
               query: input.question,
               environment: input.handoffEnvironment,
@@ -97,14 +100,14 @@ export class TeamCommandPlanner {
       const prompt = conversationPrompt(
         detail,
         connectors,
-        input,
+        quick ? { ...input, history: [] } : input,
         model.model.id,
         knowledge?.text,
         handoffs,
       );
 
       signal.throwIfAborted();
-      const result = await this.answer(model, prompt, signal);
+      const result = await this.answer(quick ?? model, prompt, signal);
       await this.team.knowledge.atlas.assertCurrent(actor, knowledge?.references);
       const current = await this.team.detail(actor);
       if (

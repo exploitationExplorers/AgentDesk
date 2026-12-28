@@ -382,3 +382,47 @@ it("shares only current reviewed business evidence across sessions, never drafts
     database.close();
   }
 });
+
+it("selects DeepSeek non-thinking before composing a project prompt without recalling unrelated history", async () => {
+  const db = openDatabase(":memory:");
+  try {
+    const team = new TeamService(db.db);
+    const actor = await team.authenticate(
+      (await team.create({ name: "Club", ownerName: "Lin", goal: "Review" })).token,
+    );
+    const provider = {
+      id: "plan",
+      name: "plan",
+      api: "openai-completions" as const,
+      baseUrl: "https://api.deepseek.com",
+    };
+    const candidate = {
+      providerId: provider.id,
+      providerName: provider.name,
+      apiKey: "test",
+      model: buildModel(provider, "deepseek-flash"),
+    };
+    const complete = vi.fn(async (_options: CompleteOptions) => ({
+      text: JSON.stringify({ kind: "answer", answer: "AgentDesk" }),
+      stopReason: "stop" as const,
+    }));
+    const recall = vi.spyOn(team.knowledge, "contextForCommand");
+    const planner = new TeamCommandPlanner(team, async () => candidate, complete);
+    const ask = (question: string) =>
+      planner.converse(
+        actor,
+        { question, includeKnowledge: true, history: [{ question: "品牌排序", answer: "按序号" }] },
+        new AbortController().signal,
+      );
+    expect(await ask("你是谁？")).toMatchObject({ references: [], modelId: "deepseek-flash" });
+    expect(complete.mock.calls[0]?.[0].models[0]?.model.reasoning).toBe(true);
+    expect(complete.mock.calls[0]?.[0].prompt).not.toContain("品牌排序");
+    expect(recall).not.toHaveBeenCalled();
+    await ask("继续");
+    expect(complete.mock.calls[1]?.[0].models[0]?.model.reasoning).toBe(false);
+    expect(complete.mock.calls[1]?.[0].prompt).toContain("品牌排序");
+    expect(recall).toHaveBeenCalledOnce();
+  } finally {
+    db.close();
+  }
+});
