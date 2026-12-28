@@ -97,12 +97,14 @@ export const TeamConversationRouting = z.strictObject({
   elapsedMs: z.number().int().nonnegative(),
   tokens: z.number().int().positive().optional(),
   hits: z.number().int().nonnegative(),
+  continuity: z.enum(["resumed", "reset", "missing"]).optional(),
 });
 export type TeamConversationRouting = z.infer<typeof TeamConversationRouting>;
 
 export const TeamConversationInput = z.strictObject({
   // Older consumers reject additional response fields.
   withRouting: z.literal(true).optional(),
+  withContinuity: z.literal(true).optional(),
   question: TeamMessageInput.shape.content,
   includeKnowledge: z.boolean().optional(),
   handoffEnvironment: TeamMemoryRecallInput.shape.environment.unwrap().optional(),
@@ -110,7 +112,8 @@ export const TeamConversationInput = z.strictObject({
     .array(
       z.strictObject({
         question: z.string().trim().min(1).max(1200),
-        answer: z.string().trim().min(1).max(1600),
+        // In knowledge mode only the prior questions are needed for retrieval.
+        answer: z.string().trim().min(1).max(1600).optional(),
       }),
     )
     .max(4),
