@@ -21,7 +21,7 @@ interface Props {
 const PRESETS: Record<"codex" | "claude" | "deepseek", { api: TeamPlannerApi; model: string }> = {
   codex: { api: "openai-responses", model: "" },
   claude: { api: "anthropic-messages", model: "claude-sonnet-4-6" },
-  deepseek: { api: "openai-completions", model: "deepseek-chat" },
+  deepseek: { api: "openai-completions", model: "deepseek-flash" },
 };
 
 export function TeamPlannerSetupCard({ token, setupCode, compact = false }: Props) {
