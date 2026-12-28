@@ -17,6 +17,7 @@ import { isTeamHost, teamRequest, TeamHttpError } from "../team-api";
 import type { TeamProjectView } from "../TeamProjectTabs";
 
 interface ConversationTurn extends TeamConversationResult {
+  id: string;
   question: string;
 }
 
@@ -79,7 +80,7 @@ export function CommandComposer({
         ? []
         : turns.slice(-4).map((turn) => ({
             question: turn.question.slice(0, 1200),
-            answer: turn.reply.answer.slice(0, 1600),
+            ...(!includeKnowledge && { answer: turn.reply.answer.slice(0, 1600) }),
           }));
       controller.current = new AbortController();
       const result = await askAssistant(
@@ -88,6 +89,7 @@ export function CommandComposer({
           question,
           history,
           withRouting: true,
+          withContinuity: true,
           ...(!withoutSources && includeKnowledge && { includeKnowledge, handoffEnvironment }),
         },
         controller.current.signal,
@@ -128,7 +130,8 @@ export function CommandComposer({
       { question, withoutSources: !!retry },
       {
         onSuccess(result) {
-          setTurns((previous) => [...previous.slice(-3), { question, ...result }]);
+          const turn = { id: crypto.randomUUID(), question, ...result };
+          setTurns((previous) => [...previous.slice(-3), turn]);
           setDraft("");
         },
       },
@@ -181,11 +184,16 @@ export function CommandComposer({
             {turns.map((turn, index) => {
               const { question, reply } = turn;
               return (
-                <article key={index} className="space-y-1">
+                <article key={turn.id} className="space-y-1">
+                  {turn.routing?.continuity === "reset" && (
+                    <div className="route-topic">{t("routing.newTopic")}</div>
+                  )}
                   <p className="text-xs text-muted">{question}</p>
                   <p className="leading-relaxed">{reply.answer}</p>
                   <RouteReceipt
                     result={turn}
+                    historical={index !== turns.length - 1}
+                    previous={turns[index - 1]}
                     busy={busy}
                     retry={
                       index === turns.length - 1 && !draft.trim() && reply.kind === "answer"

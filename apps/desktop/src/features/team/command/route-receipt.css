@@ -133,3 +133,45 @@
     transform: translateY(3px);
   }
 }
+
+.route-thread .route-status {
+  padding: 2px 9px;
+  border-radius: 9em;
+  color: #8ef;
+  background: #0cf3;
+  border: 1px solid;
+  backdrop-filter: blur(12px);
+}
+.route-thread .route-status[data-state="changed"] {
+  color: #fc6;
+  background: #fa03;
+}
+.route-thread .route-topic {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding-bottom: 5px;
+  color: #b2d7e7;
+  font-size: 12px;
+}
+.route-thread .route-topic::before,
+.route-thread .route-topic::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #8cdeff60);
+}
+.route-thread .route-topic::after {
+  transform: scaleX(-1);
+}
+.route-thread .route-evidence[data-history="true"] {
+  border-color: #a2bfce2b;
+  background: #18293252;
+  box-shadow: none;
+}
+.route-thread .route-evidence[data-history="true"] summary {
+  color: #a5bcc7;
+}
+.route-thread .route-evidence li {
+  text-wrap: balance;
+}

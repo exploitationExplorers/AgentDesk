@@ -1012,6 +1012,11 @@
   },
   "error": "团队操作未完成。",
   "routing": {
+    "newTopic": "新话题",
+    "checked": "已重新核对",
+    "changed": "引用版本已更新",
+    "pastSources": "当时引用 {{value}} 条",
+    "missing": "请说明想继续讨论哪个话题。",
     "quick": "快速回答",
     "recall": "项目检索",
     "analysis": "综合分析",

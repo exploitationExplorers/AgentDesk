@@ -1012,6 +1012,11 @@
   },
   "error": "The team action could not be completed.",
   "routing": {
+    "newTopic": "New topic",
+    "checked": "Sources checked",
+    "changed": "Source version updated",
+    "pastSources": "Previous sources · {{value}}",
+    "missing": "Which topic would you like to continue?",
     "quick": "Quick answer",
     "recall": "Project search",
     "analysis": "Analysis",

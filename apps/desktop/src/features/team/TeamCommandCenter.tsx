@@ -190,7 +190,7 @@ export function TeamCommandCenter({
             onOpen={openAgents}
           />
           <CommandComposer
-            key={team.room.access?.revision ?? 0}
+            key={`${team.me.id}:${team.room.access?.revision ?? 0}`}
             token={token}
             roomId={team.room.id}
             prepareKnowledge={prepareKnowledge}
