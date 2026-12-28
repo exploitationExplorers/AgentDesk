@@ -92,7 +92,17 @@ export const TeamTaskMemory = z.strictObject({
 });
 export type TeamTaskMemory = z.infer<typeof TeamTaskMemory>;
 
+export const TeamConversationRouting = z.strictObject({
+  route: z.enum(["quick", "recall", "analysis", "followup", "proposal"]),
+  elapsedMs: z.number().int().nonnegative(),
+  tokens: z.number().int().positive().optional(),
+  hits: z.number().int().nonnegative(),
+});
+export type TeamConversationRouting = z.infer<typeof TeamConversationRouting>;
+
 export const TeamConversationInput = z.strictObject({
+  // Older consumers reject additional response fields.
+  withRouting: z.literal(true).optional(),
   question: TeamMessageInput.shape.content,
   includeKnowledge: z.boolean().optional(),
   handoffEnvironment: TeamMemoryRecallInput.shape.environment.unwrap().optional(),
@@ -114,6 +124,7 @@ export const TeamConversationReply = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("request"), answer, draft: TeamMessageInput.shape.content }),
 ]);
 export const TeamConversationResult = z.strictObject({
+  routing: TeamConversationRouting.optional(),
   reply: TeamConversationReply,
   modelId: z.string().trim().min(1).max(200),
   references: z.array(ProjectKnowledgeReference).optional(),
