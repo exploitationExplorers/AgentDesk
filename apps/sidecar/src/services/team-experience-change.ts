@@ -21,8 +21,9 @@ import { requireCapability } from "./team-access";
 import { reviewedMemory } from "./team-memory";
 import { projectUses, stopImpacted, type UsageLog } from "./team-experience-impact";
 
-interface Journal {
+export interface Journal {
   id: string;
+  authorRevoked?: boolean;
   pending?: TeamExperienceImpact["pending"];
   events: TeamExperienceEvent[];
   requests: { id: string; digest: string }[];
@@ -63,7 +64,9 @@ export class ExperienceChanges {
   async access(actor: TeamActor, raw?: unknown) {
     const id = this.record.id;
     requireCapability(this.record, actor.memberId, "knowledge");
-    const owner = this.record.members.some((m) => m.id === actor.memberId && m.role === "owner");
+    const owner =
+      this.record.room.ownerId === actor.memberId &&
+      this.record.members.some((m) => m.id === actor.memberId && m.role === "owner" && !m.revoked);
     const input = raw === undefined ? undefined : TeamExperienceChange.parse(raw);
     if (input && input.roomId !== id) deny();
     const entries = (await this.knowledge.list(id)).filter(reservedExperience);
@@ -94,7 +97,16 @@ export class ExperienceChanges {
         content: revision.content,
         sequence: journal?.events.length ?? 0,
         pending: journal?.pending,
-        events: journal?.events.map((event) => (owner ? event : { ...event, stopped: [] })) ?? [],
+        events:
+          journal?.events.map((event) =>
+            owner
+              ? event
+              : {
+                  ...event,
+                  reason: event.reason.startsWith("SOP repair ") ? "SOP repair" : event.reason,
+                  stopped: [],
+                },
+          ) ?? [],
         uses: owner
           ? projectUses(this.record, entry.id, (await this.usage.get(entry.id))?.uses ?? [])
           : [],
@@ -144,11 +156,13 @@ export class ExperienceChanges {
       stopped: [],
     };
     const pending = log.pending;
+    if (log.authorRevoked && (action === "review" || action === "approve")) deny();
     switch (action) {
       case "propose":
         if (pending || current.content === input.content) changedExperience();
         if (!valid(input.content))
           throw new AppError(ErrorCode.BadRequest, "TEAM_EXPERIENCE_UNSAFE");
+        delete log.authorRevoked;
         log.pending = { content: input.content, authorId: memberId };
         break;
       case "review":

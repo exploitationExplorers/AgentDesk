@@ -226,10 +226,11 @@ export class TeamRepairs {
         expectedVersion: input.version,
         expectedSequence: input.expectedSequence,
         requestId: randomUUID(),
-        reason: "SOP repair " + replyId + " / " + round,
+        reason: "SOP repair",
         content: input.content,
       });
       existing.submittedAt = nowIso();
+      existing.proposalSequence = input.expectedSequence + 1;
       existing.proposalDigest = digest;
       return true;
     }

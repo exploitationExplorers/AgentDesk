@@ -19,6 +19,7 @@ export type RepairRound = {
   acceptedAt?: string;
   submittedAt?: string;
   proposalDigest?: string;
+  proposalSequence?: number;
 };
 export type RoomRecord = {
   id: string;
