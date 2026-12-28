@@ -337,6 +337,17 @@ test("owner inspects a real archive, reviews it and signs the SOP receipt in pro
   await answer(receipt.questionId);
   const compare = reply.getByTestId("reask-compare");
   await expect(compare).toBeVisible({ timeout: 16000 });
+  await source.click();
+  const filters = preview.getByRole("group", { name: "筛选重答验收" });
+  const pendingFilter = filters.getByRole("button", { name: /待复核/ });
+  const unresolvedFilter = filters.getByRole("button", { name: /未解决/ });
+  await expect(pendingFilter).toContainText("1");
+  await pendingFilter.click();
+  await expect(preview.locator(".recall-record")).toHaveCount(1);
+  await expect(preview.locator(".review-badge")).toHaveAttribute("data-state", "pending");
+  await filters.getByRole("button", { name: /最近/ }).click();
+  await preview.locator(".recall-signal-action").last().click();
+  await expect(reply).toBeFocused();
   await compare.click();
   await expect(confirmation.locator('[data-side="after"]')).toContainText("盎司");
   await expect(confirmation.locator("mark").first()).toBeVisible();
@@ -361,7 +372,18 @@ test("owner inspects a real archive, reviews it and signs the SOP receipt in pro
   expect(posted).toBe(1);
   await expect(reply.locator('[data-state="unresolved"]')).toHaveCount(1);
   await source.click();
-  await expect(preview.locator('[data-state="unresolved"]').first()).toBeVisible();
+  await expect(unresolvedFilter).toContainText("1");
+  await pendingFilter.click();
+  await expect(preview.locator(".recall-empty")).toBeVisible();
+  await unresolvedFilter.press("Enter");
+  await expect(unresolvedFilter).toHaveAttribute("aria-pressed", "true");
+  await expect(preview.locator(".recall-record")).toHaveCount(1);
+  await expect(preview.locator(".recall-reason")).toContainText("计量单位有误");
+  await expect(preview.locator('[data-state="unresolved"]')).toBeVisible();
+  await preview.locator(".recall-signal-action").click();
+  await expect(page.locator(`#team-message-${verdict.replyId}`)).toBeFocused();
+  await source.click();
+  await filters.getByRole("button", { name: /最近/ }).click();
   await preview.locator(".recall-signal-action").last().click();
   await expect(reply).toBeFocused();
   // Withdrawal changes validity without adding a new chat message.
@@ -383,5 +405,15 @@ test("owner inspects a real archive, reviews it and signs the SOP receipt in pro
   await expect(impact).toContainText("已撤回");
   await expect(impact.locator('[data-state="history"]').first()).toContainText("历史判定");
   await expect(dialog.getByTestId("experience-propose")).toHaveCount(0);
+  const oldFilter = impact
+    .getByRole("group", { name: "筛选重答验收" })
+    .getByRole("button", { name: /未解决/ });
+  await expect(oldFilter).toContainText("0");
+  await oldFilter.click();
+  await expect(impact.locator(".recall-record")).toHaveCount(0);
+  await expect(impact.locator(".recall-empty")).toBeVisible();
+  await expect(impact.locator(".recall-empty")).toHaveCSS("resize", "none");
+  await expect(impact.locator(".recall-orbit-heading p")).toHaveCSS("resize", "none");
+  expect(posted).toBe(1);
   expect(unexpected).toEqual([]);
 });
