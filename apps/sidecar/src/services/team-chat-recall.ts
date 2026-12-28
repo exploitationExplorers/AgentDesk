@@ -7,6 +7,7 @@ import {
   type TeamMessage,
 } from "@agentdesk/shared";
 import type { ProjectKnowledgeService } from "./project-knowledge";
+import { MemoryReviews } from "./team-memory-reviews";
 import { TeamRepairs } from "./team-repairs";
 import { attachReaskReviews, reviewReask } from "./team-chat-reask-review";
 import { canReaskLesson } from "./team-chat-reask";
@@ -126,6 +127,10 @@ export function chatRecallAccess(
   wake: (id: string) => void,
 ) {
   return {
+    reviews: (target?: { entryId: string; proposal: number }, input?: unknown) =>
+      transaction((db, _, room) =>
+        new MemoryReviews(room, actor, db, documents, wake).read(target, input),
+      ),
     repairs: (replyId?: string, raw?: unknown) =>
       transaction(async (db, _, room) => {
         const repairs = new TeamRepairs(room, actor, db, documents, wake);

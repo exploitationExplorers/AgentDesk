@@ -1,3 +1,4 @@
+import { invalidateReviews } from "./team-memory-reviews";
 import { TeamAtlasService } from "./team-atlas";
 import { atlasCommandContext } from "./team-atlas-graph";
 import { ExperienceChanges, reservedExperience } from "./team-experience-change";
@@ -32,7 +33,7 @@ import { SopLessons } from "./team-sop-lesson";
 import type { ProjectKnowledgeService } from "./project-knowledge";
 import { fetchTeamOpenApiSummary } from "./team-openapi-fetch";
 import type { TeamActor, RoomRecord } from "./team-room-record";
-import { requireCapability } from "./team-access";
+import { requireCapability, type knowledgeAccess } from "./team-access";
 import { readTaskKnowledge, type AuthorizeTaskContext } from "./team-task-context";
 import { activeRecall, changeRecall, checkPins, recallSettings } from "./team-recall";
 
@@ -43,10 +44,7 @@ export class TeamKnowledge {
   constructor(
     private readonly business: BusinessDatabase,
     private readonly documents: TeamDocuments,
-    private readonly authorize: (
-      actor: TeamActor,
-      action: "knowledge" | "plan" | "approve",
-    ) => Promise<RoomRecord>,
+    private readonly authorize: ReturnType<typeof knowledgeAccess>,
     private readonly wakeChat: (roomId: string) => void,
     private readonly index?: TeamMemoryIndex,
   ) {
@@ -196,6 +194,9 @@ export class TeamKnowledge {
     return chatRecallAccess(actor, this.documents, run, this.wakeChat);
   }
 
+  invalidateReviews(room: RoomRecord) {
+    return invalidateReviews(room, this.documents);
+  }
   changes(actor: TeamActor, raw?: unknown) {
     return this.manage(
       actor,

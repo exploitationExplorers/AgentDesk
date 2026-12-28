@@ -59,6 +59,7 @@ export class TeamMembership {
         const revision = changeTeamAccess(record, change);
         cancelUnauthorizedKnowledge(record);
         invalidateRecallGrants(record);
+        await this.deps.knowledge.invalidateReviews(record);
         await this.deps.invalidateSops(record);
         await this.deps.audit(record, `RBAC · ${change.kind} · v${revision}`);
         return { revision };
@@ -136,6 +137,7 @@ export class TeamMembership {
         clearTeamConnections(record, member);
         cancelUnauthorizedKnowledge(record);
         invalidateRecallGrants(record);
+        await this.deps.knowledge.invalidateReviews(record);
         await this.deps.invalidateSops(record);
         blockAssignedTasks(record.tasks, memberId, "成员或 Agent 授权已撤销");
         await this.deps.audit(
