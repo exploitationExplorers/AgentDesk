@@ -194,6 +194,7 @@ export function TeamCommandCenter({
             token={token}
             roomId={team.room.id}
             prepareKnowledge={prepareKnowledge}
+            canAssess={teamCan(team.room, team.me, "knowledge")}
             canAsk={teamCan(team.room, team.me, "plan")}
             navigate={navigate}
             showOperations={() => (source ? openOperations(source.id) : navigate("operations"))}

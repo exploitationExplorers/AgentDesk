@@ -1,3 +1,4 @@
+import { MemoryControls, type MemoryOptions } from "./MemoryInsights";
 import { RouteReceipt } from "./RouteReceipt";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -5,7 +6,6 @@ import { useMutation } from "@tanstack/react-query";
 import { ArrowUp, LoaderCircle, MessageCircle, Square } from "lucide-react";
 import {
   TeamConversationResult,
-  TeamMemoryRecallInput,
   TeamMessage,
   TeamMessageContentLimit,
   type ProjectKnowledgeInput,
@@ -26,6 +26,7 @@ interface ComposerProps {
   roomId: string;
   prepareKnowledge?: (draft: ProjectKnowledgeInput) => void;
   canAsk: boolean;
+  canAssess: boolean;
   navigate: (view: TeamProjectView) => void;
   showOperations: () => void;
   onPosted: (id: string, plan?: { includeKnowledge: boolean }) => void;
@@ -44,15 +45,15 @@ export function CommandComposer({
   roomId,
   prepareKnowledge,
   canAsk,
+  canAssess,
   navigate,
   showOperations,
   onPosted,
 }: ComposerProps) {
   const { t } = useTranslation("team");
   const [draft, setDraft] = useState("");
-  const [includeKnowledge, setIncludeKnowledge] = useState(false);
-  const [handoffEnvironment, setHandoffEnvironment] =
-    useState<TeamConversationInput["handoffEnvironment"]>();
+  const [options, setOptions] = useState<MemoryOptions>({});
+  const { track, includeKnowledge = false, handoffEnvironment } = options;
   const [turns, setTurns] = useState<ConversationTurn[]>([]);
   const controller = useRef<AbortController | undefined>(undefined);
   const pendingPost = useRef<{ content: string; requestId: string } | undefined>(undefined);
@@ -72,16 +73,19 @@ export function CommandComposer({
     mutationFn: async ({
       question,
       withoutSources,
+      topic,
     }: {
       question: string;
       withoutSources?: boolean;
+      topic?: string;
     }) => {
-      const history = withoutSources
-        ? []
-        : turns.slice(-4).map((turn) => ({
-            question: turn.question.slice(0, 1200),
-            ...(!includeKnowledge && { answer: turn.reply.answer.slice(0, 1600) }),
-          }));
+      const history =
+        withoutSources || topic
+          ? []
+          : turns.slice(-4).map((turn) => ({
+              question: turn.question.slice(0, 1200),
+              ...(!includeKnowledge && { answer: turn.reply.answer.slice(0, 1600) }),
+            }));
       controller.current = new AbortController();
       const result = await askAssistant(
         token,
@@ -90,6 +94,13 @@ export function CommandComposer({
           history,
           withRouting: true,
           withContinuity: true,
+          ...(!withoutSources &&
+            includeKnowledge &&
+            canAssess &&
+            track && {
+              withMemoryInsights: true,
+              resumeTopicId: topic ?? turns.at(-1)?.memoryReceipt?.topicId,
+            }),
           ...(!withoutSources && includeKnowledge && { includeKnowledge, handoffEnvironment }),
         },
         controller.current.signal,
@@ -116,22 +127,21 @@ export function CommandComposer({
         ? "busy"
         : "failed";
 
-  function submitQuestion(retry?: string) {
-    const question = retry ?? draft.trim();
+  function submitQuestion(retry?: string, topic?: string) {
+    const question = topic ? t("lens.continue") : (retry ?? draft.trim());
     if (!canAsk || !question || busy) return;
     post.reset();
     if (retry) {
-      setIncludeKnowledge(false);
-      setHandoffEnvironment(undefined);
+      setOptions({});
       setTurns([]);
       setDraft(question);
     }
     ask.mutate(
-      { question, withoutSources: !!retry },
+      { question, withoutSources: !!retry, topic },
       {
         onSuccess(result) {
           const turn = { id: crypto.randomUUID(), question, ...result };
-          setTurns((previous) => [...previous.slice(-3), turn]);
+          setTurns((previous) => [...(topic ? [] : previous.slice(-3)), turn]);
           setDraft("");
         },
       },
@@ -337,48 +347,23 @@ export function CommandComposer({
           </div>
         </div>
         {canAsk && (
-          <label className="mt-2 flex items-center gap-2 text-xs text-muted">
-            <input
-              type="checkbox"
-              checked={includeKnowledge}
-              disabled={busy}
-              onChange={(event) => {
-                setIncludeKnowledge(event.currentTarget.checked);
-                setHandoffEnvironment(undefined);
-                // A prior answer may quote reviewed material. Never resend it after opting out.
-                setTurns([]);
-                ask.reset();
-                post.reset();
-              }}
-            />
-            {t("conversation.useKnowledge")}
-          </label>
-        )}
-        {canAsk && includeKnowledge && (
-          <label className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
-            {t("memory.sendHandoffs")}
-            <select
-              value={handoffEnvironment ?? ""}
-              disabled={busy}
-              className="rounded-lg border border-border bg-surface p-1 text-fg"
-              onChange={(event) => {
-                setHandoffEnvironment(
-                  event.target.value
-                    ? TeamMemoryRecallInput.shape.environment.parse(event.target.value)
-                    : undefined,
-                );
-                setTurns([]);
-                ask.reset();
-              }}
-            >
-              <option value="">{t("memory.none")}</option>
-              {(["development", "test", "production"] as const).map((value) => (
-                <option key={value} value={value}>
-                  {t(`memory.${value}`)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <MemoryControls
+            options={options}
+            canAssess={canAssess}
+            token={token}
+            busy={busy}
+            dirty={!!draft.trim()}
+            turn={turns.at(-1)}
+            change={(next) => {
+              // An earlier reply can quote a source that is now out of scope.
+              setOptions(next);
+              setTurns([]);
+              ask.reset();
+              post.reset();
+            }}
+            resume={(id) => submitQuestion(undefined, id)}
+            review={() => navigate("knowledge")}
+          />
         )}
         <p className="mt-2 flex items-center gap-1.5 text-xs text-muted" role="status">
           {busy && <LoaderCircle size={13} className="motion-safe:animate-spin" />}

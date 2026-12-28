@@ -1,0 +1,95 @@
+.memory-lens .lens-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+.memory-lens .lens-grid > div {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #67e8f938, #0284c720);
+  backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid #a5f3fc66;
+  box-shadow:
+    inset 0 1px 1px #fff8,
+    0 8px 24px #08334440;
+}
+.memory-lens .lens-grid span {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.memory-lens .lens-grid strong {
+  font-size: 24px;
+  color: var(--color-fg);
+}
+.memory-lens-dialog {
+  width: min(700px, 94vw);
+  max-width: 94vw;
+}
+.memory-lens {
+  display: grid;
+  gap: 14px;
+  max-height: 62dvh;
+  overflow: auto;
+  padding: 4px 6px 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.memory-lens h3 {
+  font-weight: 650;
+  margin-block: 10px;
+  font-size: 15px;
+}
+.memory-lens .lens-grid > div {
+  min-width: 0;
+  padding: 12px;
+}
+.memory-lens .lens-grid strong {
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(16px, 2vw, 21px);
+}
+.memory-lens .lens-row,
+.memory-lens .lens-topic {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 6px;
+  border-top: 1px solid var(--color-border);
+  text-align: start;
+  width: 100%;
+}
+.memory-lens .lens-row {
+  flex-wrap: wrap;
+}
+.memory-lens .lens-topic small {
+  display: block;
+  margin-top: 3px;
+  color: var(--color-muted);
+}
+.lens-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  padding: 5px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 99px;
+  color: var(--color-fg);
+}
+.lens-trigger:not(:disabled):hover,
+.memory-lens .lens-topic:hover,
+.lens-trigger[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--color-brand) 15%, transparent);
+  color: var(--color-brand);
+}
+.lens-trigger:disabled {
+  opacity: 0.55;
+}
+@media (max-width: 650px) {
+  .memory-lens .lens-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
