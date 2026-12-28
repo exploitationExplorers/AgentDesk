@@ -87,7 +87,7 @@ export class TeamChatInbox {
     for (const wake of this.observers.get(roomId) ?? []) wake();
   }
   async confirmAccess(actor: TeamActor) {
-    await this.access(actor);
+    return (await this.access(actor)).record.room.access?.revision ?? 0;
   }
 
   visibleMessages(record: RoomRecord, actor: TeamActor, purpose?: "planner") {
