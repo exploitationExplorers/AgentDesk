@@ -114,7 +114,7 @@ test("a model draft reaches the correct review screen without executing a write"
   const stopPlanner = await startTeamPlannerFixture(request, (body) => {
     const isConversation = body.includes("You are AgentDesk");
     modelRequests.push(body);
-    return isConversation && body.includes("who is coordinating")
+    return isConversation
       ? body.includes("Change the project goal")
         ? {
             kind: "request",
@@ -264,6 +264,19 @@ test("a model draft reaches the correct review screen without executing a write"
     await knowledge.check();
     await field.fill("So, who is coordinating Checkout?");
     await field.press("Enter");
+    await expect(page.getByRole("log")).toContainText("Reviewed: Zone Z19");
+    for (const count of [2, 3]) {
+      await field.fill("Continue");
+      await field.press("Enter");
+      await expect(page.getByRole("log").getByRole("article")).toHaveCount(count);
+      await expect(page.getByText("Sources checked", { exact: true })).toBeVisible();
+      expect(modelRequests.at(-1)).toContain("Zone Z19");
+      expect(modelRequests.at(-1)).not.toContain("Reviewed: Zone Z19");
+    }
+    await field.fill("What about the weather?");
+    await field.press("Enter");
+    await expect(page.getByText("New topic", { exact: true })).toBeVisible();
+    expect(modelRequests.at(-1)).not.toMatch(/Zone Z19|who is coordinating/);
     await expect(page.getByRole("log")).toContainText("Reviewed: Zone Z19");
     await field.fill("Change the project goal to Review checkout before release");
     await button("Ask AgentDesk").click();
