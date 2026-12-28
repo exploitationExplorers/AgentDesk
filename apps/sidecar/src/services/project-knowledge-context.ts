@@ -1,3 +1,4 @@
+import { knowledgeTerms } from "./knowledge-terms";
 import {
   currentProjectKnowledgeReview,
   type ProjectKnowledgeConflict,
@@ -10,7 +11,6 @@ const MAX_CONTEXT_CHARACTERS = 12_000;
 const MAX_DOCUMENT_CHARACTERS = 3_000;
 const MAX_DOCUMENTS = 5;
 const MAX_CONFLICT_CHARACTERS = 6_000;
-const segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
 
 export interface ProjectKnowledgeContext {
   text: string;
@@ -93,13 +93,7 @@ export function formatProjectKnowledgeContext(
   memoryScores?: ReadonlyMap<string, number>,
   passageOffsets?: ReadonlyMap<string, number>,
 ): ProjectKnowledgeContext | undefined {
-  const queryTerms = [
-    ...new Set(
-      Array.from(segmenter.segment(query.toLowerCase()))
-        .filter((segment) => segment.isWordLike)
-        .map((segment) => segment.segment),
-    ),
-  ].slice(0, 64);
+  const queryTerms = knowledgeTerms(query, 64);
   const now = Date.now();
   const overdueEntryIds = new Set(
     entries.flatMap((entry) => {
