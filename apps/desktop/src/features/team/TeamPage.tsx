@@ -10,7 +10,7 @@ import { TeamRoomHeader } from "./TeamRoomHeader";
 import { TeamProjectSetupCode } from "@agentdesk/shared";
 import { TeamAccessPanel } from "./TeamAccessPanel";
 import { TeamAgentMounts } from "./TeamAgentMounts";
-import type { TeamDetail, TeamSession, TeamOperationDraft } from "@agentdesk/shared";
+import type { TeamDetail, TeamSession } from "@agentdesk/shared";
 import { isTeamHost, projectSessions, TeamHttpError } from "./team-api";
 import "../collaboration/collaboration.css";
 import "./team.css";
@@ -66,11 +66,7 @@ export function TeamWorkspace({
   const [shared, setShared] = useState<TeamShare>();
   const view = useTeamProjectView(initialView);
   const { tab, setTab, consoleTab, knowledgeDraft, prepareKnowledge, locateMessage } = view;
-  const [operationSource, setOperationSource] = useState<{
-    id: string;
-    draft?: TeamOperationDraft;
-    operationId?: string;
-  }>();
+  const { operationSource } = view;
   const [commandSource, setCommandSource] = useState<string>();
   const [agents, setAgents] = useState<{ roomId: string; memberId: string }>();
   const openAgents = (memberId = "") => setAgents({ roomId: selected, memberId });
@@ -150,8 +146,7 @@ export function TeamWorkspace({
             return;
           }
           if (messageAction === "operations") {
-            setOperationSource({ id: messageId, operationId });
-            setTab("operations");
+            view.openOperations({ id: messageId, operationId });
             return;
           }
           setTaskSourceId(messageId);
@@ -179,7 +174,6 @@ export function TeamWorkspace({
           selected={tab}
           onSelect={(item) => {
             setCommandSource(undefined);
-            if (item === "operations") setOperationSource(undefined);
             setTab(item);
           }}
         />
@@ -215,13 +209,11 @@ export function TeamWorkspace({
           switcher={switcher}
           navigate={setTab}
           initialSource={commandSource}
+          openTodo={view.openTodo}
           prepareKnowledge={canManageKnowledge ? prepareKnowledge : undefined}
           openAgents={openAgents}
           locateMessage={locateMessage}
-          openOperations={(id, draft) => {
-            setOperationSource({ id, draft });
-            setTab("operations");
-          }}
+          openOperations={(id, draft) => view.openOperations({ id, draft })}
           openPlan={(id) => {
             setTaskSourceId(id);
             setModal("plan");
@@ -305,7 +297,7 @@ export function TeamWorkspace({
           source={data.messages.find((message) => message.id === operationSource?.id)}
           operationId={operationSource?.operationId}
           initialDraft={operationSource?.draft}
-          clearSource={() => setOperationSource(undefined)}
+          clearSource={() => setTab("operations")}
           onLocateSource={locateMessage}
           onChanged={() => void detail.refetch()}
         />
@@ -358,7 +350,6 @@ export function TeamWorkspace({
         {...{ focused, session, sessions, data, switcher, tab, canManageKnowledge }}
         navigate={(view) => {
           setCommandSource(undefined);
-          setOperationSource(undefined);
           setTab(view);
         }}
         onSelect={(next) => {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { ProjectInbox } from "./command/ProjectInbox";
 import { CommandComposer } from "./command/CommandComposer";
 import {
   CommandPermissions,
@@ -12,7 +13,12 @@ import {
   fetchSourceOperations,
   summarizeCommandRequestProgress,
 } from "./command/command-request-progress";
-import { teamCan, type ProjectKnowledgeInput, type TeamOperationDraft } from "@agentdesk/shared";
+import {
+  teamCan,
+  type TeamProjectTodo,
+  type ProjectKnowledgeInput,
+  type TeamOperationDraft,
+} from "@agentdesk/shared";
 import { TeamDispatchPanel } from "./command/TeamDispatchPanel";
 import { isTeamHost, teamRequest } from "./team-api";
 import { isTeamWorkerOnline } from "./team-task-display";
@@ -21,6 +27,7 @@ import { useTeamReminders } from "./use-team-reminders";
 import "./command/console.css";
 
 interface CommandProps extends CommandNavigationProps {
+  openTodo: (item: TeamProjectTodo) => void;
   prepareKnowledge?: (draft: ProjectKnowledgeInput) => void;
   initialSource?: string;
   token: string;
@@ -34,6 +41,7 @@ export function TeamCommandCenter({
   team,
   prepareKnowledge,
   initialSource,
+  openTodo,
   openAgents,
   token,
   refreshed,
@@ -133,6 +141,14 @@ export function TeamCommandCenter({
             <div className="stage-sub">{t("console.subtitle")}</div>
           </div>
           <div className="hdr-actions">
+            {owner && team.me.id === team.room.ownerId && (
+              <ProjectInbox
+                key={[team.room.id, team.me.id, team.room.access?.revision].join(":")}
+                team={team}
+                token={token}
+                locate={openTodo}
+              />
+            )}
             {isTeamHost() &&
               teamCan(team.room, team.me, "plan") &&
               teamCan(team.room, team.me, "knowledge") && (

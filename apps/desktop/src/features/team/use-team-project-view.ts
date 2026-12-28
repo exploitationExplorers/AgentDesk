@@ -1,7 +1,7 @@
 import type { TeamMemoryRecallInput, TeamMemoryGraphNode } from "@agentdesk/shared";
 import type { MemoryCamera } from "./TeamMemoryGraphCanvas";
 import { useCallback, useEffect, useState } from "react";
-import type { ProjectKnowledgeInput } from "@agentdesk/shared";
+import type { ProjectKnowledgeInput, TeamOperationDraft, TeamProjectTodo } from "@agentdesk/shared";
 import type { TeamProjectView } from "./TeamProjectTabs";
 
 export interface MemoryBookmark {
@@ -21,6 +21,7 @@ interface ProjectDestination {
   experienceTaskId?: string;
   sopRunId?: string;
   knowledgeDraft?: ProjectKnowledgeInput;
+  operationSource?: { id?: string; draft?: TeamOperationDraft; operationId?: string };
 }
 
 // The memory shortcut opens the same authorized graph as the knowledge editor.
@@ -51,6 +52,21 @@ export function useTeamProjectView(initialView: TeamProjectView) {
     consoleTab,
     knowledgeDraft,
     setTab,
+    operationSource: destination.operationSource,
+    openOperations: (operationSource: NonNullable<ProjectDestination["operationSource"]>) =>
+      setDestination({ tab: "operations", operationSource }),
+    openTodo: (item: TeamProjectTodo) => {
+      switch (item.source) {
+        case "task":
+          return setDestination({ tab: "tasks", taskId: item.id });
+        case "reply":
+          return setDestination({ tab: "chat", messageId: item.id });
+        case "sop":
+          return setDestination({ tab: "automations", sopRunId: item.id });
+        case "operation":
+          return setDestination({ tab: "operations", operationSource: { operationId: item.id } });
+      }
+    },
     experienceTaskId: destination.experienceTaskId,
     sopRunId: destination.sopRunId,
     locateSop: (sopRunId: string) => setDestination({ tab: "automations", sopRunId }),
