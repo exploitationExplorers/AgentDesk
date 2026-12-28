@@ -97,6 +97,7 @@ export class ProjectTodos {
             const receipt = row.review?.state === "recorded" ? row.review.receipt : undefined;
             const pending = row.review?.state === "pending";
             if (!pending && receipt?.decision.outcome !== "unresolved") continue;
+            if (record.repairs?.[row.replyId]?.at(-1)?.acceptedAt) continue;
             items.push({
               source: "reply",
               id: row.replyId,

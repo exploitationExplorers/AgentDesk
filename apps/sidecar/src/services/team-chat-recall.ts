@@ -7,6 +7,7 @@ import {
   type TeamMessage,
 } from "@agentdesk/shared";
 import type { ProjectKnowledgeService } from "./project-knowledge";
+import { TeamRepairs } from "./team-repairs";
 import { attachReaskReviews, reviewReask } from "./team-chat-reask-review";
 import { canReaskLesson } from "./team-chat-reask";
 import { sopEntry, type TeamDocuments } from "./team-knowledge-store";
@@ -36,6 +37,7 @@ export async function chatRecallReport(
       m.authorKind === "human" &&
       m.knowledgeMode === "summary" &&
       pins?.length === 1 &&
+      !pins[0]?.repair &&
       pins[0]?.recallRevision !== undefined
     );
   });
@@ -113,7 +115,7 @@ export async function chatRecallReport(
   return TeamChatRecallReport.parse(report);
 }
 
-type RecallTransaction = <T>(
+export type RecallTransaction = <T>(
   op: (db: ProjectKnowledgeService, roomId: string, room: RoomRecord) => Promise<T>,
 ) => Promise<T>;
 
@@ -121,8 +123,14 @@ export function chatRecallAccess(
   actor: TeamActor,
   documents: TeamDocuments,
   transaction: RecallTransaction,
+  wake: (id: string) => void,
 ) {
   return {
+    repairs: (replyId?: string, raw?: unknown) =>
+      transaction(async (db, _, room) => {
+        const repairs = new TeamRepairs(room, actor, db, documents, wake);
+        return repairs.access(await chatRecallReport(room, actor, db, "review"), replyId, raw);
+      }),
     read: (mode: "basic" | "reask" | "review") =>
       transaction((db, _, room) => chatRecallReport(room, actor, db, mode)),
     review: (raw: unknown) =>

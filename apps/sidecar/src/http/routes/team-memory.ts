@@ -15,6 +15,23 @@ export function teamMemoryRoutes(service: TeamService) {
     c.header("Cache-Control", "no-store");
     await next();
   });
+  app.get("/memory/repairs", async (c) =>
+    c.json(await service.knowledge.chatRecall(c.get("actor")).repairs()),
+  );
+  app.get("/memory/repairs/:replyId", async (c) =>
+    c.json(
+      await service.knowledge
+        .chatRecall(c.get("actor"))
+        .repairs(z.uuid().parse(c.req.param("replyId"))),
+    ),
+  );
+  app.post("/memory/repairs/:replyId", async (c) =>
+    c.json(
+      await service.knowledge
+        .chatRecall(c.get("actor"))
+        .repairs(z.uuid().parse(c.req.param("replyId")), await c.req.json()),
+    ),
+  );
   app.get("/memory/experience/chat", async (c) => {
     TeamChatRecallQuery.parse(c.req.query());
     const mode = c.req.header(TeamChatReaskHeader);
