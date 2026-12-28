@@ -22,6 +22,7 @@ export * from "./contracts/team-automation";
 export * from "./contracts/team-import";
 export * from "./contracts/team-verification";
 export * from "./contracts/team-command";
+export * from "./contracts/team-memory-insights";
 export * from "./contracts/team-project-todos";
 export * from "./contracts/team-memory-graph";
 export * from "./contracts/team-atlas";
