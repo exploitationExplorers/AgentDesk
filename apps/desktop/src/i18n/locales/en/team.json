@@ -121,6 +121,16 @@
     "error": "Could not verify the result. Check the version, connection and access before retrying.",
     "stamp": "{{agent}} · V{{version}} · {{time}}"
   },
+  "chatReviewFilters": {
+    "label": "Filter reply reviews",
+    "all": "All",
+    "recent": "Recent",
+    "pending": "Pending",
+    "unresolved": "Unresolved",
+    "emptyPending": "No replies awaiting review for this version.",
+    "emptyUnresolved": "No unresolved replies for this version.",
+    "reason": "Unresolved · {{reason}}"
+  },
   "chatReask": {
     "open": "Ask again",
     "title": "Ask again with the approved revision",

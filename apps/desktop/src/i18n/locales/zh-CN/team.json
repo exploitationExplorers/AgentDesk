@@ -121,6 +121,16 @@
     "error": "无法确认验收结果。请核对版本、连接和权限后重试。",
     "stamp": "{{agent}} · V{{version}} · {{time}}"
   },
+  "chatReviewFilters": {
+    "label": "筛选重答验收",
+    "all": "全部",
+    "recent": "最近",
+    "pending": "待复核",
+    "unresolved": "未解决",
+    "emptyPending": "当前版本没有待复核的重答。",
+    "emptyUnresolved": "当前版本没有未解决的重答。",
+    "reason": "未解决原因 · {{reason}}"
+  },
   "chatReask": {
     "open": "按新版重答",
     "title": "用已审核的新版重新提问",

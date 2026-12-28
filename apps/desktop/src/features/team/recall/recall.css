@@ -77,7 +77,7 @@ button.recall-chip {
   margin-top: 14px;
   container-type: inline-size;
 }
-.recall-orbit > div {
+.recall-orbit > .recall-records {
   max-height: min(32dvh, 300px);
   overflow: auto;
   scrollbar-width: thin;
@@ -209,5 +209,78 @@ button.recall-chip {
 @media (prefers-reduced-motion: reduce) {
   button.recall-chip {
     transition: none;
+  }
+}
+
+.recall-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 5px;
+  border-radius: 18px;
+  background: #023d;
+  border: 1px solid #7df4;
+  box-shadow: 0 8px 20px #0127;
+  backdrop-filter: blur(14px);
+}
+.recall-filters button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 99px;
+  border: 1px solid #6ef4;
+  background: #0349;
+  color: #dff;
+  font-size: 13px;
+  cursor: pointer;
+}
+.recall-filters [aria-pressed="true"] {
+  background: #2de5;
+  border-color: #9ef;
+  color: #fff;
+  box-shadow: 0 0 10px #3cf5;
+}
+.recall-filters :focus-visible {
+  outline: 2px solid #eff;
+  outline-offset: 2px;
+}
+.recall-filters .recall-filters__count {
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: #bef3;
+  color: #9ef;
+  font-size: 12px;
+}
+.recall-filters [aria-pressed="true"] .recall-filters__count {
+  background: #eff;
+  color: #023;
+}
+@container (max-width:440px) {
+  .recall-filters button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+.recall-orbit .recall-reason,
+.recall-orbit .recall-empty {
+  margin: 0 6px 9px;
+  font-size: 12px;
+  color: #ffd49d;
+  overflow-wrap: anywhere;
+}
+.recall-orbit .recall-empty {
+  color: #b9d9ec;
+  margin-block: 10px;
+}
+@container (max-width: 350px) {
+  .recall-filters button {
+    padding: 6px 4px;
+    gap: 3px;
+    font-size: 12px;
+  }
+  .recall-filters .recall-filters__count {
+    padding: 1px 4px;
   }
 }

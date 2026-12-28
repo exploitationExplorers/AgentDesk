@@ -161,7 +161,7 @@
   padding: 7px 12px;
   cursor: pointer;
 }
-.tide-dialog :is(input, textarea, select, article p) {
+.tide-dialog :is(input, textarea, select, :where(.tide-columns) > article > p) {
   display: block;
   width: 100%;
   border-radius: 14px;
@@ -176,7 +176,7 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.tide-dialog :is(textarea, article p) {
+.tide-dialog :is(textarea, :where(.tide-columns) > article > p) {
   height: 128px;
   margin-top: 7px;
   overflow: auto;
@@ -240,7 +240,7 @@
   .tide-columns {
     grid-template-columns: minmax(0, 1fr);
   }
-  .tide-dialog :is(textarea, article p) {
+  .tide-dialog :is(textarea, :where(.tide-columns) > article > p) {
     height: 96px;
   }
   .tide-actions button {

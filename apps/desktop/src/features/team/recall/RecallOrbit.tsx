@@ -1,7 +1,12 @@
 import { useId, type ReactNode } from "react";
 import { GlassSurface } from "@agentdesk/ui";
 
-export function RecallOrbit(p: { title: string; subtitle: string; children: ReactNode }) {
+export function RecallOrbit(p: {
+  title: string;
+  subtitle: string;
+  filters?: ReactNode;
+  children: ReactNode;
+}) {
   const id = useId();
   return (
     <GlassSurface className="recall-orbit">
@@ -42,7 +47,8 @@ export function RecallOrbit(p: { title: string; subtitle: string; children: Reac
           <p>{p.subtitle}</p>
         </div>
       </header>
-      <div>{p.children}</div>
+      {p.filters}
+      <div className="recall-records">{p.children}</div>
     </GlassSurface>
   );
 }
