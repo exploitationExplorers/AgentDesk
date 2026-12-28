@@ -68,3 +68,4 @@ export * from "./contracts/inbox";
 export * from "./contracts/mesh";
 export * from "./team-execution";
 export * from "./contracts/team-repair";
+export * from "./contracts/team-memory-review";
