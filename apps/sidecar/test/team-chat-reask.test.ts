@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  TeamProjectTodos,
   TeamChatListenerResult,
   TeamChatReaskHeader,
   TeamChatReaskReceipt,
@@ -372,4 +373,22 @@ it("prevents late review after withdrawal", async () => {
   );
   expect(await f.state()).toEqual({ state: "history" });
   expect((await f.review({ replyId })).status).toBe(409);
+});
+
+it("shows only current actionable reasks in the project inbox without private verdict data", async () => {
+  const f = await reviewFixture();
+  const read = async () => TeamProjectTodos.parse(await json(await f.request("/project-todos")));
+  expect((await read()).items).toEqual([]);
+  const { id: replyId } = await f.complete();
+  expect((await read()).items).toMatchObject([
+    { source: "reply", group: "review", id: replyId, version: 2 },
+  ]);
+  await json(await f.review({ replyId, decision: unresolved }));
+  const page = await read();
+  expect(page.items).toMatchObject([{ group: "unresolved", id: replyId }]);
+  expect(JSON.stringify(page)).not.toMatch(/missingCheck|Late answer|connectionId|entryId/);
+  await f.agent.enable(false, 1);
+  expect((await read()).items).toEqual([]);
+  await f.agent.enable(true, 2);
+  expect((await read()).items).toEqual([]);
 });
