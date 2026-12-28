@@ -1,4 +1,5 @@
 import type {
+  TeamChatReviewReason,
   TeamImportHistoryEntry,
   TeamImportReport,
   TeamRoom,
@@ -7,6 +8,18 @@ import type {
   TeamMessage,
 } from "@agentdesk/shared";
 import type { LeasedTask } from "./team-task-lease";
+export type RepairRound = {
+  draftQuestion: string;
+  reviewQuestion?: string;
+  reviewerId: string;
+  reviewerName: string;
+  reviewerRevision: number;
+  returned?: TeamChatReviewReason;
+  decidedAt?: string;
+  acceptedAt?: string;
+  submittedAt?: string;
+  proposalDigest?: string;
+};
 export type RoomRecord = {
   id: string;
   room: TeamRoom;
@@ -30,6 +43,7 @@ export type RoomRecord = {
       };
     }
   >;
+  repairs?: Record<string, RepairRound[]>;
   chatRecipients?: Record<string, string[]>;
   chatKnowledge?: Record<
     string,
@@ -37,6 +51,7 @@ export type RoomRecord = {
       entryId: string;
       version: number;
       reviewCount: number;
+      repair?: { source: string; round: number; stage: "draft" | "review" };
       dispatch?: true;
       recallRevision?: number;
       providedAt?: string;

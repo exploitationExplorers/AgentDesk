@@ -17,6 +17,7 @@ import {
 import { deliveryFor, updateDelivery } from "./team-chat-deliveries";
 import { ruleEnvelope } from "./team-chat-rule";
 import { workflowEnvelope } from "./team-chat-workflow";
+import { repairPrompt } from "./team-repair-context";
 import type { ChatKnowledge } from "./team-chat-knowledge";
 
 export function checkScope(
@@ -115,7 +116,12 @@ export async function readTeamInbox(
         cancelled = true;
         continue;
       }
-      page.push({ ...envelope(message, false), knowledge: payload });
+      const prompt = repairPrompt(record, message);
+      page.push({
+        ...envelope(message, false),
+        ...(prompt && { content: prompt }),
+        knowledge: payload,
+      });
       // Only an authorized inbox response provides a summary. Heartbeats and reply
       // validation also resolve context, but must never count as delivery.
       const pin = record.chatKnowledge?.[message.id]?.[0];

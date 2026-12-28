@@ -87,7 +87,17 @@ export function cancelSopRecalls(
     if (pin?.recallRevision === undefined) continue;
     if ("entryId" in filter && pin.entryId !== filter.entryId) continue;
     for (const delivery of message.deliveries ?? []) {
-      if ("connectionId" in filter && delivery.connectionId !== filter.connectionId) continue;
+      if ("connectionId" in filter && delivery.connectionId !== filter.connectionId) {
+        const follow = pin.repair;
+        const origin = follow && record.chatKnowledge?.[follow.source]?.[0]?.review;
+        const reviewer =
+          origin && follow && record.repairs?.[origin.replyId]?.[follow.round - 1]?.reviewerId;
+        if (
+          !origin ||
+          (origin.connectionId !== filter.connectionId && reviewer !== filter.connectionId)
+        )
+          continue;
+      }
       if (delivery.status === "queued" || delivery.status === "running") {
         updateDelivery(delivery, "cancelled");
         cancelled = true;

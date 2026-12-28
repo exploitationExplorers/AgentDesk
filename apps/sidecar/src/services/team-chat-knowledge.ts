@@ -14,6 +14,7 @@ import {
 import type { TeamActor, RoomRecord } from "./team-room-record";
 import type { TeamKnowledge } from "./team-knowledge";
 import { deliveryFor, updateDelivery } from "./team-chat-deliveries";
+import { repairPrompt, safeRepairText } from "./team-repair-context";
 import { chatRecallRevision } from "./team-recall";
 import { safeSopMaterial, sopQuestion } from "./team-sop-recall";
 
@@ -229,6 +230,8 @@ export class ChatKnowledge {
       );
     } else if (message.authorConnectionId && message.replyToId) {
       const parent = this.record.messages.find((m) => m.id === message.replyToId);
+      const pin = this.record.chatKnowledge?.[message.replyToId]?.[0];
+      if (pin?.repair && (!pin.providedAt || !safeRepairText(message.content))) closed();
       if (parent?.knowledgeMode && !(await this.context(parent, message.authorConnectionId)))
         closed();
     } else if (!briefId && sopQuestion(actor, message)) await this.recallSop(message);
@@ -236,6 +239,7 @@ export class ChatKnowledge {
   async context(message: TeamMessage, id: string) {
     const pins = this.record.chatKnowledge?.[message.id];
     if (!pins?.length || !allowedChatKnowledge(this.record, message, id)) return;
+    if (pins[0]?.repair && !repairPrompt(this.record, message)) return;
     const sop = pins[0]?.recallRevision !== undefined;
     if (sop && (pins.length !== 1 || message.knowledgeMode !== "summary")) return;
     const entries = await this.load(sop);

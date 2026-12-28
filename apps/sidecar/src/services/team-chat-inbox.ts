@@ -24,6 +24,7 @@ import {
   updateDelivery,
 } from "./team-chat-deliveries";
 import { postDeliveryOpinion, postTeamMessage } from "./team-discussion";
+import { visibleRepair } from "./team-repair-context";
 import { reaskLesson } from "./team-chat-reask";
 import { ChatKnowledge } from "./team-chat-knowledge";
 import { canReadSopAnswers, isSopAnswer } from "./team-sop-recall";
@@ -92,6 +93,14 @@ export class TeamChatInbox {
     const showAnswers = !purpose && canReadSopAnswers(record, actor);
     // Filter the snapshot without renumbering it or changing the persistent transcript.
     return record.messages.filter((message) => {
+      const repair = record.chatKnowledge?.[message.replyToId ?? message.id]?.[0]?.repair;
+      if (
+        repair &&
+        (!showAnswers ||
+          actor.memberId !== record.room.ownerId ||
+          !visibleRepair(record, repair.source, repair.round))
+      )
+        return false;
       if (!showAnswers && isSopAnswer(record, message)) return false;
       if (actor.deviceId) return !!message.taskId;
       return actor.kind !== "agent" || (!message.rule && !message.ruleRootId);

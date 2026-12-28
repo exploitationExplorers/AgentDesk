@@ -25,6 +25,7 @@ export function canReaskLesson(record: RoomRecord, source: TeamMessage, id: stri
     pins?.length === 1 &&
     pin?.providedAt &&
     pin.recallRevision &&
+    !pin.repair &&
     !pin.reaskOf &&
     !pin.dispatch &&
     source.knowledgeMode === "summary" &&
