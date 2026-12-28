@@ -2,6 +2,26 @@ import { startTeamPlannerFixture } from "./team-planner-fixture";
 import { expect, test } from "@playwright/test";
 import { TeamDetail, TeamClaim, TeamSession, TeamTaskKnowledge } from "@agentdesk/shared";
 
+function initControl(session: TeamSession) {
+  localStorage.setItem("agentdesk-ui-locale", "en");
+  // A low-space warning from an unrelated mounted volume can cover the project controls.
+  localStorage.setItem("agentdesk.diskNagUntil", String(Date.now() + 300000));
+  const key = "agentdesk.team.sessions";
+  let value = JSON.stringify([session]);
+  const { getItem, setItem, removeItem } = Storage.prototype;
+  Storage.prototype.getItem = function (k) {
+    return k === key ? value || null : getItem.call(this, k);
+  };
+  Storage.prototype.setItem = function (k, v) {
+    if (k === key) value = v;
+    else setItem.call(this, k, v);
+  };
+  Storage.prototype.removeItem = function (k) {
+    if (k === key) value = "";
+    else removeItem.call(this, k);
+  };
+}
+
 test("a request in project control reaches chat, a matched worker and approved knowledge", async ({
   page,
   request,
@@ -20,10 +40,7 @@ test("a request in project control reaches chat, a matched worker and approved k
   });
   expect(room.status()).toBe(201);
   const session = TeamSession.parse(await room.json());
-  await page.addInitScript((value) => {
-    localStorage.setItem("agentdesk-ui-locale", "en");
-    localStorage.setItem("agentdesk.team.sessions", JSON.stringify([value]));
-  }, session);
+  await page.addInitScript(initControl, session);
   await page.goto("/#/team");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Project knowledge").click();
@@ -150,10 +167,7 @@ test("a model draft reaches the correct review screen without executing a write"
         })
       ).json(),
     );
-    await page.addInitScript((value) => {
-      localStorage.setItem("agentdesk-ui-locale", "en");
-      localStorage.setItem("agentdesk.team.sessions", JSON.stringify([value]));
-    }, session);
+    await page.addInitScript(initControl, session);
     await page.goto("/#/team");
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await button("Project control").click();
@@ -206,10 +220,7 @@ test("a model draft reaches the correct review screen without executing a write"
     expect(role.ok()).toBe(true);
     const operations = await browser.newPage({ viewport: { width: 1360, height: 860 } });
     try {
-      await operations.addInitScript((value) => {
-        localStorage.setItem("agentdesk-ui-locale", "en");
-        localStorage.setItem("agentdesk.team.sessions", JSON.stringify([value]));
-      }, teammate);
+      await operations.addInitScript(initControl, teammate);
       await operations.goto(page.url());
       await operations.getByRole("button", { name: "Project control", exact: true }).click();
       await operations.getByRole("checkbox", { name: /Send relevant approved excerpts/ }).check();
@@ -235,7 +246,15 @@ test("a model draft reaches the correct review screen without executing a write"
     await field.press("Enter");
     await expect(page.getByRole("log")).toContainText("Reviewed: Zone Z19");
     await expect(page.getByRole("log")).toContainText("Checkout coordinator · Version 1");
+    const sources = page.getByText("Sources · 1", { exact: true });
+    await sources.click();
+    await expect(page.getByText("Checkout coordinator · Version 1", { exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("reviewed-memory.png") });
+    await button("Retry without sources").click();
+    await expect(page.getByRole("log")).toContainText("Model response for Nova Studio");
+    await expect(knowledge).not.toBeChecked();
+    expect(modelRequests.at(-1)).not.toContain("Zone Z19");
+    await knowledge.check();
     await knowledge.uncheck();
     await expect(page.getByRole("log")).toHaveCount(0);
     await field.fill("So, who is coordinating Checkout?");
