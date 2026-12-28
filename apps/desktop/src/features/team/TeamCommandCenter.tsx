@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { MemoryReviewCenter } from "./reviews/MemoryReviewCenter";
 import { ProjectInbox } from "./command/ProjectInbox";
 import { CommandComposer } from "./command/CommandComposer";
 import {
@@ -141,9 +142,14 @@ export function TeamCommandCenter({
             <div className="stage-sub">{t("console.subtitle")}</div>
           </div>
           <div className="hdr-actions">
+            <MemoryReviewCenter
+              key={["reviews", team.room.id, team.me.id, team.room.access?.revision].join(":")}
+              team={team}
+              token={token}
+            />
             {owner && team.me.id === team.room.ownerId && (
               <ProjectInbox
-                key={[team.room.id, team.me.id, team.room.access?.revision].join(":")}
+                key={["inbox", team.room.id, team.me.id, team.room.access?.revision].join(":")}
                 team={team}
                 token={token}
                 locate={openTodo}
@@ -154,7 +160,7 @@ export function TeamCommandCenter({
               teamCan(team.room, team.me, "plan") &&
               teamCan(team.room, team.me, "knowledge") && (
                 <TeamDispatchPanel
-                  key={[team.room.id, team.me.id, team.room.access?.revision].join(":")}
+                  key={["dispatch", team.room.id, team.me.id, team.room.access?.revision].join(":")}
                   team={team}
                   token={token}
                   locate={locateMessage}

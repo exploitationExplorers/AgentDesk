@@ -1,4 +1,46 @@
 {
+  "memoryReview": {
+    "title": "Memory reviews",
+    "mine": "My reviews",
+    "active": "In progress",
+    "history": "Decisions",
+    "ownerHint": "Another member must review your draft. Only approved versions are recalled.",
+    "memberHint": "Compare the draft with the current memory. The owner makes the final decision.",
+    "loading": "Checking access…",
+    "empty": "No reviews here.",
+    "back": "Back",
+    "stale": "Access or the draft changed. Reopen the review to continue.",
+    "version": "Version {{version}}",
+    "published": "Version {{version}} is approved for future recall.",
+    "current": "Current memory",
+    "draft": "Proposed revision",
+    "reason": "Review notes",
+    "reasonHint": "Explain your decision",
+    "review": "Pass review",
+    "approve": "Approve revision",
+    "reject": "Reject draft",
+    "wait": "Waiting for another authorized member. You cannot review your own draft.",
+    "waitingOwner": "Review submitted. Waiting for the owner.",
+    "readonly": "Read only",
+    "expiredReason": "Close the draft because access expired.",
+    "confirmApprove": "Publish this revision? Work using the previous version will stop.",
+    "confirmReject": "Reject this draft? The current memory will stay active.",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "stage": {
+      "review": "Awaiting review",
+      "approval": "Awaiting approval",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "expired": "Expired"
+    },
+    "action": {
+      "review": "Review",
+      "approve": "Decide",
+      "wait": "View progress",
+      "none": "View outcome"
+    }
+  },
   "repairs": {
     "title": "Revision follow-up",
     "subtitle": "The project owner decides after an independent review.",

@@ -1,4 +1,46 @@
 {
+  "memoryReview": {
+    "title": "记忆审核",
+    "mine": "我的复核",
+    "active": "进行中",
+    "history": "处理记录",
+    "ownerHint": "由其他成员复核你提交的草稿。批准后，新版本才会用于召回。",
+    "memberHint": "核对原经验和草稿的差异。复核通过后，仍需负责人批准。",
+    "loading": "正在核对权限…",
+    "empty": "此处暂无审核记录。",
+    "back": "返回",
+    "stale": "权限或草稿已变化，当前操作已暂停。请重新打开审核。",
+    "version": "第 {{version}} 版",
+    "published": "第 {{version}} 版已生效，可用于后续召回。",
+    "current": "当前经验",
+    "draft": "修订草稿",
+    "reason": "审核意见",
+    "reasonHint": "请填写核对依据或驳回原因",
+    "review": "复核通过",
+    "approve": "批准入库",
+    "reject": "驳回草稿",
+    "wait": "等待另一位授权成员处理，你不能复核自己的草稿。",
+    "waitingOwner": "复核已提交，等待负责人批准。",
+    "readonly": "只读记录",
+    "expiredReason": "原授权已失效，关闭草稿。",
+    "confirmApprove": "确认批准并发布新版经验？使用旧版本的执行将中止。",
+    "confirmReject": "确认驳回？当前生效的经验将保持不变。",
+    "cancel": "取消",
+    "confirm": "确认",
+    "stage": {
+      "review": "待独立复核",
+      "approval": "待负责人批准",
+      "approved": "已批准",
+      "rejected": "已驳回",
+      "expired": "已失效"
+    },
+    "action": {
+      "review": "去复核",
+      "approve": "去批准",
+      "wait": "查看进度",
+      "none": "查看结果"
+    }
+  },
   "repairs": {
     "title": "返修跟进",
     "subtitle": "独立复核后，由项目负责人验收。",

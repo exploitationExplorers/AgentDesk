@@ -5,6 +5,7 @@ import type { TeamChatRecallReference, TeamDetail, TeamMessage } from "@agentdes
 import { useLocateLesson, type LocateLesson } from "../automations/SopMemoryLink";
 import { useChatRecall } from "./use-chat-recall";
 import { ExperienceImpactButton } from "../ExperienceImpactButton";
+import { useReviewLinks } from "../reviews/MemoryReviewCenter";
 import { ReaskAction } from "./ReaskAction";
 import "./recall.css";
 
@@ -58,6 +59,10 @@ export function useRecallSource(team: TeamDetail, token: string, locate: LocateL
     token,
     team.messages.some((m) => m.knowledgeMode === "summary"),
   );
+  const link = useReviewLinks(
+    { team, token },
+    !!report?.uses.some((u) => u.review && "receipt" in u.review && u.review.receipt),
+  );
   const byReply = useMemo(
     () => new Map(report?.references.map((ref) => [ref.messageId, ref])),
     [report],
@@ -69,6 +74,7 @@ export function useRecallSource(team: TeamDetail, token: string, locate: LocateL
       return (
         <>
           <Source {...{ source, team, token, locate }} />
+          {link(message.id)}
           <ReaskAction team={team} token={token} uses={report?.uses} replyId={message.id} />
         </>
       );

@@ -23,6 +23,7 @@ import {
 } from "@agentdesk/shared";
 import { teamRequest } from "../team-api";
 import "./project-inbox.css";
+import { useReviewLinks } from "../reviews/MemoryReviewCenter";
 import { RepairFollowUp } from "./RepairFollowUp";
 
 type Props = {
@@ -98,6 +99,7 @@ export function ProjectInbox({ team, token, locate, locateMessage }: Props) {
   const [offset, page] = useState(0);
   const { room, me } = team;
   const revision = room.access?.revision ?? 0;
+  const link = useReviewLinks({ team, token }, !!follow && open);
   const query = useQuery({
     queryKey: ["team", room.id, me.id, revision, "project-todos", open, filter, offset],
     gcTime: 0,
@@ -168,6 +170,7 @@ export function ProjectInbox({ team, token, locate, locateMessage }: Props) {
               token={token}
               scope={["team", room.id, me.id, revision]}
               replyId={follow}
+              review={link(follow, true)}
               back={() => selectFollow(undefined)}
               select={selectFollow}
               changed={() => void query.refetch()}

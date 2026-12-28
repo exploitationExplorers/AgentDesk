@@ -26,6 +26,7 @@ import "./repair-follow-up.css";
 type Props = {
   roomId: string;
   token: string;
+  review: React.ReactNode;
   scope: readonly unknown[];
   replyId: string;
   back: () => void;
@@ -350,6 +351,7 @@ export function RepairFollowUp(p: Props) {
               </span>
             )}
           </div>
+          {detail.submittedAt && p.review}
           {!last?.draft && (
             <div className="rf-original">
               <strong>{t("original")}</strong>
