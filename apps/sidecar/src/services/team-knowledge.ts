@@ -1,3 +1,4 @@
+import { TeamGovernance } from "./team-governance";
 import { TeamMemoryLedger } from "./team-memory-ledger";
 import { invalidateReviews } from "./team-memory-reviews";
 import { TeamAtlasService } from "./team-atlas";
@@ -40,6 +41,7 @@ import { activeRecall, changeRecall, checkPins, recallSettings } from "./team-re
 export { knowledgeAccess } from "./team-access";
 
 export class TeamKnowledge {
+  readonly governance: TeamGovernance;
   readonly ledger: TeamMemoryLedger;
   readonly atlas: TeamAtlasService;
   constructor(
@@ -50,7 +52,8 @@ export class TeamKnowledge {
     readonly index?: TeamMemoryIndex,
   ) {
     this.atlas = new TeamAtlasService(business, documents, authorize);
-    this.ledger = new TeamMemoryLedger(business, documents, authorize, this.atlas);
+    this.ledger = new TeamMemoryLedger(business, documents, authorize, this.atlas, index);
+    this.governance = new TeamGovernance(this.ledger, documents, authorize, index);
   }
 
   list(actor: TeamActor) {
@@ -114,11 +117,9 @@ export class TeamKnowledge {
   }
 
   commandSources(actor: TeamActor, environment?: Environment, policy?: number) {
-    return this.manage(
-      actor,
-      (store, _, record) => commandView(this.atlas, record, actor, store, environment, policy),
-      "plan",
-    );
+    const read = (store: ProjectKnowledgeService, _: string, record: RoomRecord) =>
+      commandView(this.atlas, record, actor, store, environment, policy);
+    return this.manage(actor, read, "plan");
   }
   contextForCommand(
     actor: TeamActor,
