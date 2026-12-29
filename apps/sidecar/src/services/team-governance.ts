@@ -5,6 +5,7 @@ import type { TeamActor } from "./team-room-record";
 import type { TeamDocuments } from "./team-knowledge-store";
 import type { TeamMemoryLedger } from "./team-memory-ledger";
 import type { TeamMemoryIndex } from "./team-memory-index";
+import { TeamRecallRegression } from "./team-recall-regression";
 import { rankCommand } from "./team-command-memory";
 import { withAbort } from "./public-fetch";
 import {
@@ -28,6 +29,13 @@ function focus(q: Queue, input: Focus, before: Pin[]) {
   const task = q.tasks.find((t) => t.id === input.id) ?? changed();
   if (q.visible.some((r) => r.task.id === task.id && r.state === "approved")) changed();
   const target = input.target;
+  if (
+    task.kind === "regression" &&
+    (input.query !== task.regression?.query ||
+      !input.expectedVersion ||
+      target !== task.sources[0]?.entryId)
+  )
+    changed();
   const choices = task.kind === "missed" ? before : task.sources;
   if (target ? !choices.some((p) => p.entryId === target) : task.kind !== "missed") changed();
   const data = target ? (q.editable.get(target) ?? changed()) : undefined;
@@ -64,12 +72,15 @@ async function publish(q: Queue, row: RecordRow, actor: TeamActor) {
 }
 
 export class TeamGovernance {
+  readonly regressions: TeamRecallRegression;
   constructor(
     private ledger: TeamMemoryLedger,
     private documents: TeamDocuments,
     private authorize: ReturnType<typeof knowledgeAccess>,
     private index?: TeamMemoryIndex,
-  ) {}
+  ) {
+    this.regressions = new TeamRecallRegression(ledger, documents, index);
+  }
 
   async run(
     actor: TeamActor,
@@ -82,21 +93,33 @@ export class TeamGovernance {
     const revoke = new AbortController();
     const deadline = AbortSignal.any([signal, revoke.signal, AbortSignal.timeout(45000)]);
     let policy: number | undefined;
+    let testedCorpus: string | undefined;
     const scoped = <T>(fn: (q: Queue) => Promise<T>) =>
       this.ledger.scoped(actor, environment, policy, async (...args) => {
         deadline.throwIfAborted();
-        const q = await governanceQueue(actor, environment, this.documents, args);
+        const q = await governanceQueue(
+          actor,
+          environment,
+          this.documents,
+          args,
+          input.withRegressions,
+        );
         policy = q.policy;
+        if (testedCorpus && testedCorpus !== q.corpus) changed();
         const result = await fn(q);
         deadline.throwIfAborted();
         return result;
       });
     const list = () => scoped(async (q) => TeamGovernanceBoard.parse(q.board()));
     if (input.action === "list") return list();
-    const rank = async (query: string) => {
-      const read = () => scoped(async (q) => q.view);
+    const rank = async (query: string, strict = false) => {
+      const read = () =>
+        scoped(async (q) => {
+          if (strict) testedCorpus = q.corpus ?? changed();
+          return q.view;
+        });
       const result = await withAbort(
-        rankCommand(read, this.index, actor.roomId, query, undefined, deadline),
+        rankCommand(read, this.index, actor.roomId, query, undefined, deadline, strict),
         deadline,
       );
       return (
@@ -105,7 +128,12 @@ export class TeamGovernance {
     };
     if (input.action === "preview" || input.action === "submit") {
       safeText(input.query);
-      const before = await rank(input.query);
+      const strict =
+        input.withRegressions &&
+        (await scoped(async (q) =>
+          q.tasks.some((t) => t.id === input.id && t.kind === "regression"),
+        ));
+      const before = await rank(input.query, strict);
       const inspect = () =>
         scoped(async (q) => {
           const pins = q.filterPins(before);
@@ -193,11 +221,12 @@ export class TeamGovernance {
       }
     }
     const { proposalId, action } = input;
-    const query = await scoped(async (q) => {
+    const request = await scoped(async (q) => {
       const row = rowFor(q, proposalId);
+      const test = { query: row.query, strict: row.task.kind === "regression" };
       if (action === "retest") {
         if (row.state !== "approved") changed();
-        return row.query;
+        return test;
       }
       await this.authorize(actor, "approve");
       if (row.state !== "pending") changed();
@@ -206,14 +235,15 @@ export class TeamGovernance {
       row.decidedAt = nowIso();
       row.decidedBy = actor.memberId;
       await q.repo.put(row);
-      return action === "approve" ? row.query : undefined;
+      return action === "approve" ? test : undefined;
     });
-    if (!query) return list();
+    if (!request) return list();
     // Ranking uses the same model index as chat, outside the approval transaction.
-    const after = await rank(query);
+    const after = await rank(request.query, request.strict);
     return scoped(async (q) => {
       const row = rowFor(q, proposalId);
       const published = row.published ?? changed();
+      if (request.strict) row.testedCorpus = testedCorpus;
       row.after = q.filterPins(after);
       if (
         row.after.some(
@@ -221,9 +251,10 @@ export class TeamGovernance {
         )
       )
         changed();
-      row.passed = row.after.some(
+      const found = row.after.some(
         (p) => p.entryId === published.entryId && p.version === published.version,
       );
+      row.passed = row.task.regression?.expectation === "exclude" ? !found : found;
       await q.repo.put(row);
       return TeamGovernanceBoard.parse(q.board());
     });

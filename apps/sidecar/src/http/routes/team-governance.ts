@@ -16,5 +16,14 @@ export function teamProjectMemoryRoutes(service: TeamService, planner?: TeamComm
       ),
     );
   });
+  app.post("/memory/regressions", async (c) =>
+    c.json(
+      await service.knowledge.governance.regressions.run(
+        c.get("actor"),
+        await c.req.json(),
+        c.req.raw.signal,
+      ),
+    ),
+  );
   return app;
 }

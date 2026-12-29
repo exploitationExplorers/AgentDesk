@@ -62,14 +62,21 @@ export async function rankCommand(
   question: string,
   previous?: string,
   signal?: AbortSignal,
+  strict = false,
 ) {
   const initial = await read();
   const query = recallQuery(question);
   const fallback = previous && recallQuery(previous);
+  if (!query && strict) throw new AppError(ErrorCode.BadRequest, "TEAM_GOVERNANCE_UNSAFE");
   if (!query) return;
   if (!index || !initial.eligible.length) return reviewedContext(initial, query, fallback);
   signal?.throwIfAborted();
-  const scores = await index.rank(roomId, initial.eligible, query, signal).catch(() => undefined);
+  // A negative assertion needs an actual ranking, never an outage fallback.
+  const scores = await index.rank(roomId, initial.eligible, query, signal, strict).catch(() => {
+    signal?.throwIfAborted();
+    if (strict) throw new AppError(ErrorCode.ProviderUnavailable, "TEAM_RECALL_INDEX_UNAVAILABLE");
+    return undefined;
+  });
   signal?.throwIfAborted();
   return reviewedContext(await read(), query, fallback, scores, initial.eligible);
 }

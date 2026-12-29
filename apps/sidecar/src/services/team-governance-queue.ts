@@ -7,6 +7,7 @@ import {
   type TeamGovernanceBoard,
   type ProjectKnowledgeEntry,
 } from "@agentdesk/shared";
+import { caseLibrary, recallCorpus } from "./team-recall-cases";
 import { canRecallMemory } from "./memory-safety";
 import { findings, issueId, type GovernanceTask, type Pin } from "./team-memory-governance";
 import type { TeamMemoryLedger, Ledger } from "./team-memory-ledger";
@@ -20,6 +21,7 @@ export type RecordRow = Omit<Proposal, "original"> & {
   author: string;
   policy: number;
   stamp: string;
+  testedCorpus?: string;
   decidedBy?: string;
   decidedAt?: string;
 };
@@ -38,18 +40,7 @@ export function safeText(value: string) {
     throw new AppError(ErrorCode.BadRequest, "TEAM_GOVERNANCE_UNSAFE");
 }
 
-export async function governanceQueue(
-  actor: TeamActor,
-  environment: Environment | undefined,
-  documents: TeamDocuments,
-  [ledger, view, , store, record]: Args,
-) {
-  const { roomId, memberId } = actor;
-  const owner = record.room.ownerId === memberId;
-  const policy = ledger.policy;
-  const repo = documents<RecordRow>("team_governance:" + roomId + ":" + (environment ?? "none"));
-  const entries = await store.list(roomId);
-  const conflicts = await store.conflicts.list(roomId, entries);
+export function governanceSources(roomId: string, entries: ProjectKnowledgeEntry[], view: Args[1]) {
   const editable = new Map(
     entries.flatMap((entry) => {
       const doc = entry.revisions.find((r) => r.version === entry.approvedVersion);
@@ -67,6 +58,23 @@ export async function governanceQueue(
     }),
   );
   const active = new Set(view.eligible.filter((e) => editable.has(e.id)).map((e) => e.id));
+  return { editable, active };
+}
+
+export async function governanceQueue(
+  actor: TeamActor,
+  environment: Environment | undefined,
+  documents: TeamDocuments,
+  [ledger, view, , store, record]: Args,
+  withRegressions = false,
+) {
+  const { roomId, memberId } = actor;
+  const owner = record.room.ownerId === memberId;
+  const policy = ledger.policy;
+  const repo = documents<RecordRow>("team_governance:" + roomId + ":" + (environment ?? "none"));
+  const entries = await store.list(roomId);
+  const conflicts = await store.conflicts.list(roomId, entries);
+  const { editable, active } = governanceSources(roomId, entries, view);
   const current = (p: Pin) => editable.get(p.entryId)?.doc.version === p.version;
   const issues = findings(entries, conflicts, environment, policy).filter((i) =>
     i.sources.every(current),
@@ -92,9 +100,15 @@ export async function governanceQueue(
     return tasks;
   }
   const tasks: GovernanceTask[] = [...feedback(ledger), ...issues];
+  const corpus = withRegressions ? recallCorpus(view) : undefined;
+  const casesFor = withRegressions
+    ? caseLibrary(documents, roomId, environment, policy, view, active, corpus)
+    : undefined;
+  if (casesFor) tasks.push(...(await casesFor(memberId)).tasks());
   const rows = (await repo.list()).filter(
     (r) =>
       r.policy === policy &&
+      (withRegressions || r.task.kind !== "regression") &&
       (r.author === memberId || owner) &&
       record.members.some((m) => m.id === r.author && !m.revoked),
   );
@@ -109,6 +123,9 @@ export async function governanceQueue(
       const target = row.target ? editable.get(row.target) : undefined;
       if (row.target && !target) continue;
       let valid = tasks.some((t) => t.id === row.task.id);
+      if (casesFor && row.author !== memberId && row.task.kind === "regression") {
+        valid = (await casesFor(row.author)).tasks().some((task) => task.id === row.task.id);
+      }
       if (row.author !== memberId && row.task.sampleId) {
         const authorLedger = await documents<Ledger>("team_memory_samples:" + roomId).get(
           row.author + ":" + (environment ?? "none"),
@@ -128,11 +145,22 @@ export async function governanceQueue(
     visible.push(row);
   }
   const filterPins = (pins: Pin[]) => pins.filter((p) => editable.has(p.entryId));
+  const evidence = (row: RecordRow, pins: Pin[]) =>
+    row.task.regression ? pins.filter((p) => active.has(p.entryId)) : filterPins(pins);
+  const outdated = (row: RecordRow) => !!row.task.regression && row.testedCorpus !== corpus;
   const board = (): TeamGovernanceBoard => {
     const proposals: Proposal[] = visible
       .map((r) => ({
         proposalId: r.id,
-        task: r.task,
+        task: r.task.regression
+          ? {
+              ...r.task,
+              regression: {
+                ...r.task.regression,
+                hits: evidence(r, r.task.regression.hits),
+              },
+            }
+          : r.task,
         query: r.query,
         draft: r.draft,
         target: r.target,
@@ -140,10 +168,10 @@ export async function governanceQueue(
           r.target && r.state === "pending" ? editable.get(r.target)?.doc.content : undefined,
         state: r.state,
         createdAt: r.createdAt,
-        before: filterPins(r.before),
-        after: r.after && filterPins(r.after),
+        before: evidence(r, r.before),
+        after: r.after && !outdated(r) ? evidence(r, r.after) : undefined,
         published: r.published,
-        passed: r.passed,
+        passed: outdated(r) ? undefined : r.passed,
       }))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return {
@@ -154,5 +182,18 @@ export async function governanceQueue(
       proposals,
     };
   };
-  return { board, repo, visible, tasks, active, editable, stamp, store, policy, view, filterPins };
+  return {
+    board,
+    repo,
+    visible,
+    tasks,
+    active,
+    editable,
+    stamp,
+    store,
+    policy,
+    view,
+    filterPins,
+    corpus,
+  };
 }

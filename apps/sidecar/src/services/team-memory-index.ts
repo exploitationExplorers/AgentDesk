@@ -19,6 +19,7 @@ export interface TeamMemoryIndex {
     entries: readonly ProjectKnowledgeEntry[],
     query: string,
     signal?: AbortSignal,
+    strict?: boolean,
   ): Promise<Map<string, TeamMemoryMatch>>;
 }
 
@@ -110,6 +111,7 @@ export class PostgresTeamMemoryIndex implements TeamMemoryIndex {
     entries: readonly ProjectKnowledgeEntry[],
     query: string,
     signal?: AbortSignal,
+    strict = false,
   ) {
     signal?.throwIfAborted();
     const documents = entries.flatMap((entry) => {
@@ -134,7 +136,11 @@ export class PostgresTeamMemoryIndex implements TeamMemoryIndex {
       }));
     });
     const scores = new Map<string, TeamMemoryMatch>();
-    if (!documents.length || !canRecallMemory(query)) return scores;
+    const unavailable = () => {
+      if (strict) throw new Error("TEAM_RECALL_INDEX_UNAVAILABLE");
+      return scores;
+    };
+    if (!documents.length || !canRecallMemory(query)) return unavailable();
     const model = this.embedding.ollamaModel;
     const provider = model ? `ollama:${model}` : "local-trigram-256";
     const keys = documents.map((document) => document.key);
@@ -155,7 +161,7 @@ export class PostgresTeamMemoryIndex implements TeamMemoryIndex {
       : texts.map(computeLocalEmbedding);
     signal?.throwIfAborted();
     const vector = vectors?.[0];
-    if (!vectors || !vector || !vector.some(Boolean)) return scores;
+    if (!vectors || !vector || !vector.some(Boolean)) return unavailable();
     if (pending.length) {
       // Insert a batch atomically. Never store or reconstruct source content from the index.
       const changed = [...new Set(pending.map((doc) => doc.entry))];
@@ -177,7 +183,7 @@ export class PostgresTeamMemoryIndex implements TeamMemoryIndex {
           ],
         ),
       );
-      if (!current) return scores;
+      if (!current) return unavailable();
     }
     const result = await this.pool.query(
       `SELECT * FROM (SELECT DISTINCT ON (m.entry_id) m.entry_id,m.revision_key,
@@ -196,6 +202,11 @@ export class PostgresTeamMemoryIndex implements TeamMemoryIndex {
         vector.length,
       ],
     );
+    if (
+      strict &&
+      (!result.rows.length || result.rows.some((row) => !hitSchema.safeParse(row).success))
+    )
+      return unavailable();
     const locations = new Map(documents.map((item) => [item.key, item]));
     // Only relax the cutoff for a clear winner on the evaluated Chinese encoder.
     // An isolated document cannot establish a margin against a runner-up.
