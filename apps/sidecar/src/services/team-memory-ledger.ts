@@ -8,7 +8,8 @@ import {
 } from "@agentdesk/shared";
 import { newId, nowIso } from "../util";
 import type { BusinessDatabase } from "../db/business-database";
-import type { TeamActor } from "./team-room-record";
+import type { TeamMemoryIndex } from "./team-memory-index";
+import type { TeamActor, RoomRecord } from "./team-room-record";
 import { requireCapability, type knowledgeAccess } from "./team-access";
 import { roomKnowledge, type TeamDocuments } from "./team-knowledge-store";
 import { commandView, verifyCommandSources, type Environment } from "./team-command-memory";
@@ -24,7 +25,7 @@ type Sample = {
   tokens?: number;
   verdict?: TeamMemoryFeedback;
 };
-type Ledger = { id: string; policy: number; samples: Sample[] };
+export type Ledger = { id: string; policy: number; samples: Sample[] };
 type View = Awaited<ReturnType<typeof commandView>>;
 
 function statistics(samples: Sample[]) {
@@ -65,9 +66,10 @@ export class TeamMemoryLedger {
     private documents: TeamDocuments,
     private authorize: ReturnType<typeof knowledgeAccess>,
     private atlas: TeamAtlasService,
+    private index?: TeamMemoryIndex,
   ) {}
 
-  private scoped<T>(
+  scoped<T>(
     actor: TeamActor,
     environment: Environment | undefined,
     policy: number | undefined,
@@ -76,6 +78,7 @@ export class TeamMemoryLedger {
       view: View,
       save: () => Promise<void>,
       store: ReturnType<typeof roomKnowledge>,
+      record: RoomRecord,
     ) => Promise<T>,
   ) {
     return this.business
@@ -85,7 +88,7 @@ export class TeamMemoryLedger {
         const record = await this.authorize(actor, "plan");
         requireCapability(record, actor.memberId, "knowledge");
         const revision = record.room.access?.revision ?? 0;
-        const store = roomKnowledge(this.business, this.documents, record.id);
+        const store = roomKnowledge(this.business, this.documents, record.id, false, this.index);
         const view = await commandView(
           this.atlas,
           record,
@@ -107,6 +110,7 @@ export class TeamMemoryLedger {
             await repo.put(ledger);
           },
           store,
+          record,
         );
       })
       .immediate();
@@ -159,7 +163,7 @@ export class TeamMemoryLedger {
   }
 
   inspect(actor: TeamActor, raw: unknown) {
-    const { environment, rating } = TeamMemoryInsightsInput.parse(raw);
+    const { environment, rating, withGovernance } = TeamMemoryInsightsInput.parse(raw);
     return this.scoped(actor, environment, undefined, async (ledger, view, save, store) => {
       if (rating) {
         const sample = ledger.samples.find((s) => s.id === rating.sampleId);
@@ -188,7 +192,12 @@ export class TeamMemoryLedger {
       return TeamMemoryInsights.parse({
         topics,
         stats: statistics(ledger.samples),
-        ...governanceIssues(entries, conflicts, environment),
+        ...governanceIssues(
+          entries,
+          conflicts,
+          environment,
+          withGovernance ? ledger.policy : undefined,
+        ),
       });
     });
   }
