@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Dialog } from "@agentdesk/ui";
 import {
+  teamCan,
   TeamProjectTodos,
   TeamTodoGroup,
   TeamTodoPageSize,
@@ -22,6 +23,7 @@ import {
   type TeamProjectTodo,
 } from "@agentdesk/shared";
 import { teamRequest } from "../team-api";
+import { GovernanceDialog } from "./GovernanceDialog";
 import "./project-inbox.css";
 import { useReviewLinks } from "../reviews/MemoryReviewCenter";
 import { RepairFollowUp } from "./RepairFollowUp";
@@ -95,10 +97,13 @@ export function ProjectInbox({ team, token, locate, locateMessage }: Props) {
   const [follow, selectFollow] = useState<string>();
   const { t: label } = useTranslation("team", { keyPrefix: "repairs" });
   const [open, setOpen] = useState(false);
+  const [govern, openGovernance] = useState(false);
+  const { t: gov } = useTranslation("governance");
   const [filter, select] = useState<Filter>("all");
   const [offset, page] = useState(0);
   const { room, me } = team;
   const revision = room.access?.revision ?? 0;
+  const authorized = teamCan(room, me, "knowledge") && teamCan(room, me, "plan");
   const link = useReviewLinks({ team, token }, !!follow && open);
   const query = useQuery({
     queryKey: ["team", room.id, me.id, revision, "project-todos", open, filter, offset],
@@ -154,122 +159,136 @@ export function ProjectInbox({ team, token, locate, locateMessage }: Props) {
         {t("title")}
         {total !== undefined && <span>{total}</span>}
       </button>
-      {open && (
-        <Dialog
-          open
-          title={follow ? label(follow === "history" ? "history" : "title") : t("title")}
-          description={follow ? label("subtitle") : t("hint")}
-          closeLabel={closeLabel}
-          onOpenChange={setOpen}
-          className="project-inbox"
-        >
-          {follow ? (
-            <RepairFollowUp
-              key={follow}
-              roomId={room.id}
-              token={token}
-              scope={["team", room.id, me.id, revision]}
-              replyId={follow}
-              review={link(follow, true)}
-              back={() => selectFollow(undefined)}
-              select={selectFollow}
-              changed={() => void query.refetch()}
-              source={() => {
-                setOpen(false);
-                locateMessage(follow);
-              }}
-            />
-          ) : (
-            <>
-              <div className="todo-tools">
-                <div className="todo-segments" role="group" aria-label={t("title")}>
-                  {filters.map((id) => (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-pressed={filter === id}
-                      onClick={() => change(id)}
-                    >
-                      {t(id)}
-                      <span>{id === "all" ? total : data?.counts[id]}</span>
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="todo-reload"
-                  aria-label={t("refresh")}
-                  disabled={query.isFetching}
-                  onClick={() => void query.refetch()}
-                >
-                  <RefreshCw size={16} aria-hidden />
-                </button>
-              </div>
-              {query.isError ? (
-                <p className="todo-notice" role="alert">
-                  {t("error")}
-                </p>
-              ) : !data ? (
-                <p className="todo-notice" role="status">
-                  {t("loading")}
-                </p>
-              ) : (
-                <>
-                  <div className="todo-list" key={filter + offset}>
-                    {data.items.map((item) => (
-                      <div
-                        key={item.source + item.id}
-                        className={item.group === "unresolved" ? "rf-line" : undefined}
+      {govern && authorized ? (
+        <GovernanceDialog token={token} close={() => openGovernance(false)} />
+      ) : (
+        open && (
+          <Dialog
+            open
+            title={follow ? label(follow === "history" ? "history" : "title") : t("title")}
+            description={follow ? label("subtitle") : t("hint")}
+            closeLabel={closeLabel}
+            onOpenChange={setOpen}
+            className="project-inbox"
+          >
+            {follow ? (
+              <RepairFollowUp
+                key={follow}
+                roomId={room.id}
+                token={token}
+                scope={["team", room.id, me.id, revision]}
+                replyId={follow}
+                review={link(follow, true)}
+                back={() => selectFollow(undefined)}
+                select={selectFollow}
+                changed={() => void query.refetch()}
+                source={() => {
+                  setOpen(false);
+                  locateMessage(follow);
+                }}
+              />
+            ) : (
+              <>
+                <div className="todo-tools">
+                  <div className="todo-segments" role="group" aria-label={t("title")}>
+                    {filters.map((id) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={filter === id}
+                        onClick={() => change(id)}
                       >
-                        <TodoRow
-                          item={item}
-                          open={() => {
-                            setOpen(false);
-                            locate(item);
-                          }}
-                        />
-                        {item.group === "unresolved" && (
-                          <button className="rf-follow" onClick={() => selectFollow(item.id)}>
-                            {label("follow")}
-                          </button>
-                        )}
-                      </div>
+                        {t(id)}
+                        <span>{id === "all" ? total : data?.counts[id]}</span>
+                      </button>
                     ))}
                   </div>
-                  {!data.items.length && (
-                    <p className="todo-notice" role="status">
-                      <CheckCheck size={24} aria-hidden />
-                      {t(total ? "empty" : "clear")}
-                    </p>
-                  )}
-                  {count !== undefined && (offset > 0 || count > TeamTodoPageSize) && (
-                    <div className="todo-pages">
-                      <button
-                        aria-label={t("prev")}
-                        disabled={!offset}
-                        onClick={() => page(Math.max(0, offset - TeamTodoPageSize))}
-                      >
-                        <ChevronLeft size={16} />
-                      </button>
-                      {data.items.length > 0 &&
-                        t("page", { from: offset + 1, to: offset + data.items.length, count })}
-                      <button
-                        aria-label={t("next")}
-                        disabled={offset + TeamTodoPageSize >= count}
-                        onClick={() => page(offset + TeamTodoPageSize)}
-                      >
-                        <ChevronRight size={16} />
-                      </button>
+                  <button
+                    type="button"
+                    className="todo-reload"
+                    aria-label={t("refresh")}
+                    disabled={query.isFetching}
+                    onClick={() => void query.refetch()}
+                  >
+                    <RefreshCw size={16} aria-hidden />
+                  </button>
+                </div>
+                {query.isError ? (
+                  <p className="todo-notice" role="alert">
+                    {t("error")}
+                  </p>
+                ) : !data ? (
+                  <p className="todo-notice" role="status">
+                    {t("loading")}
+                  </p>
+                ) : (
+                  <>
+                    <div className="todo-list" key={filter + offset}>
+                      {data.items.map((item) => (
+                        <div
+                          key={item.source + item.id}
+                          className={item.group === "unresolved" ? "rf-line" : undefined}
+                        >
+                          <TodoRow
+                            item={item}
+                            open={() => {
+                              setOpen(false);
+                              locate(item);
+                            }}
+                          />
+                          {item.group === "unresolved" && (
+                            <button className="rf-follow" onClick={() => selectFollow(item.id)}>
+                              {label("follow")}
+                            </button>
+                          )}
+                        </div>
+                      ))}
                     </div>
-                  )}
-                </>
-              )}
-              <button type="button" className="rf-history" onClick={() => selectFollow("history")}>
-                {label("history")} <ChevronRight size={14} />
-              </button>
-            </>
-          )}
-        </Dialog>
+                    {!data.items.length && (
+                      <p className="todo-notice" role="status">
+                        <CheckCheck size={24} aria-hidden />
+                        {t(total ? "empty" : "clear")}
+                      </p>
+                    )}
+                    {count !== undefined && (offset > 0 || count > TeamTodoPageSize) && (
+                      <div className="todo-pages">
+                        <button
+                          aria-label={t("prev")}
+                          disabled={!offset}
+                          onClick={() => page(Math.max(0, offset - TeamTodoPageSize))}
+                        >
+                          <ChevronLeft size={16} />
+                        </button>
+                        {data.items.length > 0 &&
+                          t("page", { from: offset + 1, to: offset + data.items.length, count })}
+                        <button
+                          aria-label={t("next")}
+                          disabled={offset + TeamTodoPageSize >= count}
+                          onClick={() => page(offset + TeamTodoPageSize)}
+                        >
+                          <ChevronRight size={16} />
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+                {authorized && (
+                  <button type="button" className="rf-history" onClick={() => openGovernance(true)}>
+                    {gov("inbox")}
+                    <ChevronRight size={14} aria-hidden />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="rf-history"
+                  onClick={() => selectFollow("history")}
+                >
+                  {label("history")} <ChevronRight size={14} />
+                </button>
+              </>
+            )}
+          </Dialog>
+        )
       )}
     </>
   );

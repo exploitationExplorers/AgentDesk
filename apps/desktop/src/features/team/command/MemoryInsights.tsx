@@ -10,6 +10,7 @@ import {
   type TeamMemoryFeedback,
 } from "@agentdesk/shared";
 import { teamRequest } from "../team-api";
+import { GovernanceDialog, type GovernanceFocus } from "./GovernanceDialog";
 import "./memory-insights.css";
 
 interface Props {
@@ -26,6 +27,16 @@ const percentage = (n: number, total: number) =>
 function MemoryInsights(props: Props) {
   const { t } = useTranslation("team");
   const [open, setOpen] = useState(false);
+  const [focus, govern] = useState<GovernanceFocus | "queue">();
+  if (focus)
+    return (
+      <GovernanceDialog
+        token={props.token}
+        environment={props.environment}
+        focus={focus === "queue" ? undefined : focus}
+        close={() => govern(undefined)}
+      />
+    );
   return (
     <>
       <button
@@ -48,6 +59,7 @@ function MemoryInsights(props: Props) {
         >
           <LensBody
             {...props}
+            govern={govern}
             resume={(id) => {
               setOpen(false);
               props.resume(id);
@@ -63,7 +75,15 @@ function MemoryInsights(props: Props) {
   );
 }
 
-function LensBody({ token, environment, turn, resume, review }: Props) {
+function LensBody({
+  token,
+  environment,
+  turn,
+  resume,
+  review,
+  govern,
+}: Props & { govern: (focus: GovernanceFocus | "queue") => void }) {
+  const { t: gov } = useTranslation("governance");
   const { t } = useTranslation("team");
   const [view, setView] = useState<TeamMemoryInsights>();
   const [failed, setFailed] = useState(false);
@@ -72,7 +92,12 @@ function LensBody({ token, environment, turn, resume, review }: Props) {
   const receipt = turn?.memoryReceipt;
   useEffect(() => {
     const controller = new AbortController();
-    void teamRequest<unknown>("/memory/insights", token, { environment }, controller.signal)
+    void teamRequest<unknown>(
+      "/memory/insights",
+      token,
+      { environment, withGovernance: true },
+      controller.signal,
+    )
       .then((raw) => {
         if (!controller.signal.aborted) setView(TeamMemoryInsights.parse(raw));
       })
@@ -87,6 +112,7 @@ function LensBody({ token, environment, turn, resume, review }: Props) {
     try {
       const raw = await teamRequest<unknown>("/memory/insights", token, {
         environment,
+        withGovernance: true,
         rating: { sampleId: receipt.sampleId, verdict: value },
       });
       setView(TeamMemoryInsights.parse(raw));
@@ -146,6 +172,12 @@ function LensBody({ token, environment, turn, resume, review }: Props) {
           </div>
         </div>
       )}
+      {receipt && (verdict === "wrong" || verdict === "missed") && (
+        <Button size="sm" disabled={pending} onClick={() => govern({ sampleId: receipt.sampleId })}>
+          {gov("resolve")}
+          <ChevronRight size={14} aria-hidden />
+        </Button>
+      )}
       <section>
         <h3>{t("lens.topics")}</h3>
         {topics.length === 0 && <p className="text-muted">{t("lens.empty")}</p>}
@@ -172,19 +204,38 @@ function LensBody({ token, environment, turn, resume, review }: Props) {
         ))}
       </section>
       <section>
-        <div className="flex items-center justify-between">
-          <h3>{t("lens.issues", { count: view.totalIssues })}</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="mr-auto">{t("lens.issues", { count: view.totalIssues })}</h3>
+          <Button type="button" size="sm" disabled={pending} onClick={() => govern("queue")}>
+            {gov("inbox")}
+          </Button>
           <Button type="button" size="sm" disabled={pending} onClick={review}>
             {t("lens.open")}
           </Button>
         </div>
         {!issues.length && <p className="text-muted">{t("lens.clean")}</p>}
-        {issues.map((issue, i) => (
-          <div className="lens-row" key={i}>
-            <b>{issue.titles.join(" · ")}</b>
-            <span className="text-muted">{t(`lens.${issue.kind}`)}</span>
-          </div>
-        ))}
+        {issues.map((issue, i) =>
+          issue.id ? (
+            <button
+              type="button"
+              className="lens-topic"
+              key={issue.id}
+              disabled={pending}
+              onClick={() => govern({ id: issue.id! })}
+            >
+              <b>{issue.titles.join(" · ")}</b>
+              <span className="inline-flex items-center gap-1 text-brand">
+                {t(`lens.${issue.kind}`)}
+                <ChevronRight size={14} aria-hidden />
+              </span>
+            </button>
+          ) : (
+            <div className="lens-row" key={i}>
+              <b>{issue.titles.join(" · ")}</b>
+              <span className="text-muted">{t(`lens.${issue.kind}`)}</span>
+            </div>
+          ),
+        )}
       </section>
     </div>
   );
