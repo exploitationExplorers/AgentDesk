@@ -1,4 +1,4 @@
-import { teamMemoryRoutes } from "./team-memory";
+import { teamProjectMemoryRoutes } from "./team-governance";
 import { TeamChatReaskHeader, TeamImportLimit, teamSopReceiptsQuery } from "@agentdesk/shared";
 import { teamImportRoutes } from "./team-imports";
 import { teamAuthRoutes } from "./team-auth";
@@ -136,7 +136,7 @@ export function teamRoutes(
     if (!options.adminKey || !safeEqual(header ?? "", `Bearer ${options.adminKey}`))
       throw new AppError(ErrorCode.Unauthorized, "需要团队服务管理员授权");
   };
-  app.route("/", teamMemoryRoutes(service));
+  app.route("/", teamProjectMemoryRoutes(service, options.planner));
   app.post("/create", async (c) => {
     requireAdmin(c.req.header("authorization"));
     return c.json(await service.create(await c.req.json(), c.req.raw.signal), 201);
