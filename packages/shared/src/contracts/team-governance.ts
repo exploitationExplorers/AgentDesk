@@ -1,13 +1,17 @@
 import { z } from "zod";
 import { TeamMemoryRecallInput } from "./team-command";
 
+import { TeamRecallEvidence } from "./team-recall-regression";
+
+const withRegressions = z.boolean().optional();
 const environment = TeamMemoryRecallInput.shape.environment.unwrap().optional();
 const pin = z.strictObject({ entryId: z.uuid(), version: z.int().positive(), title: z.string() });
 const key = z.string().regex(/^[a-f0-9]{64}$/);
 const task = z.strictObject({
   id: key,
-  kind: z.enum(["wrong", "missed", "expired", "duplicate", "divergent", "conflict"]),
+  kind: z.enum(["wrong", "missed", "expired", "duplicate", "divergent", "conflict", "regression"]),
   sources: z.array(pin),
+  regression: TeamRecallEvidence.optional(),
   sampleId: z.uuid().optional(),
 });
 export const TeamGovernanceDraft = z.strictObject({
@@ -17,6 +21,7 @@ export const TeamGovernanceDraft = z.strictObject({
 const draft = TeamGovernanceDraft;
 const query = z.string().trim().min(2).max(160);
 const focus = {
+  withRegressions,
   environment,
   id: key,
   query,
@@ -24,12 +29,13 @@ const focus = {
   target: z.uuid().optional(),
 };
 export const TeamGovernanceInput = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.literal("list"), environment }),
+  z.strictObject({ action: z.literal("list"), environment, withRegressions }),
   z.strictObject({ action: z.literal("preview"), ...focus, generate: z.boolean().optional() }),
   z.strictObject({ action: z.literal("submit"), ...focus, draft }),
   z.strictObject({
     action: z.enum(["approve", "reject", "retest"]),
     environment,
+    withRegressions,
     proposalId: z.uuid(),
   }),
 ]);
