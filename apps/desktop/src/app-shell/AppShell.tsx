@@ -35,6 +35,7 @@ const ROUTE_TITLE_KEY = {
   deploy: "navigation.deploy",
   workflows: "navigation.workflows",
   automations: "navigation.automations",
+  radar: "navigation.radar",
   feed: "navigation.feed",
   learning: "navigation.learning",
   skills: "navigation.skills",

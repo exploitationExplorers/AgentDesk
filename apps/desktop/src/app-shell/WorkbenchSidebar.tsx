@@ -10,6 +10,7 @@ import {
   House,
   MessageSquare,
   Newspaper,
+  Radar,
   PanelLeftClose,
   PanelLeftOpen,
   Rocket,
@@ -55,6 +56,7 @@ const navigationGroups = [
     id: "library",
     labelKey: "navigation.groups.library",
     items: [
+      { to: "/radar", labelKey: "navigation.radar", icon: Radar },
       { to: "/feed", labelKey: "navigation.feed", icon: Newspaper },
       { to: "/learning", labelKey: "navigation.learning", icon: GraduationCap },
       { to: "/skills", labelKey: "navigation.skills", icon: Sparkles },

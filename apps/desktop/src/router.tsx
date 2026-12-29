@@ -79,6 +79,14 @@ const diskRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/disk",
 });
+const radarRoute =
+  import.meta.env.VITE_AGENTDESK_MODE === "team"
+    ? undefined
+    : createRoute({
+        getParentRoute: () => rootRoute,
+        path: "/radar",
+        component: lazyRouteComponent(() => import("./features/feed/RadarPage"), "RadarPage"),
+      });
 const feedRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/feed",
@@ -218,6 +226,7 @@ const routeTree = rootRoute.addChildren([
   codeRoute,
   deployRoute,
   diskRoute,
+  ...(radarRoute ? [radarRoute] : []),
   feedRoute,
   learningRoute,
   learningCareerRoute,

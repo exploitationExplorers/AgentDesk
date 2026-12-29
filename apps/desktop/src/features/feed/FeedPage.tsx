@@ -6,10 +6,12 @@ import {
   Flame,
   Newspaper,
   RefreshCw,
+  Radar,
   Search,
   Sparkles,
   Star,
 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import type { FeedItem, FeedSource, FeedTag } from "@agentdesk/shared";
 import {
@@ -110,6 +112,7 @@ function FeedCard({ item, onExplain }: { item: FeedItem; onExplain: () => void }
 }
 
 export function FeedPage() {
+  const { t } = useTranslation("workbench");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const setChatPrefill = useUi((s) => s.setChatPrefill);
@@ -157,6 +160,10 @@ export function FeedPage() {
         description="每日 GitHub Trending、HuggingFace、Hacker News，AI 中文摘要与分类"
         actions={
           <>
+            <Button onClick={() => void navigate({ to: "/radar" })}>
+              <Radar className="h-3.5 w-3.5" />
+              {t("navigation.radar")}
+            </Button>
             <Select value={date} onChange={(e) => setDate(e.target.value)} className="w-36">
               {dateOptions.map((d) => (
                 <option key={d} value={d}>
