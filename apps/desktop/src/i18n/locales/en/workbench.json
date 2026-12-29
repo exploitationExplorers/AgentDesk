@@ -100,5 +100,36 @@
     "range": "{{start}}–{{end}} of {{total}}",
     "previous": "Previous page",
     "next": "Next page"
+  },
+  "requestTrace": {
+    "title": "Request trace",
+    "close": "Close",
+    "notice": "Primary agent only. Source sizes are estimated at assembly without storing text. Each response reports usage and cache counts separately.",
+    "completed": "Completed",
+    "cancelled": "Cancelled",
+    "failed": "Failed",
+    "estimate": "estimated context tokens",
+    "blocked": "No read access",
+    "absent": "Not included",
+    "calls": "Model receipts · tokens",
+    "empty": "No usage received for this turn.",
+    "input": "Input",
+    "output": "Output",
+    "window": "Est. input / window {{input}} / {{window}}",
+    "cache": "Cache read / write {{read}} / {{write}}",
+    "omitted": "{{count}} more receipts omitted",
+    "sources": {
+      "request": "Request",
+      "history": "History",
+      "summary": "Summary",
+      "rules": "Agent rules",
+      "project": "Project instructions",
+      "knowledge": "Knowledge",
+      "memory": "Long-term memory",
+      "guidance": "Behavior",
+      "skills": "Skills",
+      "routing": "Routing hint",
+      "tools": "Tool schemas"
+    }
   }
 }

@@ -100,5 +100,36 @@
     "range": "{{start}}–{{end}} / {{total}} 条",
     "previous": "上一页",
     "next": "下一页"
+  },
+  "requestTrace": {
+    "title": "请求轨迹",
+    "close": "关闭",
+    "notice": "仅统计主 Agent。来源按组装时的内容估算，不含原文。下方逐次列出模型返回的用量，缓存单列。",
+    "completed": "已完成",
+    "cancelled": "已中止",
+    "failed": "失败",
+    "estimate": "上下文估算 · tokens",
+    "blocked": "无读取权限",
+    "absent": "未带入",
+    "calls": "模型回执 · tokens",
+    "empty": "本轮未收到用量回执。",
+    "input": "输入",
+    "output": "输出",
+    "window": "预估输入 / 窗口 {{input}} / {{window}}",
+    "cache": "缓存读 / 写 {{read}} / {{write}}",
+    "omitted": "另有 {{count}} 次回执未展开",
+    "sources": {
+      "request": "本次提问",
+      "history": "历史消息",
+      "summary": "压缩摘要",
+      "rules": "Agent 规则",
+      "project": "项目指令",
+      "knowledge": "项目知识",
+      "memory": "长期记忆",
+      "guidance": "行为指引",
+      "skills": "技能说明",
+      "routing": "路由提示",
+      "tools": "工具定义"
+    }
   }
 }

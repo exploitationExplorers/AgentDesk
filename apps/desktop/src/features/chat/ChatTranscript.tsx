@@ -5,6 +5,7 @@ import { SelectionMiniAssist } from "./SelectionMiniAssist";
 import { chatMessageContent, type AgentName, type ChatMessage } from "@agentdesk/shared";
 import { Markdown } from "../../components/Markdown";
 import { AGENT_META } from "../../lib/agents";
+import { ChatRequestTrace } from "./ChatRequestTrace";
 import { ChatTimeline } from "./ChatTimeline";
 import { ChatKnowledgeReferences } from "./ChatKnowledgeReferences";
 import { SavedSteps } from "./Steps";
@@ -47,6 +48,7 @@ const SavedMessage = memo(function SavedMessage({ message }: { message: ChatMess
         {message.knowledgeReferences?.length ? (
           <ChatKnowledgeReferences references={message.knowledgeReferences} />
         ) : null}
+        {message.contextTrace && <ChatRequestTrace trace={message.contextTrace} />}
       </div>
     </div>
   );
