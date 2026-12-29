@@ -26,6 +26,49 @@ export const ChatDisplayBlock = z.discriminatedUnion("kind", [
 ]);
 export type ChatDisplayBlock = z.infer<typeof ChatDisplayBlock>;
 
+const count = z.number().int().nonnegative().safe();
+export const ChatContextTrace = z
+  .object({
+    agent: AgentName,
+    estimated: z
+      .object({
+        request: count,
+        history: count,
+        summary: count,
+        rules: count,
+        project: count,
+        knowledge: count,
+        guidance: count,
+        memory: count,
+        skills: count,
+        routing: count,
+        tools: count,
+      })
+      .strict(),
+    toolCount: count,
+    historyCount: count,
+    memoryAllowed: z.boolean(),
+    calls: z
+      .array(
+        z
+          .object({
+            elapsedMs: count,
+            estimatedInput: count,
+            input: count,
+            output: count,
+            cacheRead: count,
+            cacheWrite: count,
+            window: count,
+          })
+          .strict(),
+      )
+      .max(32),
+    omitted: count,
+    outcome: z.enum(["completed", "cancelled", "failed"]),
+  })
+  .strict();
+export type ChatContextTrace = z.infer<typeof ChatContextTrace>;
+
 export const ChatMessage = z.object({
   id: z.string(),
   conversationId: z.string(),
@@ -33,6 +76,7 @@ export const ChatMessage = z.object({
   content: z.string(),
   agent: AgentName.nullable(),
   toolCalls: z.array(ToolCallRecord),
+  contextTrace: ChatContextTrace.optional(),
   display: z.array(ChatDisplayBlock).optional(),
   knowledgeReferences: z.array(ProjectKnowledgeReference).optional(),
   createdAt: z.string(),
