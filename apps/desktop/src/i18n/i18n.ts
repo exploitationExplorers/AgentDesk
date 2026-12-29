@@ -4,6 +4,8 @@ import englishApprovals from "./locales/en/approvals.json";
 import englishCode from "./locales/en/code.json";
 import englishProjects from "./locales/en/projects.json";
 import englishSettings from "./locales/en/settings.json";
+import englishGovernance from "./locales/en/governance.json";
+import chineseGovernance from "./locales/zh-CN/governance.json";
 import englishRadar from "./locales/en/radar.json";
 import chineseRadar from "./locales/zh-CN/radar.json";
 import englishRules from "./locales/en/team-rules.json";
@@ -35,6 +37,7 @@ export const desktopResources = {
     code: englishCode,
     projects: englishProjects,
     radar: englishRadar,
+    governance: englishGovernance,
     settings: englishSettings,
     team: { ...englishTeam, rules: englishRules, connect: englishConnect },
     welcome: englishWelcome,
@@ -43,6 +46,7 @@ export const desktopResources = {
   "zh-CN": {
     approvals: chineseApprovals satisfies CatalogShape<typeof englishApprovals>,
     code: chineseCode satisfies CatalogShape<typeof englishCode>,
+    governance: chineseGovernance satisfies CatalogShape<typeof englishGovernance>,
     radar: chineseRadar satisfies CatalogShape<typeof englishRadar>,
     projects: chineseProjects satisfies CatalogShape<typeof englishProjects>,
     settings: chineseSettings satisfies CatalogShape<typeof englishSettings>,

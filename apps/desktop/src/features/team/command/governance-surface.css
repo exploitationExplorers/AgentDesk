@@ -1,0 +1,134 @@
+.dark .gov-surface {
+  --gov-sky: 56 189 248;
+}
+.gov-surface {
+  --gov-sky: 2 132 199;
+  --gov-edge: color-mix(in srgb, var(--color-brand) 16%, var(--color-border));
+  --gov-wash: linear-gradient(115deg, #2dd4bf1c, #38bdf81a 54%, #0ea5e90b);
+  display: grid;
+  gap: 12px;
+  color: var(--color-fg);
+  min-width: 0;
+}
+.gov-surface .gov-band,
+.gov-surface .gov-queue,
+.gov-surface .gov-detail {
+  min-width: 0;
+  border: 1px solid var(--gov-edge);
+  border-radius: 19px;
+  box-shadow:
+    inset 0 1px 1px #ffffff40,
+    0 6px 18px #0833440a;
+  backdrop-filter: blur(14px) saturate(135%);
+}
+.gov-surface .gov-band {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 15px;
+  background: radial-gradient(ellipse at 12% 0%, #5eead42e, transparent 62%), var(--gov-wash);
+}
+.gov-surface .gov-orbit {
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  width: 36px;
+  height: 36px;
+  color: white;
+  background: linear-gradient(140deg, #19b8aa, #0374aa);
+  box-shadow:
+    inset 0 1px 2px #ffffff99,
+    0 5px 12px #0891b233;
+}
+.gov-surface .gov-band h3 {
+  font-size: 15px;
+  font-weight: 650;
+}
+.gov-surface .gov-band div {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.gov-surface .gov-workspace,
+.gov-surface .gov-pair {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 28fr) minmax(0, 72fr);
+}
+.gov-surface .gov-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.gov-surface .gov-queue {
+  padding: 14px;
+  background: var(--gov-wash);
+}
+.gov-surface .gov-detail {
+  padding: 16px;
+  background: linear-gradient(155deg, #67e8f90b, #38bdf808);
+}
+.gov-surface .gov-item {
+  padding: 10px 12px;
+  border-radius: 13px;
+  border: 1px solid transparent;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+.gov-surface .gov-item span {
+  color: var(--color-muted);
+}
+.gov-surface .gov-item:hover {
+  background: #38bdf815;
+}
+.gov-surface .gov-item[aria-pressed="true"] {
+  position: relative;
+  border-color: #06b6d47d;
+  background: linear-gradient(120deg, #2dd4bf29, #0ea5e91a);
+  box-shadow:
+    inset 0 1px 1px #ffffff57,
+    0 3px 10px #0891b210;
+}
+.gov-surface .gov-item[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 6px auto 6px 2px;
+  width: 3px;
+  border-radius: 3px;
+  pointer-events: none;
+  background: linear-gradient(#e0f2fee6, rgb(var(--gov-sky) / 0.85));
+  box-shadow:
+    inset 0 0 2px #e0f2fe,
+    0 0 6px rgb(var(--gov-sky) / 0.35);
+}
+.gov-surface .gov-item:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: -2px;
+}
+.gov-surface .gov-result {
+  padding: 10px 13px;
+  border-radius: 13px;
+  background: linear-gradient(90deg, rgb(var(--gov-sky) / 0.08), #0000 24%), var(--gov-wash);
+  box-shadow:
+    inset 2px 0 rgb(var(--gov-sky) / 0.62),
+    inset 6px 0 8px -6px rgb(var(--gov-sky) / 0.35);
+  line-height: 1.7;
+}
+@media (max-width: 760px) {
+  .gov-surface .gov-workspace,
+  .gov-surface .gov-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gov-surface .gov-queue,
+  .gov-surface .gov-detail {
+    padding: 10px;
+  }
+  .gov-surface .gov-queue > div {
+    max-height: 145px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gov-surface .gov-item {
+    transition: none;
+  }
+}
