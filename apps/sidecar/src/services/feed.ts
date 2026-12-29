@@ -21,6 +21,7 @@ import { Collection } from "../db/collection";
 import { feedItems } from "../db/schema";
 import { GLOBAL_CHANNEL, type EventHub, type GlobalEvent } from "../events";
 import { errorMessage, localDate, nowIso } from "../util";
+import { FeedRadarService } from "./feed-radar";
 import type { SettingsService } from "./settings";
 
 type DigestDoc = DailyDigest & { id: string };
@@ -45,6 +46,7 @@ const SummaryBatch = z.array(
 );
 
 export class FeedService {
+  readonly radar: FeedRadarService;
   private readonly digests: Collection<DigestDoc>;
   private refreshing: Promise<unknown> | null = null;
 
@@ -53,7 +55,9 @@ export class FeedService {
     private readonly settings: SettingsService,
     private readonly models: ModelResolver,
     private readonly hub: EventHub,
+    shutdown: AbortSignal,
   ) {
+    this.radar = new FeedRadarService(db, settings, models, shutdown);
     this.digests = new Collection<DigestDoc>(db, "digests");
   }
 

@@ -38,8 +38,20 @@ export class Scheduler {
   async tick(now = new Date()): Promise<void> {
     const today = localDate(now);
     const time = localTime(now);
+    const schedule = this.settings.get().feedSchedule;
+    if (
+      /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(schedule) &&
+      time >= schedule &&
+      this.jobs.get("feedRadar")?.lastRunDate !== today &&
+      this.feed.radar.read().projects.length
+    ) {
+      this.jobs.put({ id: "feedRadar", lastRunDate: today });
+      void this.feed.radar
+        .refresh(now)
+        .catch(() => console.error("[scheduler] radar refresh failed"));
+    }
     const feedJob = this.jobs.get("feed");
-    if (feedJob?.lastRunDate !== today && time >= this.settings.get().feedSchedule) {
+    if (feedJob?.lastRunDate !== today && time >= schedule) {
       this.jobs.put({ id: "feed", lastRunDate: today });
       try {
         const result = await this.feed.refresh();

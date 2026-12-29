@@ -233,7 +233,7 @@ export async function createContainer(
         gitConfig: (url) => cloudRepositorySetup?.gitConfig(url) ?? {},
       })
     : null;
-  const feed = new FeedService(db, settings, providers, hub);
+  const feed = new FeedService(db, settings, providers, hub, shutdown.signal);
   const reach = new ReachService(db, secrets);
   const memory = createManagedMemory(dbHandle.raw, providers, shutdown.signal);
   const evaluation = new EvaluationService(dbHandle.raw, providers);

@@ -1,9 +1,18 @@
 import { Hono } from "hono";
-import { FeedSource } from "@agentdesk/shared";
+import { FeedSource, RadarWatch } from "@agentdesk/shared";
 import type { Container } from "../../container";
 
 export function feedRoutes({ feed }: Container) {
   const app = new Hono();
+
+  app.get("/feed/radar", (c) => c.json(feed.radar.read()));
+  app.get("/feed/radar/trending", async (c) => c.json(await feed.radar.weekly("trending")));
+  app.get("/feed/radar/weekly", async (c) => c.json(await feed.radar.weekly()));
+  app.put("/feed/radar/watch", async (c) => {
+    const body = RadarWatch.parse(await c.req.json().catch(() => null));
+    return c.json(await feed.radar.watch(body, c.req.raw.signal));
+  });
+  app.post("/feed/radar/refresh", async (c) => c.json(await feed.radar.refresh()));
 
   app.get("/feed", (c) => {
     const source = c.req.query("source");
