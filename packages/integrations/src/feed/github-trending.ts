@@ -1,3 +1,5 @@
+import { AppError, ErrorCode, RadarRepo, RadarWeekly } from "@agentdesk/shared";
+import { weeklyHtml } from "./github-radar";
 import { parse } from "node-html-parser";
 import { FEED_USER_AGENT, type RawFeedItem } from "./types";
 
@@ -46,3 +48,30 @@ export async function fetchGithubTrending(
   if (!response.ok) throw new Error(`GitHub Trending ${response.status}`);
   return parseGithubTrending(await response.text());
 }
+
+export async function fetchWeeklyTrending(now: Date, signal: AbortSignal): Promise<RadarWeekly> {
+  const entries = parseGithubTrending(await weeklyHtml(signal));
+  const items: RadarWeekly["items"] = [];
+  for (const entry of entries) {
+    const repo = RadarRepo.safeParse(entry.title);
+    if (
+      !repo.success ||
+      entry.stars === null ||
+      entry.starsToday === null ||
+      items.some((item) => item.repo === repo.data)
+    )
+      continue;
+    items.push({
+      repo: repo.data,
+      stars: entry.stars,
+      gained: entry.starsToday,
+      language: entry.language?.slice(0, 80) ?? null,
+      description: entry.description.slice(0, 280),
+    });
+    if (items.length === 20) break;
+  }
+  if (!items.length) throw new AppError(ErrorCode.IntegrationFailed, "GitHub Trending unavailable");
+  return RadarWeekly.parse({ asOf: now.toISOString(), items });
+}
+
+export { fetchGithubUpdates, fetchGithubWeekly, verifyGithubRepo } from "./github-radar";
