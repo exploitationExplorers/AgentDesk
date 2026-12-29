@@ -90,13 +90,19 @@ it.each(["orchestrator", "code"] as const)(
       call("reading.read"),
       fauxAssistantMessage(fauxText("done")),
     ]);
+    const compositions: unknown[] = [];
     const result = await orchestrator.run({
+      memoryContext: "never-inject-this",
+      onContext: (parts) => compositions.push(parts),
       agent,
       history: [],
       userMessage: "源码导读",
       emit: () => {},
       requestApproval: async () => true,
     });
+    expect(compositions).toEqual([
+      expect.objectContaining({ agent, memoryAllowed: false, memory: 0 }),
+    ]);
     expect(writes).toBe(0);
     expect(reads).toBe(1);
     expect(

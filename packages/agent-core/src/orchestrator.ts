@@ -5,6 +5,7 @@ import type {
   ModelSelection,
   ToolCallRecord,
 } from "@agentdesk/shared";
+import { estimateTokens } from "./context";
 import { runAgent, type AgentDefinition } from "./agent";
 import type { AgentExecutionOutcome, DurableAgentOptions } from "./durable";
 import type { ModelResolver } from "./llm";
@@ -12,6 +13,8 @@ import type { MaskStore } from "./masking";
 import type { SkillRegistry } from "./skills";
 import {
   defineTool,
+  toPiTool,
+  type RegisteredAgentTool,
   type ApprovalRequest,
   type AutoApprove,
   type DurableToolState,
@@ -27,7 +30,41 @@ export interface OrchestratorDeps {
   skills?: SkillRegistry;
 }
 
+export interface PromptComposition {
+  agent: AgentName;
+  rules: number;
+  memory: number;
+  memoryAllowed: boolean;
+  skills: number;
+  routing: number;
+  tools: number;
+  toolCount: number;
+}
+
+function composeSuffix(
+  def: AgentDefinition,
+  tools: RegisteredAgentTool[],
+  options: Pick<OrchestratorRunOptions, "context" | "memoryContext" | "onContext">,
+  skills = "",
+  routing = "",
+) {
+  const memoryAllowed = tools.some((tool) => tool.name === "memory.read");
+  const memory = memoryAllowed ? options.memoryContext : undefined;
+  options.onContext?.({
+    agent: def.name,
+    rules: estimateTokens(def.systemPrompt),
+    memory: estimateTokens(memory ?? ""),
+    memoryAllowed,
+    skills: estimateTokens(skills),
+    routing: estimateTokens(routing),
+    tools: tools.length ? estimateTokens(JSON.stringify(tools.map(toPiTool))) : 0,
+    toolCount: tools.length,
+  });
+  return [options.context, memory, routing, skills].filter(Boolean).join("\n\n");
+}
+
 export interface OrchestratorRunOptions {
+  onContext?: (composition: PromptComposition) => void;
   history: Message[];
   userMessage: string;
   /** 用户显式指定 Agent 时跳过路由 */
@@ -153,6 +190,7 @@ export class Orchestrator {
       | "signal"
       | "context"
       | "memoryContext"
+      | "onContext"
       | "allowedTools"
       | "recordArtifact"
       | "modelSelection"
@@ -175,13 +213,12 @@ export class Orchestrator {
       tools,
       models,
       messages,
-      systemPromptSuffix: [
-        opts.context,
-        tools.some((tool) => tool.name === "memory.read") ? opts.memoryContext : undefined,
+      systemPromptSuffix: composeSuffix(
+        def,
+        tools,
+        opts,
         this.deps.skills?.promptFor(name, userText),
-      ]
-        .filter(Boolean)
-        .join("\n\n"),
+      ),
       emit: opts.emit,
       requestApproval: opts.requestApproval,
       requestAnswer: opts.requestAnswer,
@@ -269,14 +306,13 @@ export class Orchestrator {
       tools,
       models,
       messages,
-      systemPromptSuffix: [
-        opts.context,
-        tools.some((tool) => tool.name === "memory.read") ? opts.memoryContext : undefined,
+      systemPromptSuffix: composeSuffix(
+        def,
+        tools,
+        opts,
+        this.deps.skills?.promptFor("orchestrator", opts.userMessage),
         hint ? `关键词路由提示：这个请求可能与 ${hint} Agent 相关。` : "",
-        this.deps.skills?.promptFor("orchestrator", opts.userMessage) ?? "",
-      ]
-        .filter(Boolean)
-        .join("\n\n"),
+      ),
       emit: opts.emit,
       requestApproval: opts.requestApproval,
       requestAnswer: opts.requestAnswer,
