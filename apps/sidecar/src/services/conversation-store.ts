@@ -47,6 +47,7 @@ function toPiMessages(history: ChatMessage[]): Message[] {
 export class ConversationStore {
   private readonly progress: Collection<{
     id: string;
+    contextTrace?: ChatMessage["contextTrace"];
     blocks: NonNullable<ChatMessage["display"]>;
   }>;
   constructor(
@@ -76,25 +77,30 @@ export class ConversationStore {
           .where(eq(messages.conversationId, conversationId))
           .orderBy(asc(messages.createdAt))
           .all()
-          .map((r) => ({
-            ...r,
-            agent: r.agent as AgentName | null,
-            toolCalls: r.toolCalls as ChatMessage["toolCalls"],
-            knowledgeReferences: ChatMessage.shape.knowledgeReferences.safeParse(
-              r.knowledgeReferences ?? undefined,
-            ).data,
-            display: this.progress.get(r.id)?.blocks,
-          })),
+          .map((r) => {
+            const progress = this.progress.get(r.id);
+            return {
+              ...r,
+              agent: r.agent as AgentName | null,
+              toolCalls: r.toolCalls as ChatMessage["toolCalls"],
+              knowledgeReferences: ChatMessage.shape.knowledgeReferences.safeParse(
+                r.knowledgeReferences ?? undefined,
+              ).data,
+              display: progress?.blocks,
+              contextTrace: ChatMessage.shape.contextTrace.safeParse(progress?.contextTrace).data,
+            };
+          }),
     );
   }
 
   async insertMessage(message: ChatMessage): Promise<void> {
     if (this.repository) return this.repository.insert(message);
-    const { display, ...record } = message;
+    const { display, contextTrace, ...record } = message;
     await businessDatabase((this.db as Db & { $client: Database.Database }).$client)
       .transaction(async () => {
         this.db.insert(messages).values(toJsonSafe(record)).run();
-        if (display?.length) this.progress.put({ id: message.id, blocks: display });
+        if (display?.length || contextTrace)
+          this.progress.put({ id: message.id, blocks: display ?? [], contextTrace });
       })
       .immediate();
   }

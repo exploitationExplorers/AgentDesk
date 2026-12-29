@@ -1,3 +1,4 @@
+import { ChatContextTrace } from "@agentdesk/shared";
 import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { PostgresUnitOfWork } from "./postgres";
@@ -172,7 +173,7 @@ export async function migrateRunner(source: Database.Database, db: PostgresUnitO
       const progress = new Map(
         documents
           .filter((row) => row.collection === "message_progress")
-          .map((row) => [row.id, JSON.parse(String(row.data)).blocks]),
+          .map((row) => [row.id, JSON.parse(String(row.data))]),
       );
       await copy(
         "business_messages",
@@ -182,7 +183,10 @@ export async function migrateRunner(source: Database.Database, db: PostgresUnitO
           if (typeof row.knowledge_references === "string")
             data.knowledgeReferences = JSON.parse(row.knowledge_references);
           else delete data.knowledgeReferences;
-          if (progress.has(row.id)) data.display = progress.get(row.id);
+          const saved = progress.get(row.id);
+          if (saved) data.display = saved.blocks;
+          const contextTrace = ChatContextTrace.safeParse(saved?.contextTrace).data;
+          if (contextTrace) data.contextTrace = contextTrace;
           return {
             id: row.id,
             conversation_id: row.conversation_id,

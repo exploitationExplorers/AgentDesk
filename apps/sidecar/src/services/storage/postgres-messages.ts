@@ -1,4 +1,4 @@
-import type { ChatMessage } from "@agentdesk/shared";
+import { ChatMessage } from "@agentdesk/shared";
 import type { PostgresUnitOfWork } from "../../db/postgres";
 import type { MessageRepository } from "../conversation-store";
 
@@ -14,7 +14,10 @@ export class PostgresMessages implements MessageRepository {
         "SELECT data FROM business_messages WHERE conversation_id=$1 ORDER BY created_at,id",
         [conversationId],
       )
-    ).rows.map((row) => row.data);
+    ).rows.map(({ data }) => ({
+      ...data,
+      contextTrace: ChatMessage.shape.contextTrace.safeParse(data.contextTrace).data,
+    }));
   }
   async insert(message: ChatMessage) {
     return this.db.transaction(async () => {
@@ -29,7 +32,7 @@ export class PostgresMessages implements MessageRepository {
   }
   async deleteProgress(conversationId: string) {
     await this.db.query(
-      "UPDATE business_messages SET data=data-'display' WHERE conversation_id=$1",
+      "UPDATE business_messages SET data=data-'display'-'contextTrace' WHERE conversation_id=$1",
       [conversationId],
     );
   }

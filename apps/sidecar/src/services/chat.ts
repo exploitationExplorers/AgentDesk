@@ -5,8 +5,6 @@ import {
   ChatRequest,
   ErrorCode,
   runFailureMessage,
-  emptyChatProgress,
-  reduceChatProgress,
   type AgentStreamEvent,
   type ChatMessage,
   type Conversation,
@@ -15,8 +13,9 @@ import {
 } from "@agentdesk/shared";
 import type { Db } from "../db/client";
 import { messages, traces } from "../db/schema";
-import { errorMessage, newId, nowIso, toJsonSafe } from "../util";
+import { errorMessage, newId, nowIso } from "../util";
 import type { ApprovalService } from "./approvals";
+import { ChatTurnTrace } from "./chat-turn-trace";
 import { ConversationStore } from "./conversation-store";
 import type { ConversationService } from "./conversations";
 import type { ConversationContextService } from "./conversation-context";
@@ -31,7 +30,7 @@ import type { ProjectInstructionService } from "./project-instructions";
 import type { ProjectKnowledgeService } from "./project-knowledge";
 import { createDelegateHandler } from "./task-executor";
 import type { TaskService } from "./tasks";
-import { readRunToolHistory, RunToolHistory } from "./run-tool-history";
+import { readRunToolHistory } from "./run-tool-history";
 const TERMINAL_TASK = new Set(["completed", "failed", "cancelled", "closed"]);
 export class ChatService {
   private readonly conversationStore: ConversationStore;
@@ -302,35 +301,9 @@ export class ChatService {
         toolCalls: [],
         createdAt: nowIso(),
       });
-      const scope = `chat:${conversationId}`;
-      let progress = emptyChatProgress();
-      const traced = (event: AgentStreamEvent) => {
-        progress = reduceChatProgress(progress, event);
-        if (event.type !== "text_delta") {
-          this.db
-            .insert(traces)
-            .values({ scope, event: toJsonSafe(event), createdAt: nowIso() })
-            .run();
-        }
-        emit(event);
-      };
-      const turnTools = new RunToolHistory();
-      const forwardToShadow = async (event: AgentStreamEvent) => {
-        traced(event);
-        turnTools.append(event);
-        if (shadow) {
-          try {
-            await this.tasks.appendEvent({
-              taskId: shadow.taskId,
-              runId: shadow.runId,
-              parentRunId: null,
-              event,
-            });
-          } catch (error) {
-            console.error("[tasks] shadow 事件转发失败", error);
-          }
-        }
-      };
+      const turn = new ChatTurnTrace(this.db, conversationId, emit);
+      const traced = turn.record;
+      const forwardToShadow = turn.forward(this.tasks, shadow);
       emit({ type: "conversation", conversationId });
       const assistantId = newId();
       const requestAnswer = async (request: ApprovalRequest): Promise<string> => {
@@ -401,9 +374,20 @@ export class ChatService {
           signal,
           emit: forwardToShadow,
         });
+        const messagesForModel = prepared?.history ?? this.conversationStore.toPiMessages(history);
         const result = await this.memory.withContext(memoryScope, () =>
           this.orchestrator.run({
-            history: prepared?.history ?? this.conversationStore.toPiMessages(history),
+            history: messagesForModel,
+            onContext: (parts) =>
+              turn.compose(
+                parts,
+                messagesForModel,
+                prepared?.status.summaryTokens ?? 0,
+                req.message,
+                projectContext,
+                knowledgeContext?.text,
+                guidance,
+              ),
             userMessage: req.message,
             agent: req.agent,
             modelSelection: req.modelSelection,
@@ -458,7 +442,8 @@ export class ChatService {
           content: text,
           agent: result.agent,
           toolCalls: result.toolCalls,
-          display: progress.blocks,
+          display: turn.blocks,
+          contextTrace: turn.snapshot("completed"),
           knowledgeReferences: knowledgeContext?.references,
           createdAt: nowIso(),
         });
@@ -492,14 +477,15 @@ export class ChatService {
         await forwardToShadow({ type: "error", message });
         const toolCalls = shadow
           ? await readRunToolHistory(this.tasks, shadow.runId)
-          : turnTools.list();
+          : turn.tools.list();
         await this.insertMessage({
           id: assistantId,
           conversationId,
           role: "assistant",
           content: runFailureMessage(message, signal.aborted),
+          contextTrace: turn.snapshot(signal.aborted ? "cancelled" : "failed"),
           display: [
-            ...progress.blocks,
+            ...turn.blocks,
             { kind: "text", text: runFailureMessage(message, signal.aborted) },
           ],
           agent: null,
