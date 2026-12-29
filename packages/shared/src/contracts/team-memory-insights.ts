@@ -6,6 +6,7 @@ export const TeamMemoryFeedback = z.enum(["correct", "wrong", "missed", "irrelev
 export type TeamMemoryFeedback = z.infer<typeof TeamMemoryFeedback>;
 export const TeamMemoryInsightsInput = z.strictObject({
   environment,
+  withGovernance: z.boolean().optional(),
   rating: z.strictObject({ sampleId: z.uuid(), verdict: TeamMemoryFeedback }).optional(),
 });
 export type TeamMemoryInsightsInput = z.infer<typeof TeamMemoryInsightsInput>;
@@ -22,6 +23,7 @@ export const TeamMemoryInsights = z.strictObject({
   ),
   issues: z.array(
     z.strictObject({
+      id: z.string().optional(),
       kind: z.enum(["duplicate", "conflict", "expired", "divergent"]),
       titles: z.array(z.string()).min(1).max(2),
     }),
