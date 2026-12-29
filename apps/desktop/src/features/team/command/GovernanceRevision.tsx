@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BookOpen, Search, Sparkles } from "lucide-react";
 import type { TeamGovernanceBoard, TeamGovernanceInput } from "@agentdesk/shared";
+import { RegressionEvidence } from "./RecallRegressions";
 import { Button, Input, Select, Textarea } from "@agentdesk/ui";
 
 type Task = TeamGovernanceBoard["tasks"][number];
@@ -37,7 +38,7 @@ function Original({ text }: { text?: string }) {
 
 export function GovernanceEditor({ task, send, busy }: Controls & { task: Task }) {
   const { t } = useTranslation("governance");
-  const [query, search] = useState("");
+  const [query, search] = useState(task.regression?.query ?? "");
   const [target, choose] = useState(task.kind === "missed" ? "" : (task.sources[0]?.entryId ?? ""));
   const [preview, show] = useState<TeamGovernanceBoard["preview"]>();
   const [suggestions, suggest] = useState<Task["sources"]>([]);
@@ -80,6 +81,7 @@ export function GovernanceEditor({ task, send, busy }: Controls & { task: Task }
       <label className="grid gap-1.5">
         {t("query")}
         <Input
+          readOnly={!!task.regression}
           placeholder={t("placeholder")}
           disabled={busy}
           maxLength={160}
@@ -94,12 +96,16 @@ export function GovernanceEditor({ task, send, busy }: Controls & { task: Task }
           }}
         />
       </label>
-      <p className="text-xs text-muted">{t("hint")}</p>
+      {task.regression && task.sources[0] ? (
+        <RegressionEvidence {...task.regression} source={task.sources[0]} />
+      ) : (
+        <p className="text-xs text-muted">{t("hint")}</p>
+      )}
       <label className="grid gap-1.5">
         {t("target")}
         <Select
           value={target}
-          disabled={busy}
+          disabled={busy || !!task.regression}
           onChange={(event) => {
             choose(event.target.value);
             reset();
@@ -168,7 +174,7 @@ export function GovernanceEditor({ task, send, busy }: Controls & { task: Task }
               disabled={busy}
               onChange={(e) => confirm(e.target.checked)}
             />
-            {t("confirm")}
+            {t(task.regression ? "regressions.share" : "confirm")}
           </label>
           <Button
             className="justify-self-end"
@@ -187,9 +193,10 @@ export function GovernanceEditor({ task, send, busy }: Controls & { task: Task }
 export function GovernanceReview({
   item,
   owner,
+  library,
   send,
   busy,
-}: Controls & { item: Proposal; owner: boolean }) {
+}: Controls & { item: Proposal; owner: boolean; library: () => void }) {
   const { t } = useTranslation("governance");
   const target = [...item.task.sources, ...item.before].find((pin) => pin.entryId === item.target);
   const decide = (action: "approve" | "reject" | "retest") =>
@@ -202,6 +209,9 @@ export function GovernanceReview({
       <p>
         {t("query")} · {item.query}
       </p>
+      {item.task.regression && target && (
+        <RegressionEvidence {...item.task.regression} source={target} />
+      )}
       {target ? (
         <p>
           {t("target")} · {t("version", target)}
@@ -250,8 +260,23 @@ export function GovernanceReview({
       {item.state === "approved" && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <strong role="status" className={item.passed ? "text-success" : "text-warning"}>
-            {t(item.passed === undefined ? "unchecked" : item.passed ? "pass" : "fail")}
+            {t(
+              item.passed === undefined
+                ? "unchecked"
+                : item.task.regression
+                  ? item.passed
+                    ? "regressions.passed"
+                    : "regressions.failed"
+                  : item.passed
+                    ? "pass"
+                    : "fail",
+            )}
           </strong>
+          {item.task.regression && (
+            <Button disabled={busy} variant="primary" onClick={library}>
+              {t("regressions.return")}
+            </Button>
+          )}
           <Button disabled={busy} onClick={() => decide("retest")}>
             {t("retest")}
           </Button>

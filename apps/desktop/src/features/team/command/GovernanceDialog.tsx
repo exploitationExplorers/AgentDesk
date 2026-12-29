@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, ChartNoAxesCombined, ListChecks } from "lucide-react";
 import { TeamGovernanceBoard, TeamGovernanceInput, TeamMemoryRecallInput } from "@agentdesk/shared";
 import { Button, Dialog, Select } from "@agentdesk/ui";
 import { TeamHttpError, teamRequest } from "../team-api";
+import { RecallRegressions } from "./RecallRegressions";
 import { GovernanceSurface } from "./GovernanceSurface";
 import { GovernanceEditor, GovernanceReview } from "./GovernanceRevision";
 
@@ -20,6 +21,8 @@ export function GovernanceDialog({ token, environment, focus, close }: Props) {
   const { t } = useTranslation("governance");
   const [scope, setScope] = useState(environment);
   const [session] = useState(token);
+  const [library, open] = useState(false);
+  const [target, setTarget] = useState(focus);
   return (
     <Dialog
       open
@@ -32,13 +35,70 @@ export function GovernanceDialog({ token, environment, focus, close }: Props) {
       className="w-[min(1030px,96vw)]"
     >
       {session === token ? (
-        <GovernanceQueue
-          key={scope ?? "general"}
-          scope={scope}
-          token={token}
-          focus={scope === environment ? focus : undefined}
-          change={setScope}
-        />
+        <div className="space-y-3 text-[13px] [overflow-wrap:anywhere]">
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              className="w-fit"
+              aria-label={t("scope")}
+              value={scope ?? ""}
+              onChange={(event) => {
+                setTarget(undefined);
+                setScope(
+                  event.target.value
+                    ? TeamMemoryRecallInput.shape.environment.parse(event.target.value)
+                    : undefined,
+                );
+              }}
+            >
+              <option value="">{t("general")}</option>
+              {(["development", "test", "production"] as const).map((value) => (
+                <option key={value} value={value}>
+                  {t(value)}
+                </option>
+              ))}
+            </Select>
+
+            <div className="ml-auto inline-flex gap-1 rounded-xl bg-brand/5 p-1">
+              <Button
+                size="sm"
+                aria-pressed={!library}
+                variant={library ? "ghost" : "primary"}
+                onClick={() => open(false)}
+              >
+                <ListChecks size={15} aria-hidden />
+                {t("queue")}
+              </Button>
+              <Button
+                size="sm"
+                aria-pressed={library}
+                variant={library ? "primary" : "ghost"}
+                onClick={() => open(true)}
+              >
+                <ChartNoAxesCombined size={15} aria-hidden />
+                {t("regressions.title")}
+              </Button>
+            </div>
+          </div>
+          {library ? (
+            <RecallRegressions
+              key={scope ?? "general"}
+              scope={scope}
+              token={token}
+              repair={(id) => {
+                setTarget({ id });
+                open(false);
+              }}
+            />
+          ) : (
+            <GovernanceQueue
+              key={scope ?? "general"}
+              scope={scope}
+              token={token}
+              focus={target}
+              library={() => open(true)}
+            />
+          )}
+        </div>
       ) : (
         <p role="alert">{t("denied")}</p>
       )}
@@ -50,8 +110,8 @@ function GovernanceQueue({
   token,
   scope,
   focus,
-  change,
-}: Pick<Props, "token" | "focus"> & { scope: Scope; change: (scope: Scope) => void }) {
+  library,
+}: Pick<Props, "token" | "focus"> & { scope: Scope; library: () => void }) {
   const { t } = useTranslation("governance");
   const [board, show] = useState<TeamGovernanceBoard>();
   const [selection, select] = useState<string>();
@@ -67,7 +127,11 @@ function GovernanceQueue({
       wait(generating ? "generating" : "busy");
       fail(undefined);
       try {
-        const body = TeamGovernanceInput.parse({ ...input, environment: scope });
+        const body = TeamGovernanceInput.parse({
+          ...input,
+          environment: scope,
+          withRegressions: true,
+        });
         const result = TeamGovernanceBoard.parse(
           await teamRequest<unknown>("/memory/governance", token, body, operation.signal),
         );
@@ -125,25 +189,6 @@ function GovernanceQueue({
   return (
     <div className="space-y-3 text-[13px] [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center gap-2">
-        <Select
-          className="w-fit"
-          aria-label={t("scope")}
-          value={scope ?? ""}
-          onChange={(event) =>
-            change(
-              event.target.value
-                ? TeamMemoryRecallInput.shape.environment.parse(event.target.value)
-                : undefined,
-            )
-          }
-        >
-          <option value="">{t("general")}</option>
-          {(["development", "test", "production"] as const).map((value) => (
-            <option key={value} value={value}>
-              {t(value)}
-            </option>
-          ))}
-        </Select>
         <Button
           className="ml-auto"
           size="sm"
@@ -188,6 +233,7 @@ function GovernanceQueue({
                   onClick={() => select(task.id)}
                 >
                   <strong>{t(`kind.${task.kind}`)}</strong>
+                  {task.regression && <span>{task.regression.query}</span>}
                   <span className="text-xs">
                     {task.sources.map((pin) => t("version", pin)).join(" · ") || t("new")}
                   </span>
@@ -219,6 +265,7 @@ function GovernanceQueue({
                 key={review.proposalId}
                 item={review}
                 owner={board.owner}
+                library={library}
                 busy={!!busy}
                 send={send}
               />
