@@ -1,5 +1,15 @@
 import type { ZodType } from "zod";
 
+export interface TeamConnection {
+  origin: string;
+  token: string;
+  roomId: string;
+  memberId: string;
+  roomName: string;
+  deviceId?: string;
+  portal?: true;
+}
+
 export type TeamIssue = "invalidAddress" | "invalidInvite" | "sessionExpired" | "unavailable";
 
 export class TeamClientError extends Error {

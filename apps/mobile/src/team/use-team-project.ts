@@ -31,6 +31,7 @@ export function useTeamProject(
   connection: TeamConnection,
   taskId: string | null,
   onExpired: (memberId: string) => void,
+  discussion = false,
 ) {
   const [snapshot, setSnapshot] = useState<ProjectSnapshot>({ state: "loading" });
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -129,7 +130,7 @@ export function useTeamProject(
       if (clearSnapshot) setSnapshot({ state: "loading" });
       const timeout = setTimeout(() => current.abort(), requestTimeoutMs);
       try {
-        const detail = await teamClient.room(connection, current.signal);
+        const detail = await teamClient.room(connection, current.signal, discussion);
         if (request !== current) return;
         const selectedTaskId =
           taskId && detail.tasks.some((task) => task.id === taskId) ? taskId : null;
@@ -160,10 +161,13 @@ export function useTeamProject(
       }
     }
 
-    void refresh(true);
-    const timer = setInterval(() => {
-      if (!request && retry === undefined) void refresh(false);
-    }, accessRefreshMs);
+    void refresh(!discussion);
+    const timer = setInterval(
+      () => {
+        if (!request && retry === undefined) void refresh(false);
+      },
+      discussion ? 5000 : accessRefreshMs,
+    );
     const appState = AppState.addEventListener("change", (state) => {
       const active = state === "active";
       if (foreground === active) return;
@@ -185,7 +189,7 @@ export function useTeamProject(
       request?.abort();
       request = undefined;
     };
-  }, [connection, taskId, onExpired, refreshVersion]);
+  }, [connection, taskId, onExpired, refreshVersion, discussion]);
 
   return { snapshot, refresh: () => setRefreshVersion((value) => value + 1) };
 }

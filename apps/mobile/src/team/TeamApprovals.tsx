@@ -1,3 +1,4 @@
+import type { TeamOperation } from "@agentdesk/shared";
 import Feather from "@expo/vector-icons/Feather";
 import { Pressable, Text, View } from "react-native";
 import { useTeamTranslation } from "../i18n/team-translation";
@@ -8,15 +9,21 @@ type Approvals = ReturnType<typeof useTeamApprovals>;
 
 export function TeamApprovals({
   approvals,
+  projectName,
   overview,
   onOpen,
 }: {
   approvals: Approvals;
+  projectName: string;
   overview: boolean;
   onOpen: (id?: string) => void;
 }) {
   const copy = useTeamTranslation();
   const labels = copy.approvals;
+  const targetName = (item: TeamOperation) =>
+    item.tool === "project.goal.update"
+      ? projectName
+      : (item.preview.connector?.targetName ?? item.preview.targetId);
   const { snapshot, operationId, decision, setDecision } = approvals;
   const operation =
     snapshot.state === "ready"
@@ -76,9 +83,7 @@ export function TeamApprovals({
             <Feather name="shield" size={26} color={colors.orange} />
             <View style={layout.flex}>
               <Text style={[layout.muted, { color: colors.orange }]}>
-                {overview
-                  ? copy.waiting
-                  : (item.preview.connector?.targetName ?? item.preview.targetId)}
+                {overview ? copy.waiting : targetName(item)}
               </Text>
               <Text style={layout.heading}>{labels.tool[item.tool]}</Text>
             </View>
@@ -89,8 +94,7 @@ export function TeamApprovals({
         <>
           <Feather name="shield" size={42} color={colors.orange} />
           <Text style={layout.muted}>
-            {operation.preview.connector?.environment ?? labels.project} ·{" "}
-            {operation.preview.connector?.targetName ?? operation.preview.targetId}
+            {operation.preview.connector?.environment ?? labels.project} · {targetName(operation)}
           </Text>
           <Text accessibilityRole="header" style={layout.title}>
             {labels.tool[operation.tool]}

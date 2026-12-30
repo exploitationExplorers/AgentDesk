@@ -1,65 +1,38 @@
 import {
   TeamCredentialInput,
-  TeamDetail,
   TeamExecutionPage,
   TeamMessage,
   TeamMobileDeviceCode,
   TeamMobileSession,
   TeamOperation,
   TeamSession,
-  TeamTask,
   type TeamMobileApprovalInput,
+  type TeamMobileNotificationRegistration,
   type TeamTaskFollowUpInput,
 } from "@agentdesk/shared";
-import type { TeamMobileNotificationRegistration } from "@agentdesk/shared";
 import { z } from "zod";
+import { TeamProjectSnapshot, WithDiscussion } from "./team-project-snapshot";
 import { emptyExecutionHistory, mergeExecutionPage } from "./team-execution-history";
 import { readExecutionStream } from "./team-execution-stream";
-import { createTeamRequest, teamOrigin, TeamClientError, type TeamFetch } from "./team-http";
+import {
+  createTeamRequest,
+  teamOrigin,
+  TeamClientError,
+  type TeamFetch,
+  type TeamConnection,
+} from "./team-http";
 
-export { teamOrigin, TeamClientError, type TeamIssue } from "./team-http";
+export { teamOrigin, TeamClientError, type TeamIssue, type TeamConnection } from "./team-http";
 
-const TeamProjectSnapshot = TeamDetail.pick({ room: true }).extend({
-  me: TeamDetail.shape.me.omit({ connections: true }),
-  members: TeamDetail.shape.members.element
-    .pick({ id: true, roomId: true, name: true, executor: true })
-    .array()
-    .optional(),
-  messages: z.preprocess(
-    (value) =>
-      Array.isArray(value)
-        ? value.filter(
-            (message: unknown) =>
-              typeof message === "object" && message !== null && "taskId" in message,
-          )
-        : value,
-    TeamMessage.array().default([]),
-  ),
-  tasks: z.array(
-    TeamTask.pick({
-      id: true,
-      roomId: true,
-      title: true,
-      status: true,
-      instructions: true,
-      progress: true,
-    })
-      .extend({
-        assigneeId: TeamTask.shape.assigneeId.optional(),
-        updatedAt: TeamTask.shape.updatedAt.optional(),
-      })
-      .strip(),
-  ),
-});
-export type TeamProjectSnapshot = z.infer<typeof TeamProjectSnapshot>;
+export type { TeamProjectSnapshot } from "./team-project-snapshot";
 
-export interface TeamConnection {
-  origin: string;
-  token: string;
-  roomId: string;
-  memberId: string;
-  roomName: string;
-  deviceId?: string;
+function scopedApproval(connection: TeamConnection, id?: string) {
+  return TeamOperation.refine(
+    (operation) =>
+      (id === undefined || operation.id === id) &&
+      (operation.tool !== "project.goal.update" ||
+        operation.preview.targetId === connection.roomId),
+  );
 }
 
 export function createTeamClient(fetchTeam: TeamFetch) {
@@ -140,16 +113,21 @@ export function createTeamClient(fetchTeam: TeamFetch) {
       );
     },
     approvals(connection: TeamConnection, signal: AbortSignal) {
-      return request(connection.origin, "/mobile-approvals", TeamOperation.array().max(30), {
-        token: connection.token,
-        signal,
-      });
+      return request(
+        connection.origin,
+        "/mobile-approvals",
+        scopedApproval(connection).array().max(30),
+        {
+          token: connection.token,
+          signal,
+        },
+      );
     },
     approval(connection: TeamConnection, operationId: string, signal: AbortSignal) {
       return request(
         connection.origin,
         `/mobile-approvals/${encodeURIComponent(operationId)}`,
-        TeamOperation,
+        scopedApproval(connection, operationId),
         {
           token: connection.token,
           signal,
@@ -165,7 +143,7 @@ export function createTeamClient(fetchTeam: TeamFetch) {
       return request(
         connection.origin,
         `/mobile-approvals/${encodeURIComponent(operationId)}`,
-        TeamOperation,
+        scopedApproval(connection, operationId),
         {
           token: connection.token,
           body,
@@ -202,9 +180,15 @@ export function createTeamClient(fetchTeam: TeamFetch) {
       }
       return message;
     },
-    async room(connection: TeamConnection, signal?: AbortSignal) {
+    async room(
+      connection: TeamConnection,
+      signal?: AbortSignal,
+      includeDiscussion = false,
+    ): Promise<TeamProjectSnapshot> {
       const { origin, token, roomId, memberId } = connection;
-      const detail = await request(origin, "/room", TeamProjectSnapshot, { token, signal });
+      const schema =
+        includeDiscussion && !connection.deviceId ? WithDiscussion : TeamProjectSnapshot;
+      const detail = await request(origin, "/room", schema, { token, signal });
       if (
         detail.me.revoked ||
         detail.me.id !== memberId ||

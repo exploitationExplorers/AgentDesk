@@ -3,17 +3,17 @@ import {
   AccessibilityInfo,
   Animated,
   AppState,
+  Platform,
   StyleSheet,
   Text,
   View,
-  useAnimatedValue,
 } from "react-native";
 import { colors, teamLayout } from "./team-layout";
 import wave from "./assets/wave.png";
 import companion from "./assets/companion.png";
 
 export function ProjectBanner({ title, subtitle }: { title: string; subtitle: string }) {
-  const motion = useAnimatedValue(0);
+  const [motion] = useState(() => new Animated.Value(0));
   const [reduced, setReduced] = useState(true);
   const [active, setActive] = useState(AppState.currentState === "active");
   useEffect(() => {
@@ -33,7 +33,7 @@ export function ProjectBanner({ title, subtitle }: { title: string; subtitle: st
       Animated.timing(motion, {
         toValue,
         duration: 2800,
-        useNativeDriver: true,
+        useNativeDriver: Platform.OS !== "web",
         isInteraction: false,
       });
     const loop = Animated.loop(Animated.sequence([drift(1), drift(0)]));
@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     justifyContent: "flex-start",
   },
-  copy: { paddingLeft: 22, width: "70%", paddingTop: 12, gap: 7, paddingBottom: 60 },
+  copy: { paddingLeft: 22, width: "70%", paddingTop: 12, gap: 7, paddingBottom: 70 },
   dot: {
     width: 7,
     height: 7,
@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
     width: "114%",
     height: 151,
     left: "-3%",
-    bottom: -32,
+    bottom: -42,
     opacity: 0.8,
   },
   robot: { position: "absolute", width: "29%", height: 124, right: "6%", bottom: 10 },

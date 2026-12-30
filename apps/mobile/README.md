@@ -50,3 +50,29 @@ Tap the notification and check that the app opens the matching approval and
 fetches its current status. Repeat with the app closed before tapping. Deny
 notifications and confirm that pending approvals still appear in the app. Use a
 test project for these checks.
+
+## Mobile web
+
+Run `pnpm build:team:mobile` from the repository root to build the existing
+team portal and the Expo web client into `apps/desktop/dist-team`. The team
+service serves the portal at `/team/` and the optional mobile export at
+`/mobile/` when this directory is its `TEAM_WEB_ROOT`. The web client needs
+HTTPS and the same origin as the team API. To produce just the mobile
+artifact, run `pnpm --filter @agentdesk/mobile build:web` and place the contents
+of `apps/mobile/dist` under the team web root's `mobile/` directory. The
+personal cloud gateway and its remote Git workflow remain independent.
+
+The browser shares the team portal login through its path-scoped HttpOnly
+cookie. Switching projects refreshes membership. Project credentials stay in
+memory. Signing out clears access for that browser's team portal as well.
+Native apps retain device pairing, secure storage and notification handling.
+All three clients use the same project overview, tasks, follow-ups, memory
+and approval components. Available operations depend on the authenticated
+principal and the server's current permissions.
+
+For an acceptance check, open `/mobile/` at phone width and select a project.
+Send a follow-up, check that it reaches the same task on a paired device, and
+verify a decision made elsewhere cannot be replaced by a stale approval.
+An approval link at `/mobile/approval?roomId=…&approvalId=…` must re-read the
+operation for the authorized project. Open a mismatched link, sign out, and
+verify that private details do not return after a reload.

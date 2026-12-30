@@ -6,10 +6,12 @@
   "scripts": {
     "start": "expo start",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vp test run"
+    "test": "vp test run",
+    "build:web": "expo export --platform web"
   },
   "dependencies": {
     "@agentdesk/shared": "workspace:*",
+    "@expo/metro-runtime": "55.0.12",
     "@expo/vector-icons": "15.1.1",
     "expo": "55.0.32",
     "expo-constants": "~55.0.17",
@@ -24,6 +26,7 @@
     "react-native": "0.83.10",
     "react-native-safe-area-context": "~5.6.2",
     "react-native-screens": "~4.23.0",
+    "react-native-web": "0.21.4",
     "zod": "^4.1.12"
   },
   "devDependencies": {
