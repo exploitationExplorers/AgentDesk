@@ -5,10 +5,16 @@ const SHA_2 = "2".repeat(40);
 const SHA_3 = "3".repeat(40);
 const SHA_4 = "4".repeat(40);
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("agentdesk-ui-locale", "zh-CN");
+    localStorage.setItem("agentdesk.diskNagUntil", String(Date.now() + 120000));
+  });
+});
+
 test("binds an exact Gitee repository and keeps it when selecting a collaborator repository", async ({
   page,
 }) => {
-  await page.addInitScript(() => localStorage.setItem("agentdesk-ui-locale", "zh-CN"));
   const primaryUrl = "https://gitee.com/team-fixture/inventory-app";
   const collaboratorUrl = "https://gitee.com/team-fixture/inventory-api";
   const profileUrl = "https://gitee.com/developer-fixture";
@@ -77,7 +83,6 @@ test("binds an exact Gitee repository and keeps it when selecting a collaborator
 });
 
 test("selects a Codex model from the relay without typing a model ID", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("agentdesk-ui-locale", "zh-CN"));
   const baseUrl = "https://relay.example.test/v1";
   await page.route("**/team-api/v1/onboarding/planner", async (route) => {
     await route.fulfill({
@@ -114,9 +119,6 @@ test("admin discovers multi-end repos, creates project, provisions operations ac
   page,
 }) => {
   test.setTimeout(60000);
-  await page.addInitScript(() => {
-    localStorage.setItem("agentdesk-ui-locale", "zh-CN");
-  });
 
   // Stub outbound GitHub/Gitee API discovery so E2E is deterministic offline.
   await page.route("**/team-api/v1/onboarding/discover-repos", async (route) => {
@@ -190,7 +192,7 @@ test("admin discovers multi-end repos, creates project, provisions operations ac
   await page.getByRole("button", { name: "创建项目", exact: true }).click();
   await page.getByRole("button", { name: /手动创建/ }).click();
 
-  await page.getByLabel("项目名称").fill("Phase 4 Multi-Repo Pilot");
+  await page.getByLabel("项目名称", { exact: true }).fill("Phase 4 Multi-Repo Pilot");
   await page.getByLabel("你的名字").fill("初心");
   await page.getByLabel("项目目标").fill("Manage 3 frontends and 1 backend with direct accounts");
 
@@ -204,8 +206,37 @@ test("admin discovers multi-end repos, creates project, provisions operations ac
   await page.getByRole("button", { name: "权限与 Skill", exact: true }).click();
   const provisionBox = page.getByTestId("team-member-provision");
   await expect(provisionBox).toBeVisible();
+  const roles = provisionBox.getByRole("group", { name: "成员岗位" });
+  const modes = provisionBox.getByRole("group", { name: "账号和密码设置" });
+  const submit = provisionBox.getByRole("button", { name: "创建并签发权限账号", exact: true });
+  await expect(roles.getByRole("button", { pressed: true })).toContainText("运营人员");
+  // Sidebars leave a much narrower form than the browser viewport suggests.
+  for (const width of [1300, 390, 1360]) {
+    await page.setViewportSize({ width, height: 860 });
+    const labels = roles
+      .getByText(/^(普通成员|运营人员|产品经理|研发工程师)$/)
+      .or(modes.getByRole("button"));
+    await expect(labels).toHaveCount(6);
+    expect(
+      await labels.evaluateAll((items) =>
+        items.every((item) => {
+          const range = document.createRange();
+          range.selectNodeContents(item);
+          return range.getClientRects().length === 1 && item.scrollWidth <= item.clientWidth;
+        }),
+      ),
+    ).toBe(true);
+    expect(await provisionBox.evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true);
+  }
   await provisionBox.getByLabel("成员姓名").fill("米娅");
-  await provisionBox.getByRole("button", { name: "创建并签发权限账号", exact: true }).click();
+  await modes.getByRole("button", { name: "管理员手填" }).click();
+  await expect(provisionBox.getByLabel("初始密码（至少 8 位）")).toHaveAttribute(
+    "type",
+    "password",
+  );
+  await expect(submit).toBeDisabled();
+  await modes.getByRole("button", { name: "自动生成" }).click();
+  await submit.click();
 
   const credCard = page.getByTestId("provisioned-credential-card");
   await expect(credCard).toBeVisible();

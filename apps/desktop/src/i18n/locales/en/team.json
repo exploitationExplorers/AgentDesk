@@ -1792,19 +1792,20 @@
       "removeRepo": "Remove extra repository"
     },
     "provision": {
-      "title": "Direct member account provisioning",
-      "subtitle": "Pick a role and issue credentials directly. Teammates sign in with username and password and receive their role permissions immediately.",
+      "title": "Create a member account",
+      "subtitle": "Choose a role and enter a name. Members sign in with a username and password. Project settings determine their permissions.",
+      "roleLabel": "Member role",
       "roleHint": {
-        "operations": "Includes test imports, knowledge, and SOPs",
-        "engineering": "Includes code tasks, local runner pairing, and knowledge",
-        "product": "Includes Atlas, knowledge, and command requests",
-        "member": "Basic group chat and reviewed proposals"
+        "operations": "Test imports, knowledge base and SOPs",
+        "engineering": "Code tasks, local runners and knowledge base",
+        "product": "Atlas, knowledge base and feature requests",
+        "member": "Join group chats and submit proposals for review"
       },
       "displayName": "Member display name",
-      "displayNamePlaceholder": "e.g. Mia / Alex / Kai",
-      "credModeLabel": "Credential mode",
-      "modeAuto": "Auto-generate",
-      "modeManual": "Manual entry",
+      "displayNamePlaceholder": "e.g. Alex",
+      "credModeLabel": "Username and password",
+      "modeAuto": "Automatic",
+      "modeManual": "Manual",
       "username": "Username",
       "password": "Initial password (8+ chars)",
       "initialPassword": "Initial password",
@@ -1814,8 +1815,10 @@
       "copyAction": "Copy credentials",
       "copied": "Copied",
       "copyTemplate": "[AgentDesk Team Account]\nProject: {{project}}\nRole: {{role}}\nLogin URL: {{url}}\nUsername: {{username}}\nInitial password: {{password}}",
-      "rosterTitle": "Provisioned accounts for this project",
-      "rosterEmpty": "No provisioned accounts yet. Issue accounts for ops, engineering, or product on the left.",
+      "rosterTitle": "Project accounts",
+      "rosterLoading": "Loading project accounts…",
+      "rosterError": "Could not load project accounts. Refresh the page to try again.",
+      "rosterEmpty": "No accounts yet. Once created, you can view them and reset passwords here.",
       "resetAction": "Reset password"
     }
   },

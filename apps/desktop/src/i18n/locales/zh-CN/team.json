@@ -1784,17 +1784,18 @@
       "removeRepo": "移除附加仓库"
     },
     "provision": {
-      "title": "管理员直发成员权限账号",
-      "subtitle": "选择岗位角色并签发账号密码，同事凭账密直接登录即可进入项目并自动获得对应权限。",
+      "title": "创建成员账号",
+      "subtitle": "选择岗位并填写姓名，成员可用账号和密码直接登录。实际权限以项目设置为准。",
+      "roleLabel": "成员岗位",
       "roleHint": {
-        "operations": "默认开通测试导入、知识库与 SOP",
-        "engineering": "默认开通代码任务、本机 Runner 与知识库",
-        "product": "默认开通业务图谱、知识库与中控提需求",
-        "member": "基础群聊与受控提议权限"
+        "operations": "测试导入、知识库与 SOP",
+        "engineering": "代码任务、本机 Runner 与知识库",
+        "product": "业务图谱、知识库与需求提报",
+        "member": "参与群聊，提交提议供审批"
       },
       "displayName": "成员姓名",
-      "displayNamePlaceholder": "例如：米娅 / 阿杰 / 凯",
-      "credModeLabel": "账号密码方式",
+      "displayNamePlaceholder": "例如：林晓",
+      "credModeLabel": "账号和密码设置",
       "modeAuto": "自动生成",
       "modeManual": "管理员手填",
       "username": "登录用户名",
@@ -1806,8 +1807,10 @@
       "copyAction": "一键复制凭据",
       "copied": "已复制",
       "copyTemplate": "【AgentDesk 团队工作台账号】\n项目：{{project}}\n岗位：{{role}}\n登录地址：{{url}}\n账号：{{username}}\n初始密码：{{password}}",
-      "rosterTitle": "本项目已签发账号台账",
-      "rosterEmpty": "尚未直接签发账号，可在左侧为运营、开发、产品一键创建。",
+      "rosterTitle": "项目账号",
+      "rosterLoading": "正在读取项目账号…",
+      "rosterError": "项目账号加载失败，请刷新页面重试。",
+      "rosterEmpty": "暂无账号。创建后可在这里查看账号或重置密码。",
       "resetAction": "重置密码"
     }
   },
