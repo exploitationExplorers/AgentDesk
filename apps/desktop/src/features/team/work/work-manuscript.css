@@ -1,0 +1,48 @@
+.work-editions,
+.work-receipt {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.work-editions button {
+  min-height: 32px;
+  padding: 6px 10px;
+}
+.work-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 12px;
+}
+.work-split > div {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 8px;
+  min-width: 0;
+}
+.work-split strong {
+  font-size: 13px;
+  color: var(--ad-muted);
+}
+.work-split > div:last-child strong {
+  color: var(--ad-brand);
+}
+.work-split .ops-copy {
+  max-height: 36vh;
+  overflow-y: auto;
+}
+.work-split > div:last-child .ops-copy,
+.work-receipt {
+  background: color-mix(in srgb, var(--ad-brand) 7%, var(--ad-surface));
+  border: 1px solid color-mix(in srgb, var(--ad-brand) 22%, var(--ad-border));
+}
+.work-receipt {
+  border-radius: 16px;
+  padding: 16px;
+  white-space: pre-wrap;
+}
+.work-receipt > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ad-brand);
+}

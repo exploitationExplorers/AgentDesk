@@ -1,4 +1,5 @@
 import { MemoryControls, type MemoryOptions } from "./MemoryInsights";
+import { CommandStarters } from "./CommandStarters";
 import { RouteReceipt } from "./RouteReceipt";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,7 +12,7 @@ import {
   type ProjectKnowledgeInput,
   type TeamConversationInput,
 } from "@agentdesk/shared";
-import { Button } from "@agentdesk/ui";
+import { CommandReplyPreview } from "./CommandReplyPreview";
 import { http } from "../../../lib/http";
 import { isTeamHost, teamRequest, TeamHttpError } from "../team-api";
 import type { TeamProjectView } from "../TeamProjectTabs";
@@ -26,6 +27,7 @@ interface ComposerProps {
   roomId: string;
   prepareKnowledge?: (draft: ProjectKnowledgeInput) => void;
   canAsk: boolean;
+  operations?: boolean;
   canAssess: boolean;
   navigate: (view: TeamProjectView) => void;
   showOperations: () => void;
@@ -45,6 +47,7 @@ export function CommandComposer({
   roomId,
   prepareKnowledge,
   canAsk,
+  operations = false,
   canAssess,
   navigate,
   showOperations,
@@ -147,6 +150,13 @@ export function CommandComposer({
       },
     );
   }
+  function fillDraft(value: string) {
+    if (busy) return;
+    setDraft(value);
+    ask.reset();
+    post.reset();
+    field.current?.focus();
+  }
   function share(content: string, plan: boolean) {
     if (!content || busy) return;
     ask.reset();
@@ -231,45 +241,25 @@ export function CommandComposer({
               );
             })}
           </div>
-          {latest?.kind === "request" && !draft.trim() && (
-            <div className="route-proposal mt-3 space-y-2">
-              <p className="text-xs text-muted">{t("conversation.preview")}</p>
-              <p className="max-h-24 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">
-                {latest.draft}
-              </p>
-              <p className="text-xs text-muted">{t("command.disclosure")}</p>
-              <Button
-                type="button"
-                variant="primary"
-                disabled={busy}
-                onClick={() => share(latest.draft, true)}
-              >
-                {t("conversation.confirm")}
-              </Button>
-            </div>
+          {latest && !draft.trim() && (
+            <CommandReplyPreview
+              reply={latest}
+              allowEdit={operations && !includeKnowledge}
+              busy={busy}
+              edit={fillDraft}
+              plan={(content) => share(content, true)}
+            />
           )}
         </div>
       )}
       {!turns.length && !ask.isPending && (
-        <div className="scenario-chips">
-          <button
-            className="scenario-chip"
-            disabled={busy}
-            onClick={() => setDraft(t("console.orderRequest"))}
-          >
-            {t("console.order")}
-          </button>
-          <button
-            className="scenario-chip"
-            disabled={busy}
-            onClick={() => setDraft(t("console.crossRequest"))}
-          >
-            {t("console.cross")}
-          </button>
-          <button className="scenario-chip" onClick={() => navigate("imports")}>
-            {t("console.import")}
-          </button>
-        </div>
+        <CommandStarters
+          operations={operations && canAsk}
+          disabled={busy}
+          draft={draft}
+          fill={fillDraft}
+          openImports={() => navigate("imports")}
+        />
       )}
       <form
         className="composer"
@@ -283,7 +273,13 @@ export function CommandComposer({
           readOnly={busy}
           maxLength={TeamMessageContentLimit}
           aria-label={t("command.request")}
-          placeholder={t(canAsk ? "conversation.placeholder" : "console.placeholder")}
+          placeholder={t(
+            operations
+              ? "opsStudio.placeholder"
+              : canAsk
+                ? "conversation.placeholder"
+                : "console.placeholder",
+          )}
           value={draft}
           onChange={(event) => {
             setDraft(event.target.value);
@@ -321,7 +317,7 @@ export function CommandComposer({
               disabled={!draft.trim() || busy}
               onClick={() => share(draft.trim(), false)}
             >
-              {t("command.send")}
+              {t(operations && canAsk ? "opsStudio.share" : "command.send")}
             </button>
             {ask.isPending ? (
               <button
@@ -337,10 +333,12 @@ export function CommandComposer({
                 <button
                   type="submit"
                   className="send-btn disabled:opacity-50"
+                  style={operations ? { width: "auto", paddingInline: 12 } : undefined}
                   aria-label={t("conversation.ask")}
+                  title={t(operations ? "opsStudio.ask" : "conversation.ask")}
                   disabled={busy || !draft.trim()}
                 >
-                  <ArrowUp className="mx-auto" size={19} />
+                  {operations ? t("opsStudio.ask") : <ArrowUp className="mx-auto" size={19} />}
                 </button>
               )
             )}
@@ -373,7 +371,9 @@ export function CommandComposer({
               : ask.isPending
                 ? "conversation.responding"
                 : canAsk
-                  ? "conversation.scope"
+                  ? operations
+                    ? "opsStudio.scope"
+                    : "conversation.scope"
                   : "conversation.restricted",
           )}
         </p>

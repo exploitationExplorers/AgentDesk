@@ -209,6 +209,7 @@ export function TeamWorkspace({
           switcher={switcher}
           navigate={setTab}
           initialSource={commandSource}
+          openSop={view.locateSop}
           openTodo={view.openTodo}
           prepareKnowledge={canManageKnowledge ? prepareKnowledge : undefined}
           openAgents={openAgents}

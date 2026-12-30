@@ -1,0 +1,62 @@
+.ops-directory,
+.ops-cue-list,
+.ops-cue-result {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ops-directory > .ops-toolbar button {
+  min-height: 32px;
+  padding: 6px 10px;
+}
+.ops-cue-list {
+  max-height: 28vh;
+  overflow-y: auto;
+  padding: 3px;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.ops-desk .ops-cue-list button {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr) auto;
+  text-align: start;
+  min-height: 44px;
+  padding: 9px 12px;
+}
+.ops-cue-list button[aria-pressed="true"] span {
+  color: var(--ad-brand);
+  font-weight: 700;
+}
+.ops-cue-list bdi {
+  font-size: 14px;
+  font-weight: 600;
+}
+.ops-cue-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+.ops-cue-action button {
+  height: 44px;
+}
+.ops-cue-result {
+  border: 1px solid var(--ad-border);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ad-brand) 8%, var(--ad-surface));
+  padding: 14px 16px;
+  gap: 7px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 500px) {
+  .ops-desk .ops-cue-list button {
+    grid-template-columns: 2.3em minmax(0, 1fr);
+    row-gap: 3px;
+  }
+  .ops-cue-list small {
+    grid-column: 2;
+  }
+  .ops-cue-action {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BookOpen } from "lucide-react";
+import { BookOpen, ListChecks } from "lucide-react";
 import { TeamMemoryLink } from "../TeamMemoryLink";
 import { teamCan, teamGrant, teamRole, type TeamDetail } from "@agentdesk/shared";
 import { useTranslation } from "react-i18next";
@@ -98,6 +98,10 @@ export function CommandNavigation({
             )}
           </button>
         ))}
+        <button onClick={() => navigate("tasks")} title={t("page.tabs.tasks")}>
+          <ListChecks size={16} aria-hidden />
+          <span className="rail-text">{t("connect.tasks")}</span>
+        </button>
         {canManageKnowledge && (
           <>
             <button onClick={() => navigate("knowledge")} title={t("page.tabs.knowledge")}>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { WorkDesk } from "./work/WorkDesk";
 import { MemoryReviewCenter } from "./reviews/MemoryReviewCenter";
 import { ProjectInbox } from "./command/ProjectInbox";
 import { CommandComposer } from "./command/CommandComposer";
@@ -16,6 +17,7 @@ import {
 } from "./command/command-request-progress";
 import {
   teamCan,
+  teamRole,
   type TeamProjectTodo,
   type ProjectKnowledgeInput,
   type TeamOperationDraft,
@@ -28,6 +30,7 @@ import { useTeamReminders } from "./use-team-reminders";
 import "./command/console.css";
 
 interface CommandProps extends CommandNavigationProps {
+  openSop: (id: string) => void;
   openTodo: (item: TeamProjectTodo) => void;
   prepareKnowledge?: (draft: ProjectKnowledgeInput) => void;
   initialSource?: string;
@@ -42,6 +45,7 @@ export function TeamCommandCenter({
   team,
   prepareKnowledge,
   initialSource,
+  openSop,
   openTodo,
   openAgents,
   token,
@@ -59,6 +63,7 @@ export function TeamCommandCenter({
   const [compactOpen, setCompactOpen] = useState(false);
   const [paused, setPaused] = useState(false);
   const owner = team.me.role === "owner";
+  const opsAssistant = teamRole(team.me) === "operations" && teamCan(team.room, team.me, "plan");
   const ownerReminders = useTeamReminders({
     roomId: team.room.id,
     memberId: team.me.id,
@@ -132,16 +137,26 @@ export function TeamCommandCenter({
         <div className="stage-header">
           <div>
             <h1>
-              {t("console.title")}
+              {t(opsAssistant ? "opsStudio.label" : "console.title")}
               <span className="cloud-tag">
                 {t("console.mounted", {
                   count: members.filter((member) => member.connectedAt).length,
                 })}
               </span>
             </h1>
-            <div className="stage-sub">{t("console.subtitle")}</div>
+            <div className="stage-sub">
+              {t(opsAssistant ? "opsStudio.intro" : "console.subtitle")}
+            </div>
           </div>
           <div className="hdr-actions">
+            {(opsAssistant || owner) && (
+              <WorkDesk
+                key={[team.room.id, team.me.id, team.room.access?.revision].join(":")}
+                team={team}
+                token={token}
+                openSop={openSop}
+              />
+            )}
             <MemoryReviewCenter
               key={["reviews", team.room.id, team.me.id, team.room.access?.revision].join(":")}
               team={team}
@@ -194,6 +209,7 @@ export function TeamCommandCenter({
             token={token}
             roomId={team.room.id}
             prepareKnowledge={prepareKnowledge}
+            operations={opsAssistant}
             canAssess={teamCan(team.room, team.me, "knowledge")}
             canAsk={teamCan(team.room, team.me, "plan")}
             navigate={navigate}

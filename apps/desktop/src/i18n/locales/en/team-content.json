@@ -1,0 +1,25 @@
+{
+  "templates": {
+    "campaign": {
+      "label": "Campaign",
+      "text": "How could we promote an introductory event for beginners? Suggest a headline, copy and a registration prompt. Mark unknown details like dates, fees and location as placeholders. For internal review only."
+    },
+    "video": {
+      "label": "Video script",
+      "text": "How could we open a 30-second Douyin video for new users? Outline shots, voiceover and captions by timestamp. Script only. Do not publish or invent offers or outcomes."
+    },
+    "report": {
+      "label": "Weekly review",
+      "text": "How should we review this week’s operations? Structure the report around goals, results, possible causes and next experiments. Ask for missing metrics first. Do not invent data."
+    }
+  },
+  "label": "Ops assistant",
+  "hint": "Choose a starting point and add details before asking.",
+  "ask": "Ask privately",
+  "share": "Send to group",
+  "review": "Edit for the group",
+  "reviewHint": "All project members will see this. Review it before sending.",
+  "intro": "Draft privately and review before sharing with the project.",
+  "placeholder": "Add timing, audience or filming details…",
+  "scope": "Enter asks privately. The project model receives a project summary and up to 4 recent turns. Group posts are visible to project members."
+}

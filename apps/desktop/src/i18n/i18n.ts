@@ -8,6 +8,10 @@ import englishGovernance from "./locales/en/governance.json";
 import chineseGovernance from "./locales/zh-CN/governance.json";
 import englishRadar from "./locales/en/radar.json";
 import chineseRadar from "./locales/zh-CN/radar.json";
+import englishWork from "./locales/en/team-work.json";
+import chineseWork from "./locales/zh-CN/team-work.json";
+import englishContent from "./locales/en/team-content.json";
+import chineseContent from "./locales/zh-CN/team-content.json";
 import englishRules from "./locales/en/team-rules.json";
 import chineseRules from "./locales/zh-CN/team-rules.json";
 import englishConnect from "./locales/en/team-connect.json";
@@ -39,7 +43,13 @@ export const desktopResources = {
     radar: englishRadar,
     governance: englishGovernance,
     settings: englishSettings,
-    team: { ...englishTeam, rules: englishRules, connect: englishConnect },
+    team: {
+      ...englishTeam,
+      work: englishWork,
+      opsStudio: englishContent,
+      rules: englishRules,
+      connect: englishConnect,
+    },
     welcome: englishWelcome,
     workbench: englishWorkbench,
   },
@@ -50,8 +60,19 @@ export const desktopResources = {
     radar: chineseRadar satisfies CatalogShape<typeof englishRadar>,
     projects: chineseProjects satisfies CatalogShape<typeof englishProjects>,
     settings: chineseSettings satisfies CatalogShape<typeof englishSettings>,
-    team: { ...chineseTeam, rules: chineseRules, connect: chineseConnect } satisfies CatalogShape<
-      typeof englishTeam & { rules: typeof englishRules; connect: typeof englishConnect }
+    team: {
+      ...chineseTeam,
+      work: chineseWork,
+      opsStudio: chineseContent,
+      rules: chineseRules,
+      connect: chineseConnect,
+    } satisfies CatalogShape<
+      typeof englishTeam & {
+        work: typeof englishWork;
+        opsStudio: typeof englishContent;
+        rules: typeof englishRules;
+        connect: typeof englishConnect;
+      }
     >,
     welcome: chineseWelcome satisfies CatalogShape<typeof englishWelcome>,
     workbench: chineseWorkbench satisfies CatalogShape<typeof englishWorkbench>,
