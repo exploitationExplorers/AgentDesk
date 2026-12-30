@@ -2,16 +2,23 @@ import {
   AppError,
   ErrorCode,
   type TeamOperation,
+  type TeamWorkChecked,
   type TeamOperationInput,
   type TeamOperationListQuery,
   type TeamOperationPage,
   type TeamOrderConnectorSummary,
 } from "@agentdesk/shared";
+import type { WorkEntry } from "./team-work-policy";
 import type { TeamActor } from "./team";
 import { isImageRestorationSource, reservedImageRestorationSource } from "./team-image-operation";
 import { isOrderRestorationSource } from "./team-order-operation";
 
-export type OperationHistory = { id: string; items: TeamOperation[] };
+export type OperationHistory = {
+  id: string;
+  items: TeamOperation[];
+  work?: WorkEntry[];
+  workChecks?: (TeamWorkChecked & { policy: number })[];
+};
 export type OperationProposal = TeamOperationInput & { restoresOperationId?: string };
 
 export function readOperationPage(

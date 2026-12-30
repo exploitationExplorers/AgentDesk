@@ -7,19 +7,15 @@ import {
   type TeamOrderPreviewRequest,
   type TeamOrderRecordCandidate,
 } from "@agentdesk/shared";
-import type { z } from "zod";
-import { readOrderCatalog } from "./team-order-catalog";
+import { TeamOrderApi } from "./team-order-api";
+import { StrikeCrewCatalog } from "./team-strikecrew-catalog";
 import { planSingleRecordOrder } from "./team-order-planner";
 import { RestCatalogAdapter } from "./team-order-rest-adapter";
 import {
   buildBlockedEnvironmentResult,
-  CatalogPageResponse,
   OrderConnectorConfig,
-  OrderReceiptResponse,
-  BrandRankReceipt,
   orderDigest,
   readOrderConnectorFile,
-  readOrderConnectorJson,
   type OrderConnectorConfigData,
   type TeamOrderReceipt,
 } from "./team-order-connector-config";
@@ -36,6 +32,8 @@ export interface TeamOrderMutation {
   expectedBeforeValue: number;
   afterValue: number;
   restoration: boolean;
+  restoresOperationId?: string;
+  rankSnapshot?: string;
 }
 
 export interface TeamOrderConnectorRegistry {
@@ -44,41 +42,35 @@ export interface TeamOrderConnectorRegistry {
 }
 
 export class TeamOrderConnector {
-  private readonly endpoint: URL;
+  private readonly api: TeamOrderApi;
   readonly binding: string;
   private readonly config: OrderConnectorConfigData;
+  private readonly strikeCrew?: StrikeCrewCatalog;
   private readonly restAdapter?: RestCatalogAdapter;
 
-  constructor(
-    raw: unknown,
-    private readonly fetcher: typeof fetch = fetch,
-  ) {
+  constructor(raw: unknown, fetcher: typeof fetch = fetch) {
     this.config = OrderConnectorConfig.parse(raw);
-    this.endpoint = new URL(this.config.endpoint);
-    if (
-      this.endpoint.username ||
-      this.endpoint.password ||
-      this.endpoint.search ||
-      this.endpoint.hash
-    ) {
+    const endpoint = new URL(this.config.endpoint);
+    if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
       throw new Error("Order connector endpoint must exclude credentials, query and fragment");
     }
-    this.endpoint.pathname = this.endpoint.pathname.replace(/\/*$/, "/");
+    endpoint.pathname = endpoint.pathname.replace(/\/*$/, "/");
     this.binding = orderDigest(
       this.config.roomId,
       this.config.environment,
       this.config.datasetId,
-      this.endpoint.href,
+      endpoint.href,
       this.config.direction,
       this.config.orderField,
+      ...(this.config.strikeCrew
+        ? [this.config.strikeCrew, ...(this.config.allowedRecordIds ?? [])]
+        : []),
     );
+    this.api = new TeamOrderApi(this.config, endpoint, fetcher);
+    if (this.config.strikeCrew && this.config.strikeCrew !== "native")
+      this.strikeCrew = new StrikeCrewCatalog(this.config, fetcher);
     if (this.config.rest) {
-      this.restAdapter = new RestCatalogAdapter(
-        this.endpoint,
-        this.config,
-        this.config.rest,
-        this.fetcher,
-      );
+      this.restAdapter = new RestCatalogAdapter(endpoint, this.config, this.config.rest, fetcher);
     }
   }
 
@@ -104,12 +96,14 @@ export class TeamOrderConnector {
       name: this.config.name,
       enabled: active,
       brandRank: this.config.brandRank,
+      nativeRank: active && this.config.strikeCrew === "native" ? true : undefined,
+      rankTrial: active && this.config.strikeCrew === "trial" ? true : undefined,
       direction: this.config.direction,
       orderField: this.config.orderField,
       writable: active && this.config.writable && this.config.supportsConditionalWrite,
       supportsConditionalWrite: this.config.supportsConditionalWrite,
       restoreOrder: active && this.config.restoreOrder,
-      submitsFullRecord: this.config.submitsFullRecord,
+      submitsFullRecord: !!this.strikeCrew || this.config.submitsFullRecord,
     };
   }
 
@@ -131,6 +125,15 @@ export class TeamOrderConnector {
 
   checkWrite(mutation: TeamOrderMutation) {
     this.check(mutation);
+    if (this.strikeCrew) return this.strikeCrew.checkTrial(mutation);
+    if (
+      this.config.strikeCrew === "native" &&
+      (!mutation.rankSnapshot ||
+        mutation.restoration !== !!mutation.restoresOperationId ||
+        mutation.afterValue < 0 ||
+        mutation.afterValue > 2147483647)
+    )
+      throw new AppError(ErrorCode.Forbidden, "TEAM_RANK_ONLY");
     if (!this.config.supportsConditionalWrite) {
       throw new AppError(
         ErrorCode.Conflict,
@@ -152,6 +155,7 @@ export class TeamOrderConnector {
     if (roomId !== this.config.roomId || request.environment !== this.config.environment) {
       throw new AppError(ErrorCode.Forbidden, "当前环境连接器未授权访问此项目");
     }
+    if (this.config.strikeCrew) throw new AppError(ErrorCode.Forbidden, "TEAM_RANK_ONLY");
     const blocked = buildBlockedEnvironmentResult(this.config);
     if (blocked) return blocked;
     return this.plan(await this.readCatalog(), request);
@@ -165,93 +169,49 @@ export class TeamOrderConnector {
       direction: this.config.direction,
       orderField: this.config.orderField,
       minOrderValue: this.config.minOrderValue,
-      submitsFullRecord: this.config.submitsFullRecord,
+      submitsFullRecord: !!this.strikeCrew || this.config.submitsFullRecord,
       allowedRecordIds: this.config.allowedRecordIds,
     });
   }
 
-  async write(mutation: TeamOrderMutation): Promise<void> {
+  async write(mutation: TeamOrderMutation, reauthorize?: () => Promise<void>): Promise<void> {
     this.checkWrite(mutation);
+    if (this.strikeCrew) return this.strikeCrew.write(mutation, reauthorize);
     if (this.restAdapter) {
       await this.restAdapter.write(mutation);
       return;
     }
-    const id = orderDigest(mutation.roomId, mutation.environment, mutation.operationId);
-    const response = await this.fetcher(
-      new URL(`records/${mutation.targetId}/order`, this.endpoint),
-      {
-        method: "PUT",
-        redirect: "error",
-        signal: AbortSignal.timeout(8000),
-        headers: {
-          Authorization: `Bearer ${this.config.token}`,
-          "Content-Type": "application/json",
-          "Idempotency-Key": id,
-        },
-        body: JSON.stringify({
-          operationId: id,
-          expectedRevision: mutation.expectedRevision,
-          expectedOrderValue: mutation.expectedBeforeValue,
-          orderValue: mutation.afterValue,
-        }),
-      },
-    );
-    // Authoritative outcome is always established by independent receipt + catalog readback.
-    await response.body?.cancel();
+    if (this.config.strikeCrew === "native") {
+      if (!reauthorize) throw new AppError(ErrorCode.Forbidden, "TEAM_ACCESS_DENIED");
+      await reauthorize();
+    }
+    await this.api.write(mutation);
   }
 
   async receipt(mutation: TeamOrderMutation): Promise<TeamOrderReceipt | undefined> {
     this.check(mutation);
+    if (this.strikeCrew) return this.strikeCrew.receipt(mutation);
     if (this.restAdapter) return this.restAdapter.receipt(mutation);
-    const id = orderDigest(mutation.roomId, mutation.environment, mutation.operationId);
-    const receipt = await this.getJson(
-      `operations/${id}`,
-      this.config.brandRank ? BrandRankReceipt : OrderReceiptResponse,
-      true,
-    );
-    if (!receipt) return undefined;
+    return this.api.receipt(mutation);
+  }
+
+  async readCueDirectory(roomId: string, recheck: () => Promise<void>, signal?: AbortSignal) {
     if (
-      receipt.id !== id ||
-      receipt.recordId !== mutation.targetId ||
-      receipt.expectedRevision !== mutation.expectedRevision ||
-      receipt.requestedValue !== mutation.afterValue
-    ) {
-      throw new AppError(ErrorCode.IntegrationFailed, "排序连接器回执与已批准操作不一致");
-    }
-    return receipt;
+      roomId !== this.roomId ||
+      this.config.environment !== "test" ||
+      !this.strikeCrew ||
+      this.config.strikeCrew !== "preview" ||
+      !this.config.enabled ||
+      this.config.allowedRecordIds
+    )
+      throw new AppError(ErrorCode.Forbidden, "TEAM_RANK_DISABLED");
+    return this.strikeCrew.readCatalog(recheck, signal);
   }
 
   async readCatalog(): Promise<TeamOrderRecordCandidate[]> {
+    if (this.strikeCrew) return this.strikeCrew.readCatalog();
     if (this.restAdapter) return this.restAdapter.readCatalog();
-    return readOrderCatalog(this.config.pageSize, !!this.config.brandRank, (path) =>
-      this.getJson(path, CatalogPageResponse, false),
-    );
-  }
-
-  private async getJson<T>(
-    path: string,
-    schema: z.ZodType<T>,
-    allowNotFound: boolean,
-  ): Promise<T | undefined> {
-    try {
-      const response = await this.fetcher(new URL(path, this.endpoint), {
-        method: "GET",
-        redirect: "error",
-        signal: AbortSignal.timeout(8000),
-        headers: { Authorization: `Bearer ${this.config.token}` },
-      });
-      if (allowNotFound && response.status === 404) {
-        await response.body?.cancel();
-        return undefined;
-      }
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw new Error("Unexpected order connector status");
-      }
-      return schema.parse(await readOrderConnectorJson(response));
-    } catch {
-      throw new AppError(ErrorCode.IntegrationFailed, "排序连接器暂无法返回有效结果");
-    }
+    return this.api.readCatalog();
   }
 }
 

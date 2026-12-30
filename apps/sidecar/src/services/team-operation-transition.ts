@@ -8,11 +8,13 @@ import {
 } from "@agentdesk/shared";
 import type { TeamActor } from "./team";
 
-export type RemoteSettlement = {
-  status: "completed" | "conflicted";
-  observed: TeamOperationSnapshot;
-  orderReadback?: TeamOrderReadbackSummary;
-};
+export type RemoteSettlement =
+  | "revoked"
+  | {
+      status: "completed" | "conflicted";
+      observed: TeamOperationSnapshot;
+      orderReadback?: TeamOrderReadbackSummary;
+    };
 
 export function applyRemoteSettlement(
   actor: TeamActor,
@@ -20,6 +22,10 @@ export function applyRemoteSettlement(
   result: RemoteSettlement | undefined,
 ): TeamOperation {
   if (!result) return { ...operation, status: "needs_review" };
+  if (result === "revoked") {
+    const { execution: _attempt, ...approved } = operation;
+    return { ...approved, status: "revoked", decision: operationAttribution(actor) };
+  }
   return {
     ...operation,
     status: result.status,

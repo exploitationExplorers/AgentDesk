@@ -115,6 +115,8 @@ export function orderMutation(roomId: string, operation: TeamOperation): TeamOrd
     expectedBeforeValue,
     afterValue,
     restoration: restoresOperationId !== undefined,
+    restoresOperationId,
+    rankSnapshot: order.rank?.snapshot,
   };
 }
 
@@ -161,6 +163,26 @@ export async function readOrderRestorationPreview(
   };
 }
 
+// A failure before the final authorization guard proves no write was sent.
+// After that boundary, even a lost response requires independent verification.
+export async function dispatchOrder(
+  connector: TeamOrderConnector,
+  mutation: TeamOrderMutation,
+  reauthorize: () => Promise<void>,
+) {
+  const { nativeRank, rankTrial } = connector.describe();
+  let dispatched = !nativeRank && !rankTrial;
+  try {
+    await connector.write(mutation, async () => {
+      await reauthorize();
+      dispatched = true;
+    });
+    return true;
+  } catch {
+    return dispatched;
+  }
+}
+
 export async function verifyOrderOperation(
   connector: TeamOrderConnector,
   mutation: TeamOrderMutation,
@@ -176,7 +198,10 @@ export async function verifyOrderOperation(
   const receipt = await connector.receipt(mutation).catch(() => undefined);
   if (!receipt) return undefined;
   const { outcome, snapshot, nonTargetFieldsPreserved } = receipt;
-  if (outcome === "conflict" && snapshot.revision !== operation.preview.before.revision) {
+  if (
+    outcome === "conflict" &&
+    (connector.describe().nativeRank || snapshot.revision !== operation.preview.before.revision)
+  ) {
     return { status: "conflicted", observed: snapshot };
   }
   if (
@@ -221,7 +246,14 @@ export async function verifyOrderOperation(
     status: "completed",
     observed: snapshot,
     orderReadback: {
-      receiptId: receipt.id,
+      ...(connector.describe().rankTrial
+        ? { evidenceSource: "catalogReadback" as const }
+        : {
+            receiptId: receipt.id,
+            ...(connector.describe().nativeRank
+              ? { evidenceSource: "nativeReceipt" as const }
+              : {}),
+          }),
       observedPosition: target.position,
       expectedPosition: order?.afterPosition ?? target.position,
       observedValue: target.orderValue,

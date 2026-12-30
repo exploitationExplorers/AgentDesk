@@ -23,13 +23,12 @@ import {
   isOrderRestorationSource,
   orderMutation,
   orderRestoreProposal,
-  readOrderRestorationPreview,
   verifyOrderOperation,
+  dispatchOrder,
 } from "./team-order-operation";
 import {
   imageMutation,
   isImageRestorationSource,
-  readImageRestorationPreview,
   verifyImageOperation,
 } from "./team-image-operation";
 import {
@@ -51,10 +50,15 @@ import {
   type UnsettledOperation,
 } from "./team-operation-transition";
 
+import type { TeamSopStore } from "./team-sop-store";
+import { TeamWorkDesk } from "./team-work-desk";
+import { guardWork, linkOperation, type Adoption } from "./team-work-policy";
 type Preview = TeamOperation["preview"];
 
 export class TeamOperations extends TeamOperationReads {
+  readonly work: TeamWorkDesk;
   constructor(
+    sop: TeamSopStore,
     business: BusinessDatabase,
     history: AsyncDocumentRepository<OperationHistory>,
     authorize: OperationAuthorization,
@@ -70,14 +74,10 @@ export class TeamOperations extends TeamOperationReads {
     private readonly approvalTtlMs = DEFAULT_APPROVAL_TTL_MS,
   ) {
     super(business, history, authorize, hooks, image, order);
+    this.work = new TeamWorkDesk(business, history, authorize, this, sop);
   }
 
-  async readApproval(actor: TeamActor, operationId: string): Promise<TeamOperation> {
-    const { operation } = await this.authorizedOperation(actor, operationId);
-    return operation;
-  }
-
-  async request(actor: TeamActor, raw: unknown): Promise<TeamOperation> {
+  async request(actor: TeamActor, raw: unknown, adoption?: Adoption): Promise<TeamOperation> {
     const input = TeamOperationInput.parse(raw);
     if (input.tool === "project.goal.update") {
       return this.saveProposal(actor, input, async () => ({
@@ -95,7 +95,7 @@ export class TeamOperations extends TeamOperationReads {
         .immediate();
       if (existing) return existing;
       const preview = await this.orderPreview(actor, input);
-      return this.saveProposal(actor, input, async () => preview);
+      return this.saveProposal(actor, input, async () => preview, adoption);
     }
     const proposal = await this.business
       .transaction(async () => {
@@ -113,12 +113,17 @@ export class TeamOperations extends TeamOperationReads {
     const target = await this.imageConnector(actor.roomId).preview(actor.roomId, input.targetId);
     if (proposal.handoff && proposal.handoff.environment !== target.connector.environment)
       throw new AppError(ErrorCode.Conflict, "交接环境与图片连接器不一致");
-    return this.saveProposal(actor, input, async () => ({
-      ...target,
-      handoff: proposal.handoff,
-      targetId: input.targetId,
-      after: input.value,
-    }));
+    return this.saveProposal(
+      actor,
+      input,
+      async () => ({
+        ...target,
+        handoff: proposal.handoff,
+        targetId: input.targetId,
+        after: input.value,
+      }),
+      adoption,
+    );
   }
 
   async restoreImage(actor: TeamActor, originalId: string, raw: unknown) {
@@ -130,6 +135,8 @@ export class TeamOperations extends TeamOperationReads {
     );
     await this.authorize(actor, false, undefined, operationCapability(original));
     const isOrder = isOrderRestorationSource(original);
+    if (isOrder && original.preview.order?.rank && (actor.kind !== "human" || actor.deviceId))
+      throw new AppError(ErrorCode.Forbidden, "TEAM_ACCESS_DENIED");
     if (!isOrder && !isImageRestorationSource(original))
       throw new AppError(ErrorCode.Conflict, "仅可从已完成且支持恢复的操作发起恢复");
     const input: OperationProposal = isOrder
@@ -144,17 +151,7 @@ export class TeamOperations extends TeamOperationReads {
     const existing = findExistingProposal(actor, input, history);
     if (existing) return existing;
     assertRestorationAvailable(history.items, originalId);
-    const preview = isOrder
-      ? await readOrderRestorationPreview(
-          this.orderConnector(actor.roomId, original.preview.order!.environment),
-          actor.roomId,
-          original,
-        )
-      : await readImageRestorationPreview(
-          this.imageConnector(actor.roomId),
-          actor.roomId,
-          original,
-        );
+    const preview = await this.restorationPreview(actor.roomId, original);
     return this.saveProposal(actor, input, async () => preview);
   }
 
@@ -162,11 +159,20 @@ export class TeamOperations extends TeamOperationReads {
     actor: TeamActor,
     input: OperationProposal,
     readPreview: () => Promise<Preview>,
+    adoption?: Adoption,
   ) {
     const result = await this.business
       .transaction(async () => {
-        await this.authorize(actor, false, input.sourceMessageId, operationCapability(input));
-        const history = (await this.history.get(actor.roomId)) ?? { id: actor.roomId, items: [] };
+        const scope = await this.authorize(
+          actor,
+          false,
+          input.sourceMessageId,
+          operationCapability(input),
+        );
+        const history: OperationHistory = (await this.history.get(actor.roomId)) ?? {
+          id: actor.roomId,
+          items: [],
+        };
         const existing = findExistingProposal(actor, input, history);
         if (existing) return { operation: existing, created: false };
         if (input.restoresOperationId)
@@ -185,6 +191,7 @@ export class TeamOperations extends TeamOperationReads {
           preview,
           status: "pending",
         };
+        if (adoption) linkOperation(actor, scope, history, adoption, operation.id);
         history.items.unshift(operation);
         await this.store(actor, history, operation);
         return { operation, created: true };
@@ -207,13 +214,14 @@ export class TeamOperations extends TeamOperationReads {
           (action === "approve" && operation.status === "pending") ||
           (action === "execute" && operation.status === "approved")
         ) {
-          await this.authorize(
+          const scope = await this.authorize(
             actor,
             true,
             undefined,
             operationCapability(operation),
             operation.requester.memberId,
           );
+          guardWork(scope, history, operation.id);
           if (operation.status === "approved") assertApprovalNotExpired(operation);
         }
         if (operation.tool === "record.image.update" || operation.tool === "record.order.update") {
@@ -223,13 +231,7 @@ export class TeamOperations extends TeamOperationReads {
           }
           if (action === "execute" && operation.status === "approved") {
             if (isOrder) {
-              if (
-                operation.preview.order?.rank &&
-                checked !== operation.preview.order.rank.snapshot
-              )
-                throw new AppError(ErrorCode.Conflict, "TEAM_RANK_STALE");
-              const mutation = orderMutation(actor.roomId, operation);
-              this.orderConnector(actor.roomId, mutation.environment).checkWrite(mutation);
+              this.checkOrderExecution(actor, operation, history, checked);
             } else {
               this.imageConnector(actor.roomId).checkWrite(imageMutation(actor.roomId, operation));
             }
@@ -256,14 +258,6 @@ export class TeamOperations extends TeamOperationReads {
     return this.finishImage(actor, step.operation, step.remote === "write");
   }
 
-  private async authorizedOperation(actor: TeamActor, id: string, owner = true) {
-    await this.authorize(actor, owner);
-    const history = await this.history.get(actor.roomId);
-    const operation = history?.items.find((item) => item.id === id);
-    if (!history || !operation) throw new AppError(ErrorCode.NotFound, "运营操作不存在");
-    return { history, operation };
-  }
-
   private async finishImage(actor: TeamActor, initial: UnsettledOperation, write: boolean) {
     const image = this.imageConnector(actor.roomId);
     const mutation = imageMutation(actor.roomId, initial);
@@ -275,7 +269,11 @@ export class TeamOperations extends TeamOperationReads {
   private async finishOrder(actor: TeamActor, initial: UnsettledOperation, write: boolean) {
     const mutation = orderMutation(actor.roomId, initial);
     const connector = this.orderConnector(actor.roomId, mutation.environment);
-    if (write) await connector.write(mutation).catch(() => undefined);
+    if (
+      write &&
+      !(await dispatchOrder(connector, mutation, () => this.authorizeBrandWrite(actor, initial)))
+    )
+      return this.settleRemote(actor, initial.id, "revoked");
     const result = await verifyOrderOperation(connector, mutation, initial);
     return this.settleRemote(actor, initial.id, result);
   }

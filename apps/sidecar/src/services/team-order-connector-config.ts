@@ -65,13 +65,34 @@ export const OrderConnectorConfig = z
     submitsFullRecord: z.boolean().default(false),
     allowedRecordIds: z.array(TeamOrderRecordId).min(1).max(500).optional(),
     rest: RestCatalogConfig.optional(),
+    strikeCrew: z.enum(["preview", "trial", "native"]).optional(),
   })
   .refine(
     (c) =>
       !c.brandRank ||
       (c.environment === "test" &&
         c.orderField === "sortOrder" &&
-        (!c.writable || (!c.rest && c.supportsConditionalWrite === true))),
+        (!c.writable ||
+          c.strikeCrew === "trial" ||
+          (!c.rest && c.supportsConditionalWrite === true))),
+  )
+  .refine(
+    (c) =>
+      !c.strikeCrew ||
+      (c.endpoint === "https://testapi.strikecrew.cn/" &&
+        c.brandRank &&
+        !c.rest &&
+        c.direction === "asc" &&
+        c.minOrderValue === 0 &&
+        !c.productionAuthorized &&
+        c.supportsConditionalWrite === (c.strikeCrew === "native") &&
+        (c.strikeCrew !== "native" || !c.submitsFullRecord) &&
+        (c.strikeCrew === "preview"
+          ? !c.restoreOrder && !c.writable
+          : c.writable &&
+            c.restoreOrder &&
+            c.allowedRecordIds?.length === 2 &&
+            new Set(c.allowedRecordIds).size === 2)),
   )
   .transform((c) => ({ ...c, supportsConditionalWrite: c.supportsConditionalWrite ?? true }));
 

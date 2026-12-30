@@ -67,7 +67,20 @@ export async function previewBrandRank(connector: TeamOrderConnector, raw: unkno
   const pin = snapshot(connector, records);
   const matches = records.filter((r) => r.name.normalize("NFKC").trim().toLowerCase() === name);
   if (matches.length !== 1) throw new AppError(ErrorCode.BadRequest, "TEAM_RANK_NAME");
-  const target = matches[0]!;
+  const plan = planRankMove(connector, records, matches[0]!, position);
+  return TeamOrderPreviewDetail.parse({
+    ...plan,
+    rank: { instruction, position, snapshot: pin },
+  });
+}
+
+export function planRankMove(
+  connector: TeamOrderConnector,
+  records: TeamOrderRecordCandidate[],
+  target: TeamOrderRecordCandidate,
+  position: number,
+) {
+  const config = connector.describe();
   const anchor = records[position - 1];
   if (!anchor || target.position === position)
     throw new AppError(ErrorCode.BadRequest, "TEAM_RANK_POSITION");
@@ -80,13 +93,11 @@ export async function previewBrandRank(connector: TeamOrderConnector, raw: unkno
   if (
     plan.kind !== "ready" ||
     plan.preview.afterPosition !== position ||
-    !Number.isSafeInteger(plan.preview.afterValue)
+    !Number.isSafeInteger(plan.preview.afterValue) ||
+    ((config.nativeRank || config.rankTrial) && plan.preview.afterValue > 2147483647)
   )
     throw new AppError(ErrorCode.Conflict, "TEAM_RANK_BLOCKED");
-  return TeamOrderPreviewDetail.parse({
-    ...plan.preview,
-    rank: { instruction, position, snapshot: pin },
-  });
+  return plan.preview;
 }
 
 export function restoreRank(

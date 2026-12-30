@@ -13,6 +13,7 @@ import { operationHandoffEvidence } from "./team-operation-handoff";
 import { TeamOperations } from "./team-operations";
 import { isSopAnswer } from "./team-sop-recall";
 import { requireCapability, appendOperationReceipt } from "./team-access";
+import type { TeamSopStore } from "./team-sop-store";
 interface RoomOperations {
   resolveSkill: VerificationHooks["resolveSkill"];
   business: BusinessDatabase;
@@ -24,18 +25,22 @@ interface RoomOperations {
   put: (record: RoomRecord) => Promise<void>;
   notify: (roomId: string, id: string, label: string) => Promise<void>;
 }
-export function createRoomOperations({
-  business,
-  resolveSkill,
-  history,
-  access,
-  audit,
-  put,
-  notify,
-  imageConnector,
-  orderConnector,
-}: RoomOperations) {
+export function createRoomOperations(
+  sop: TeamSopStore,
+  {
+    business,
+    resolveSkill,
+    history,
+    access,
+    audit,
+    put,
+    notify,
+    imageConnector,
+    orderConnector,
+  }: RoomOperations,
+) {
   return new TeamOperations(
+    sop,
     business,
     history,
     async (actor, owner, sourceMessageId, capability, requesterId) => {

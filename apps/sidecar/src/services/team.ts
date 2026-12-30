@@ -147,7 +147,7 @@ export class TeamService {
       },
       (roomId, credentialId) => this.execution.notifyCredentialRevoked(roomId, credentialId),
     );
-    this.operations = createRoomOperations({
+    this.operations = createRoomOperations(this.sop, {
       resolveSkill: (roomId, pin) => this.knowledge.skill(roomId, pin),
       business: this.business,
       history: documents("team_operations"),
