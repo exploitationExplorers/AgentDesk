@@ -73,10 +73,11 @@ async function setup(context: TestContext, beforeReply?: () => Promise<void>) {
     database.close();
     rmSync(home, { recursive: true, force: true });
   });
-  async function connect(roomId = owner.room.id) {
+  async function connect(roomId = owner.room.id, operations = false) {
     saveTeamConnection(home, {
       server: `http://127.0.0.1:${port}`,
       roomId,
+      ...(operations && { connectionId: paired.connectionId }),
       memberId: owner.member.id,
       token: paired.token,
     });
@@ -87,8 +88,7 @@ async function setup(context: TestContext, beforeReply?: () => Promise<void>) {
       : ["--import", "tsx", "src/team/standalone.ts"];
     const { stdout } = await promisify(execFile)(process.execPath, [
       ...args,
-      "chat-config",
-      "json",
+      ...(operations ? ["ops-config"] : ["chat-config", "json"]),
       "--data-dir",
       home,
     ]);
@@ -611,3 +611,73 @@ test(
     assert.deepEqual(replies[1]?.mentionConnectionIds ?? [], []);
   },
 );
+
+test("operations MCP requires opt-in, links only assigned work, and cannot review or execute", async (context) => {
+  const { service, human, owner, paired, connect } = await setup(context);
+  const client = await connect(owner.room.id, true);
+  const tools = (await client.listTools()).tools.map(({ name }) => name).sort();
+  assert.deepEqual(tools, [
+    "check_team_work",
+    "draft_team_content",
+    "list_team_work",
+    "read_team_mentions",
+    "receive_team_work",
+    "reply_team_message",
+    "submit_team_work",
+  ]);
+  const invoke = (name: string, args: Record<string, unknown> = {}) =>
+    client.callTool({ name, arguments: args });
+  const connectionId = paired.connectionId!;
+  assert.equal((await invoke("check_team_work", { connectionId: randomUUID() })).isError, true);
+  const checked = body(await invoke("check_team_work", { connectionId }));
+  assert.ok(
+    z
+      .strictObject({ connectionId: z.literal(connectionId), checkedAt: z.iso.datetime() })
+      .safeParse(checked).success,
+  );
+  assert.equal((await service.operations.work.list(human, true)).dispatch?.checks.length, 1);
+  const job = { kind: "script", brief: "安静球房的试打日" } as const;
+  const create = () => ({ job, requestId: randomUUID() });
+  await service.operations.work.create(human, create());
+  const task = await service.operations.work.create(human, {
+    ...create(),
+    assignTo: paired.connectionId,
+  });
+  const list = z
+    .object({ items: z.array(z.object({ id: z.uuid() })) })
+    .parse(body(await invoke("list_team_work")));
+  assert.deepEqual(list.items, [{ id: task.id }]);
+  assert.deepEqual((await service.operations.work.list(human, true)).dispatch?.pickups, []);
+  const target = { connectionId, id: task.id, revision: task.revision };
+  assert.equal((await invoke("receive_team_work", { ...target, revision: 2 })).isError, true);
+  const received = body(await invoke("receive_team_work", target));
+  assert.deepEqual(received, body(await invoke("receive_team_work", target)));
+  assert.ok(
+    z
+      .object({
+        id: z.literal(task.id),
+        receivedAt: z.iso.datetime(),
+        job: z.object({ brief: z.literal(job.brief) }),
+      })
+      .safeParse(received).success,
+  );
+  assert.doesNotMatch(JSON.stringify(received), /pickupId|roomId|memberId|Private project goal/);
+  assert.equal((await service.operations.work.list(human, true)).dispatch?.pickups[0]?.id, task.id);
+  const draft = { id: task.id, revision: task.revision, draft: "开场，选一支适合的球杆。" };
+  const reviewed = body(await invoke("draft_team_content", draft));
+  assert.equal((await invoke("receive_team_work", target)).isError, true);
+  assert.deepEqual((await service.operations.work.list(human, true)).dispatch?.pickups, []);
+  assert.deepEqual(reviewed, body(await invoke("draft_team_content", draft)));
+  assert.equal(z.object({ status: z.literal("review") }).safeParse(reviewed).success, true);
+  assert.equal(
+    (await invoke("submit_team_work", { ...create(), assignTo: paired.connectionId })).isError,
+    true,
+  );
+  const input = create();
+  const created = body(await invoke("submit_team_work", input));
+  assert.deepEqual(created, body(await invoke("submit_team_work", input)));
+  assert.ok(!JSON.stringify(created).includes(paired.token));
+  await service.revoke(human, owner.member.id, true);
+  assert.equal((await invoke("list_team_work")).isError, true);
+  assert.equal((await invoke("submit_team_work", create())).isError, true);
+});

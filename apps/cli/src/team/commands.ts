@@ -77,6 +77,11 @@ export async function teamCommand(
   const connection = readTeamConnection(home);
   if (action === "review-diff")
     return reviewTeamDiff(connection, words[0]!, words[1]!, values.repo!);
+  if (action === "ops-config") {
+    console.info(desktopChatConfig(home, "json", process.argv[1], true));
+    return;
+  }
+  if (action === "ops-mcp") return startTeamChatMcp(connection, true);
   if (action === "chat-config") {
     console.info(desktopChatConfig(home, words[0]));
     return;

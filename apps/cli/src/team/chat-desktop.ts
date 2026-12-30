@@ -56,15 +56,27 @@ export function localCodexCommand() {
 }
 
 // Generate a launcher, never a copy of the team connection or the host's model configuration.
-export function desktopChatConfig(home: string, format = "codex", entry = process.argv[1]) {
+export function desktopChatConfig(
+  home: string,
+  format = "codex",
+  entry = process.argv[1],
+  operations = false,
+) {
   const { catalog } = cliTranslation("team-command");
   const launcher = entry && realpathSync(entry);
   if (!launcher || !/\.(?:[cm]?js|ts)$/.test(launcher)) throw new Error(catalog.chatEntryRequired);
   const directory = resolve(home);
-  const name = `agentdesk_team_${createHash("sha256").update(directory).digest("hex").slice(0, 12)}`;
+  const name = `agentdesk_${operations ? "ops" : "team"}_${createHash("sha256").update(directory).digest("hex").slice(0, 12)}`;
   const loader = launcher.endsWith(".ts") ? ["--import", import.meta.resolve("tsx")] : [];
   const command = process.execPath;
-  const args = [...loader, launcher, "team", "chat-mcp", "--data-dir", directory];
+  const args = [
+    ...loader,
+    launcher,
+    "team",
+    operations ? "ops-mcp" : "chat-mcp",
+    "--data-dir",
+    directory,
+  ];
   if (format === "json")
     return JSON.stringify({ mcpServers: { [name]: { command, args } } }, null, 2);
   if (format !== "codex") throw new Error(catalog.chatConfigFormat);

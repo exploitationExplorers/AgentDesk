@@ -1,3 +1,4 @@
+import { registerWorkTools } from "./work-mcp.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { TeamInboxReply } from "@agentdesk/shared";
@@ -26,7 +27,7 @@ async function result(request: Promise<unknown>) {
   }
 }
 
-export async function startTeamChatMcp(connection: TeamConnection) {
+export async function startTeamChatMcp(connection: TeamConnection, operations = false) {
   const { catalog } = cliTranslation("team-command");
   const server = new McpServer({ name: "agentdesk_team_chat", version: "1.0.0" });
   server.registerTool(
@@ -57,6 +58,7 @@ export async function startTeamChatMcp(connection: TeamConnection) {
     ({ messageId, content, handoffConnectionId }, extra) =>
       result(replyToMention(connection, messageId, content, extra.signal, handoffConnectionId)),
   );
+  if (operations) registerWorkTools(server, connection);
   await server.connect(
     new StdioServerTransport(process.stdin, process.stdout, { maxBufferSize: 65536 }),
   );

@@ -51,6 +51,8 @@ const TEAM_ACTIONS = [
   "chat-probe",
   "chat-config",
   "chat-mcp",
+  "ops-config",
+  "ops-mcp",
   "chat-listen",
   "chat-connect",
   "operations",
