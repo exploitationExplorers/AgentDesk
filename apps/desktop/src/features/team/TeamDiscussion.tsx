@@ -2,10 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { teamCanRunCode } from "@agentdesk/shared";
-import type { TeamDetail } from "@agentdesk/shared";
+import type { TeamDetail, TeamMessage } from "@agentdesk/shared";
 import { useSopReceipts } from "./automations/use-sop-receipts";
 import { useRecallSource } from "./recall/ChatRecallSource";
 import type { LocateLesson } from "./automations/SopMemoryLink";
+import { TeamChatActivity } from "./TeamChatActivity";
+import { groupTeamActivity } from "./team-chat-activity";
 import { JumpToLatest } from "./TeamChatSections";
 import { TeamChatConnectionNotice } from "./TeamChatConnectionNotice";
 import { TeamChatComposer } from "./TeamChatComposer";
@@ -74,6 +76,11 @@ export function TeamDiscussion({
       return `${authorName} ${message.content} #${message.seq}`.toLowerCase().includes(query);
     });
   }, [data.messages, graph.connectionsById, graph.membersById, searchQuery, systemLabel]);
+
+  const rows = useMemo(
+    () => (searchQuery.trim() ? visibleMessages : groupTeamActivity(visibleMessages)),
+    [searchQuery, visibleMessages],
+  );
 
   const handleQuickMention = useCallback(
     (connectionId: string) => {
@@ -169,6 +176,28 @@ export function TeamDiscussion({
     }, 1800);
   }, []);
 
+  const renderMessage = (message: TeamMessage) => (
+    <TeamChatMessageItem
+      key={message.id}
+      data={data}
+      message={message}
+      graph={graph}
+      systemLabel={systemLabel}
+      owner={owner}
+      canRunDiffReview={canRunDiffReview}
+      myConnectionIds={myConnectionIds}
+      canManage={canManageMessage(message.id)}
+      isHighlighted={highlightedMessageId === message.id}
+      memoryByTask={memoryByTask}
+      recall={recallSource(message, graph.trailByMessageId.get(message.id)?.parent)}
+      discussion={discussion}
+      onOpenTask={onOpenTask}
+      onOpenMemory={onOpenMemory}
+      onJumpToMessage={jumpToMessage}
+      onMessageAction={onMessageAction}
+    />
+  );
+
   return (
     <>
       <TeamChatConnectionNotice state={connection} />
@@ -200,31 +229,17 @@ export function TeamDiscussion({
           <p className="team-muted">{t("chat.presence.noMatches")}</p>
         ) : null}
 
-        {visibleMessages.map((message) => {
-          if (message.sopReceipt && message.authorKind === "system" && !searchQuery.trim())
-            return renderReceipt(message);
-          return (
-            <TeamChatMessageItem
-              key={message.id}
-              data={data}
-              message={message}
-              graph={graph}
-              systemLabel={systemLabel}
-              owner={owner}
-              canRunDiffReview={canRunDiffReview}
-              myConnectionIds={myConnectionIds}
-              canManage={canManageMessage(message.id)}
-              isHighlighted={highlightedMessageId === message.id}
-              memoryByTask={memoryByTask}
-              recall={recallSource(message, graph.trailByMessageId.get(message.id)?.parent)}
-              discussion={discussion}
-              onOpenTask={onOpenTask}
-              onOpenMemory={onOpenMemory}
-              onJumpToMessage={jumpToMessage}
-              onMessageAction={onMessageAction}
-            />
-          );
-        })}
+        {rows.map((row) =>
+          Array.isArray(row) ? (
+            <TeamChatActivity key={row[0]!.id} count={row.length} latest={row.at(-1)!.content}>
+              {row.map(renderMessage)}
+            </TeamChatActivity>
+          ) : row.sopReceipt && row.authorKind === "system" && !searchQuery.trim() ? (
+            renderReceipt(row)
+          ) : (
+            renderMessage(row)
+          ),
+        )}
 
         <div ref={bottom} />
       </div>

@@ -302,6 +302,11 @@ test("accepted work becomes development memory only after owner comparison and r
     grant: "allow",
     revision: 0,
   });
+  // Permission revisions remount the knowledge panel. Reopen the scoped record before reviewing it.
+  await expect(dialog).toHaveCount(0, { timeout: 9000 });
+  await graph.locator('[data-node-kind="experience"]').click();
+  await graph.getByTestId("experience-impact").click();
+  await expect(dialog).toContainText("订单同步重试时应复用原请求编号");
   const entryId = memory.knowledge?.references.find((ref) => ref.source === source)?.entryId;
   await post(
     "/memory/experience/changes",

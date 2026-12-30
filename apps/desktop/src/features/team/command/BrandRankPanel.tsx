@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowRight, GripVertical } from "lucide-react";
+import { ArrowRight, GripVertical, Lock, ShieldCheck } from "lucide-react";
 import { Dialog } from "@agentdesk/ui";
 import {
   TeamOrderPreviewDetail,
@@ -12,24 +12,14 @@ import {
   type TeamOperationInput,
   type TeamOperationAction,
 } from "@agentdesk/shared";
-import { teamRequest, TeamHttpError } from "../team-api";
+import { teamRequest } from "../team-api";
+import { brandRankError } from "./brand-rank-error";
+import { NativeOrderReceipt } from "./NativeOrderReceipt";
 import { RankAssessmentControls } from "./RankAssessmentControls";
 import "./brand-rank.css";
 
 type Props = { team: TeamDetail; token: string };
 type Preview = { order: TeamOrderPreviewDetail; requestId: string };
-const errors = {
-  TEAM_RANK_SYNTAX: "brand.syntax",
-  TEAM_RANK_STALE: "brand.stale",
-  TEAM_RANK_NAME: "brand.name",
-  TEAM_RANK_POSITION: "brand.position",
-  TEAM_RANK_BLOCKED: "brand.blocked",
-  TEAM_RANK_DISABLED: "brand.disabled",
-} as const;
-function failure(error: unknown) {
-  const code = error instanceof TeamHttpError ? error.serverMessage : undefined;
-  return code && Object.hasOwn(errors, code) ? errors[code as keyof typeof errors] : "brand.fail";
-}
 
 function Shift({ order, restore = false }: { order: TeamOrderPreviewDetail; restore?: boolean }) {
   const { t } = useTranslation("team");
@@ -87,6 +77,17 @@ export function BrandRankPanel(props: Props) {
         </Dialog>
       )}
     </>
+  );
+}
+
+function RankBanner({ limited }: { limited: boolean }) {
+  const { t } = useTranslation("team");
+  const Icon = limited ? ShieldCheck : Lock;
+  return (
+    <div className={limited ? "rank-banner limited" : "rank-banner"} role="status">
+      <Icon size={16} aria-hidden />
+      <span>{t(limited ? "brand.limited" : "brand.readonly")}</span>
+    </div>
   );
 }
 
@@ -149,13 +150,14 @@ function BrandOrders({ team, token }: Props) {
   if (!orders.data || orders.isError)
     return <p role="status">{t(orders.isError ? "brand.fail" : "dispatch.loading")}</p>;
   const summary = orders.data.orderConnectors?.find((c) => c.environment === "test" && c.brandRank);
+  const canSubmit = !!summary?.enabled && (summary.writable || summary.rankTrial === true);
   const history = orders.data.items.filter((item) => item.preview.order?.rank);
   const busy = lookup.isPending || mutation.isPending;
   const error = lookup.error ?? mutation.error;
   const act = (op: TeamOperation, action: TeamOperationAction["action"]) =>
     mutation.mutate({ path: "/operations/" + op.id + "/action", body: { action } });
   function submit() {
-    if (!preview?.order.rank) return;
+    if (!preview?.order.rank || !canSubmit) return;
     const { order, requestId } = preview;
     const body: TeamOperationInput = {
       requestId,
@@ -199,9 +201,9 @@ function BrandOrders({ team, token }: Props) {
         {!summary?.enabled ? (
           <small>{t("brand.disabled")}</small>
         ) : !summary.writable ? (
-          <small>{t("brand.readonly")}</small>
+          <RankBanner limited={summary.rankTrial === true} />
         ) : (
-          <small>{t("brand.risk")}</small>
+          <small>{t(summary.nativeRank ? "brand.nativeRisk" : "brand.risk")}</small>
         )}
         {preview && (
           <>
@@ -214,16 +216,12 @@ function BrandOrders({ team, token }: Props) {
                 value: preview.order.anchor.orderValue,
               })}
             </p>
-            <button
-              className="dispatch-primary"
-              disabled={!summary?.writable || busy}
-              onClick={submit}
-            >
+            <button className="dispatch-primary" disabled={!canSubmit || busy} onClick={submit}>
               {t("brand.submit")}
             </button>
           </>
         )}
-        {error && <p role="alert">{t(failure(error))}</p>}
+        {error && <p role="alert">{t(brandRankError(error))}</p>}
       </section>
       <section className="dispatch-history">
         <h3>{t("brand.history")}</h3>
@@ -249,6 +247,17 @@ function BrandOrders({ team, token }: Props) {
                     value: readback.observedValue,
                   })}
                 </p>
+              )}
+              {readback?.evidenceSource === "nativeReceipt" && readback.receiptId && (
+                <NativeOrderReceipt
+                  id={op.id}
+                  receiptId={readback.receiptId}
+                  owner={owner}
+                  token={token}
+                />
+              )}
+              {readback?.evidenceSource === "catalogReadback" && (
+                <small>{t("brand.catalogEvidence")}</small>
               )}
               {op.status === "needs_review" && <p>{t("brand.noResult")}</p>}
               <details>
@@ -280,10 +289,7 @@ function BrandOrders({ team, token }: Props) {
                 <div className="dispatch-row">
                   {op.status === "pending" && (
                     <>
-                      <button
-                        disabled={busy || !summary?.writable}
-                        onClick={() => act(op, "approve")}
-                      >
+                      <button disabled={busy || !canSubmit} onClick={() => act(op, "approve")}>
                         {t("operations.approvePreview")}
                       </button>
                       <button disabled={busy} onClick={() => act(op, "reject")}>
@@ -295,7 +301,7 @@ function BrandOrders({ team, token }: Props) {
                     <>
                       <button
                         className="dispatch-primary"
-                        disabled={busy || !summary?.writable}
+                        disabled={busy || !canSubmit}
                         onClick={() => act(op, "execute")}
                       >
                         {t("operations.execute")}
@@ -310,20 +316,19 @@ function BrandOrders({ team, token }: Props) {
                       {t("operations.verify")}
                     </button>
                   )}
-                  {summary?.writable &&
-                    orders.data?.restorableOrderOperationIds?.includes(op.id) && (
-                      <button
-                        disabled={busy}
-                        onClick={() =>
-                          mutation.mutate({
-                            path: "/operations/" + op.id + "/restore",
-                            body: { requestId: crypto.randomUUID() },
-                          })
-                        }
-                      >
-                        {t("operations.restore")}
-                      </button>
-                    )}
+                  {canSubmit && orders.data?.restorableOrderOperationIds?.includes(op.id) && (
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        mutation.mutate({
+                          path: "/operations/" + op.id + "/restore",
+                          body: { requestId: crypto.randomUUID() },
+                        })
+                      }
+                    >
+                      {t("operations.restore")}
+                    </button>
+                  )}
                 </div>
               )}
             </article>

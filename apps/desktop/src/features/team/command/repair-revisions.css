@@ -1,0 +1,119 @@
+.project-inbox.lb-glass .repair-flow .rr-flow {
+  margin: 12px 0;
+  .rr-returned,
+  .rr-editor,
+  .rr-attempt {
+    padding: 14px 16px;
+    border-radius: 18px;
+    background: linear-gradient(124deg, #65d8f114, #7ef4d808);
+    border: 1px solid var(--edge);
+    box-shadow: inset 0 1px #ffffff0d;
+  }
+  .rr-returned {
+    display: grid;
+    gap: 6px 16px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    background: #ff745c26;
+    backdrop-filter: blur(18px) saturate(160%);
+    border: 1px solid #ff8c7855;
+    box-shadow:
+      inset 0 1px 0 #ffd2c845,
+      inset 0 0 14px #ff745c33;
+    .rr-head,
+    button {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: #ffb4a6;
+    }
+    button {
+      padding: 0 12px;
+      grid-area: 1/2/3/3;
+      align-self: center;
+      background: #ffac9512;
+      border: 1px solid #ffb29b3d;
+    }
+    button:hover {
+      background: #ffac9526;
+    }
+    p {
+      grid-column: 1;
+      margin: 0;
+      white-space: pre-wrap;
+    }
+  }
+  h4 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .rr-editor {
+    margin-top: 10px;
+    h4 {
+      color: var(--aqua);
+    }
+    p {
+      color: var(--mist);
+      margin: 5px 0 12px;
+    }
+    textarea {
+      min-height: 110px;
+      font-size: 14px;
+    }
+  }
+  .rr-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 18px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+  }
+  .rr-history {
+    margin-top: 6px;
+  }
+  .rr-history summary {
+    color: var(--mist);
+    font-size: 12px;
+  }
+  .rr-attempt {
+    margin-top: 8px;
+    padding: 10px 14px;
+  }
+  .rr-attempt > div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+    margin-top: 5px;
+    align-items: center;
+    font-size: 12px;
+  }
+  time {
+    color: var(--mist);
+    font-variant-numeric: tabular-nums;
+  }
+  [data-action="reject"] span {
+    color: #ffb4a6;
+  }
+  [data-action="approve"] span {
+    color: var(--aqua);
+  }
+  .rr-attempt p {
+    margin: 0;
+    grid-column: 1/-1;
+    color: var(--mist);
+  }
+  @media (max-width: 560px) {
+    .rr-returned {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .rr-returned button {
+      width: 100%;
+    }
+    .rr-attempt > div {
+      grid-template-columns: 1fr;
+    }
+  }
+}

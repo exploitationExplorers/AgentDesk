@@ -223,6 +223,22 @@ async function answerFromLesson(request: APIRequestContext, owner: TeamSession) 
     await expect(page.locator(".mr-summary")).toContainText("已驳回");
     await page.locator(".repair-flow .mr-back").click();
     await expect(link).toContainText("已驳回");
+    const returned = page.locator(".rr-returned");
+    await expect(returned).toContainText("先核对资料来源");
+    await button("修订重提").click();
+    const editor = page.locator(".rr-editor textarea");
+    await expect(editor).not.toHaveValue(/长度按英寸/);
+    await expect(button("重新提交审核")).toBeDisabled();
+    await editor.fill("取消编辑的内容");
+    await page.locator(".rr-editor").getByRole("button", { name: "取消" }).click();
+    await button("修订重提").click();
+    await expect(editor).not.toHaveValue("取消编辑的内容");
+    await editor.fill("已核对器材资料。预检 2 行，球杆重量按盎司、长度用英寸。");
+    await step("重新提交审核");
+    await expect(link).toContainText("待独立复核", { timeout: 12000 });
+    await expect(editor).toHaveCount(0);
+    await page.locator(".rr-history summary").click();
+    await expect(page.locator(".rr-history")).toContainText("第 2 轮");
     await button("返回待办").click();
     await expect(page.locator(".todo-segments").getByText("未解决")).toContainText("0");
     await button("跟进记录").click();
@@ -238,6 +254,7 @@ async function answerFromLesson(request: APIRequestContext, owner: TeamSession) 
       timeout: 10000,
     });
     await expect(page.locator(".rf-opinion, .rf-diff, .rf-memory")).toHaveCount(0);
+    await expect(page.locator(".repair-flow .mr-card, .rr-flow")).toHaveCount(0);
     await button("查看群聊来源").click();
   };
   return { replyId: reply.id, revise, repair };
@@ -486,7 +503,7 @@ test("owner inspects a real archive, reviews it and signs the SOP receipt in pro
       roomId: owner.room.id,
       entryId: lesson.entryId,
       expectedVersion: 2,
-      expectedSequence: 4,
+      expectedSequence: 5,
       action: "withdraw",
       requestId: crypto.randomUUID(),
       reason: "Superseded inspection checklist",

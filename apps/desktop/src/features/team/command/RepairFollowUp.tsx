@@ -8,7 +8,6 @@ import {
   ChevronRight,
   GitCompareArrows,
   History,
-  NotebookPen,
   ShieldCheck,
 } from "lucide-react";
 import {
@@ -22,6 +21,7 @@ import {
 import { teamRequest } from "../team-api";
 import { changedWords } from "../recall/reask-diff";
 import "./repair-follow-up.css";
+import { MemoryUpdate, RepairRevisions } from "./RepairRevisions";
 
 type Props = {
   roomId: string;
@@ -190,61 +190,6 @@ function Steps({ data, submit }: { data: TeamRepairDetail; submit: (fields: Fiel
   );
 }
 
-function MemoryUpdate({
-  data,
-  propose,
-}: {
-  data: TeamRepairDetail;
-  propose: (text: string, sequence: number) => void;
-}) {
-  const t = useLabels();
-  const [text, setText] = useState<string>();
-  const memory = data.memory;
-  return (
-    <div className="rf-memory">
-      <strong>
-        <Check size={16} />
-        {t("accepted")}
-      </strong>
-      {data.submittedAt ? (
-        <p role="status">{t("submitted")}</p>
-      ) : !memory ? (
-        <p>{t("locked")}</p>
-      ) : memory.pending ? (
-        <p>{t("pending")}</p>
-      ) : (
-        <details>
-          <summary>
-            <NotebookPen size={16} />
-            {t("memory")}
-          </summary>
-          <p>{t("hint")}</p>
-          <details>
-            <summary>{t("current")}</summary>
-            <p>{memory.content}</p>
-          </details>
-          <label>
-            {t("edit")}
-            <textarea
-              rows={4}
-              maxLength={4000}
-              value={text ?? memory.content}
-              onChange={(e) => setText(e.target.value)}
-            />
-          </label>
-          <button
-            className="rf-major"
-            disabled={!text?.trim() || text.trim() === memory.content}
-            onClick={() => text && propose(text, memory.sequence)}
-          >
-            {t("submit")}
-          </button>
-        </details>
-      )}
-    </div>
-  );
-}
-
 export function RepairFollowUp(p: Props) {
   const t = useLabels();
   const { t: reason } = useTranslation("team", { keyPrefix: "chatReaskReview.reasons" });
@@ -260,7 +205,7 @@ export function RepairFollowUp(p: Props) {
     networkMode: "always",
     queryFn: async ({ signal }) => {
       const value = await teamRequest<unknown>(
-        path,
+        history ? path : path + "?revisions=1",
         p.token,
         undefined,
         AbortSignal.any([signal, AbortSignal.timeout(9000)]),
@@ -284,7 +229,7 @@ export function RepairFollowUp(p: Props) {
     },
     onSettled: async () => {
       p.changed();
-      await client.invalidateQueries({ queryKey: key });
+      await client.invalidateQueries({ queryKey: p.scope });
     },
   });
   const data = read.isSuccess && read.isFetchedAfterMount ? read.data : undefined;
@@ -351,7 +296,33 @@ export function RepairFollowUp(p: Props) {
               </span>
             )}
           </div>
-          {detail.submittedAt && p.review}
+          {detail.submittedAt && last?.draft && last.opinion && p.review}
+          {detail.revisions && last?.draft && last.opinion && (
+            <RepairRevisions
+              key={
+                detail.replyId +
+                "/" +
+                detail.revisions.attempts.at(-1)?.proposal +
+                "/" +
+                detail.revisions.retry?.accessRevision
+              }
+              data={detail.revisions}
+              version={detail.version}
+              busy={change.isPending}
+              save={(revision) =>
+                change.mutate({
+                  ...revision,
+                  action: "resubmit",
+                  roomId: p.roomId,
+                  replyId: p.replyId,
+                  version: detail.version,
+                  round: last.round,
+                  draftId: last.draft!.id,
+                  opinionId: last.opinion!.id,
+                })
+              }
+            />
+          )}
           {!last?.draft && (
             <div className="rf-original">
               <strong>{t("original")}</strong>
@@ -379,7 +350,7 @@ export function RepairFollowUp(p: Props) {
           })}
           {stage === "stopped" && <p role="alert">{t("stoppedHint")}</p>}
           {change.isError && <p role="alert">{t("conflict")}</p>}
-          {!detail.historical && (
+          {!detail.historical && !detail.revisions && (
             <fieldset disabled={change.isPending} key={String(stage) + detail.memory?.sequence}>
               <Steps
                 data={detail}

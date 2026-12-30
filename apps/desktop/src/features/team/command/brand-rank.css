@@ -104,3 +104,101 @@
 .team-console .hdr-actions:has(.rank-launch) {
   flex-wrap: wrap;
 }
+
+.rank-entry .rank-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #d9f6ff;
+  background: linear-gradient(135deg, #073348cc, #0c4a6e70);
+  border: 1px solid #38bdf86b;
+  box-shadow:
+    inset 0 1px 0 #fff2,
+    0 6px 16px #0284c71f;
+  backdrop-filter: blur(14px) saturate(1.5);
+}
+.rank-entry .rank-banner.limited {
+  background: linear-gradient(135deg, #085066cf, #07598575);
+  border-color: #06b6d494;
+}
+.rank-entry .rank-banner svg {
+  flex: 0 0 auto;
+  color: #67e8f9;
+}
+@media (max-width: 640px) {
+  .rank-entry .rank-banner {
+    padding: 8px 10px;
+    font-size: 12px;
+    align-items: flex-start;
+  }
+  .rank-entry .rank-banner svg {
+    margin-top: 2px;
+  }
+}
+
+.rank-card .rank-receipt,
+.rank-receipt-id,
+.rank-card .rank-receipt button {
+  border: 1px solid #38bdf84d;
+  border-radius: 9px;
+}
+.rank-card .rank-receipt {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  color: #e6f7ff;
+  font-size: 12px;
+  background: linear-gradient(135deg, #07263acc, #041424e6);
+  box-shadow:
+    inset 0 1px #7dd3fc40,
+    0 8px 20px #02101e80;
+  backdrop-filter: blur(14px);
+}
+.rank-receipt > :is(h4, p, div) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.rank-receipt svg,
+.rank-receipt button {
+  flex: none;
+}
+.rank-receipt h4 {
+  margin: 0;
+  font-size: 13px;
+  color: #7dd3fc;
+}
+.rank-card .rank-receipt p {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  margin: 0;
+  color: #bae6fd;
+}
+.rank-receipt p svg {
+  margin-top: 2px;
+}
+.rank-receipt-id {
+  padding: 6px 8px;
+  background: #0e749030;
+}
+.rank-receipt code {
+  flex: 1 1 110px;
+  min-width: 0;
+  word-break: break-all;
+  font: 12px monospace;
+  color: #bae6fd;
+}
+.rank-card .rank-receipt button {
+  padding: 4px 9px;
+  background: #0ea5e933;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
