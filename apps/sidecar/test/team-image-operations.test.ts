@@ -562,3 +562,29 @@ it("checks connector capability and preserves another edit before and after prev
   expect(conflicted).toMatchObject({ status: "conflicted", execution: { observed: intervening } });
   expect(snapshot()).toEqual(intervening);
 });
+
+it("adopts an image request into a single test operation with an independently verified receipt", async () => {
+  const { config, fetcher, root, member, calls, snapshot } = await fixture();
+  const team = new TeamService(db.db, undefined, new TeamImageConnector(config, fetcher));
+  const ops = await team.authenticate(member.token);
+  await team.changeAccess(root, {
+    kind: "role",
+    revision: 0,
+    role: "operations",
+    memberId: ops.memberId,
+  });
+  const desk = team.operations.work;
+  const job = { kind: "image", targetId: recordId, value: replacement };
+  const item = await desk.create(ops, { job, requestId: randomUUID() });
+  expect(calls).toHaveLength(0);
+  const preview = await desk.act(ops, item.id, { action: "prepare", revision: item.revision });
+  const id = preview.operationId!;
+  expect((await team.operations.readApproval(root, id)).preview.after).toEqual(replacement);
+  await expect(team.operations.act(root, id, { action: "execute" })).rejects.toThrow();
+  expect(snapshot()).toEqual(initial);
+  await team.operations.act(root, id, { action: "approve" });
+  await team.operations.act(root, id, { action: "execute" });
+  expect((await desk.list(ops)).items[0]?.operationStatus).toEqual("completed");
+  expect(snapshot().value).toEqual(replacement);
+  expect(calls.filter((item) => item.startsWith("PUT"))).toHaveLength(1);
+});

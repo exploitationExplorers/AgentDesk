@@ -458,3 +458,45 @@ it("rejects delayed retries after a completed history entry has been evicted", a
   expect((await f.run(undefined, key)).status).toBe(409);
   expect((await f.overview()).runs).toEqual(before.runs);
 });
+
+it("links one explicitly selected archive check and keeps evidence private across restart", async () => {
+  const { host, book, owner, member, inspect, act, overview, restart } = await fixture();
+  const team = host().team;
+  const lead = await team.authenticate(owner.token);
+  const ops = await team.authenticate(member.token);
+  const job = { kind: "inspection", brief: "Check cue inventory" };
+  await team.changeAccess(lead, {
+    kind: "role",
+    revision: 0,
+    role: "operations",
+    memberId: ops.memberId,
+  });
+  const desk = team.operations.work;
+  await expect(desk.create(ops, { requestId: randomUUID(), job })).rejects.toThrow(
+    "TEAM_WORK_DENIED",
+  );
+  await team.changeAccess(lead, {
+    kind: "grant",
+    revision: 1,
+    role: "operations",
+    capability: "testImport",
+    grant: "allow",
+  });
+  const item = await desk.create(ops, { requestId: randomUUID(), job });
+  const d = { action: "prepare", revision: 1, playbookId: book.id };
+  const work = await desk.act(ops, item.id, d);
+  expect((await desk.act(ops, item.id, d)).runId).toBe(work.runId);
+  const runs = (await overview()).runs;
+  expect(runs).toHaveLength(1);
+  expect(runs[0]?.id).toBe(work.runId);
+  const step = TeamSopRun.parse(
+    await (await inspect(runs[0]!, await archive(), member.token)).json(),
+  );
+  const review = TeamSopRun.parse(await (await act(step, member.token)).json());
+  expect((await act(review, member.token)).status).toBe(403);
+  expect(TeamSopRun.parse(await (await act(review)).json()).status).toBe("completed");
+  restart();
+  const after = await host().team.operations.work.list(ops);
+  expect(after.items[0]?.runStatus).toBe("completed");
+  expect(JSON.stringify(after)).not.toContain("PRIVATE-CUE");
+});
