@@ -73,6 +73,22 @@ export function createTeamApp(
       c.header("Cache-Control", "no-store");
       return serveStatic({ path: `${options.webRoot}/index.html` })(c, next);
     };
+    // The mobile export is optional and shares the portal's origin, not its SPA fallback.
+    const mobileIndex = serveStatic({ path: `${options.webRoot}/mobile/index.html` });
+    const serveMobile: MiddlewareHandler = (c, next) => {
+      c.header("Cache-Control", "no-store");
+      return mobileIndex(c, next);
+    };
+    app.get("/mobile", serveMobile);
+    app.get("/mobile/", serveMobile);
+    app.get("/mobile/approval", serveMobile);
+    const mobileAsset = serveStatic({ root: options.webRoot });
+    app.get("/mobile/_expo/static/js/web/:bundle", (c, next) =>
+      /^[a-zA-Z0-9_-]+\.js$/.test(c.req.param("bundle")) ? mobileAsset(c, next) : next(),
+    );
+    app.get("/mobile/assets/*", (c, next) =>
+      /\.(?:png|ttf)$/.test(c.req.path) ? mobileAsset(c, next) : next(),
+    );
     app.get("/", servePortal);
     app.get("/team", servePortal);
     app.get("/team/", servePortal);

@@ -100,8 +100,9 @@ const cronTimer = setInterval(() => {
 cronTimer.unref();
 const port = Number(process.env.TEAM_PORT ?? 17895);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid TEAM_PORT");
-const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port });
-console.info(`[team] listening on 127.0.0.1:${port}`);
+const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port }, () => {
+  console.info(`[team] listening on 127.0.0.1:${port}`);
+});
 let stopping = false;
 const shutdown = () => {
   if (stopping) return;

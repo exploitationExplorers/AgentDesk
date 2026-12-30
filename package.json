@@ -16,6 +16,7 @@
     "dev:web": "pnpm --filter @agentdesk/desktop dev",
     "tauri": "pnpm --filter @agentdesk/desktop tauri",
     "build": "turbo run build",
+    "build:team:mobile": "pnpm --filter @agentdesk/desktop build:team && pnpm --filter @agentdesk/mobile build:web --output-dir ../desktop/dist-team/mobile",
     "build:cli": "pnpm --filter ./apps/cli build",
     "cli": "node apps/cli/dist/index.mjs",
     "cli:preview": "pnpm --filter ./apps/cli exec tsx scripts/preview.ts",

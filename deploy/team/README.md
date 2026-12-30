@@ -8,9 +8,18 @@
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm --filter @agentdesk/desktop build:team
+pnpm build:team:mobile
 pnpm --filter @agentdesk/sidecar build:team
+node deploy/team/verify-release.mjs apps/sidecar/dist-team --mobile
 ```
+
+团队站与手机网页版一起发布时保留 `--mobile`，它会检查 `/mobile/`、审批深链接和导出资源的访问限制。只发布团队站时可用 `pnpm --filter @agentdesk/desktop build:team` 替换第一条构建命令，并省略 `--mobile`。
+
+打包时保留 Expo 导出的图片和字体，包括 `web/mobile/assets/__node_modules/.pnpm/` 中的 `.png` 和 `.ttf` 文件。不要把开发目录的 `.pnpm` 或其他隐藏文件打进包。请在**解包后**再运行带 `--mobile` 的验收命令，脚本会访问入口脚本引用的图片和字体，验证响应内容。
+
+两种模式都会校验运营账号权限、指定连接收单、重启后回执、返修版本隔离和撤权。验收脚本仅模拟 Agent 的 HTTP 请求，WorkBuddy 客户端需另做实机验证。
+
+发布前用目标系统的 Node 运行 [独立包验收](verify-release.mjs)，参数是解包后的目录。脚本在本机回环地址启动两次候选服务，使用临时密钥和临时 SQLite，验证页面资源、登录、项目隔离、群聊、任务、知识审核、长期记忆召回与退出撤权。它不连接现有服务，也不加载宿主的业务连接器。另需在切换前备份原服务并验证数据副本兼容性。
 
 产物 `apps/sidecar/dist-team/` 包含服务、web 和运行依赖。在目标服务器放到 `/opt/agentdesk-team/`，建立专用低权限用户和数据目录。复制 [team.env.example](team.env.example)，设置真实的 `TEAM_PUBLIC_ORIGIN`、管理密钥文件、数据路径和静态网页路径。
 
