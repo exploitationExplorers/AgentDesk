@@ -131,10 +131,15 @@ export function chatRecallAccess(
       transaction((db, _, room) =>
         new MemoryReviews(room, actor, db, documents, wake).read(target, input),
       ),
-    repairs: (replyId?: string, raw?: unknown) =>
+    repairs: (replyId?: string, raw?: unknown, revisions = false) =>
       transaction(async (db, _, room) => {
         const repairs = new TeamRepairs(room, actor, db, documents, wake);
-        return repairs.access(await chatRecallReport(room, actor, db, "review"), replyId, raw);
+        return repairs.access(
+          await chatRecallReport(room, actor, db, "review"),
+          replyId,
+          raw,
+          revisions,
+        );
       }),
     read: (mode: "basic" | "reask" | "review") =>
       transaction((db, _, room) => chatRecallReport(room, actor, db, mode)),

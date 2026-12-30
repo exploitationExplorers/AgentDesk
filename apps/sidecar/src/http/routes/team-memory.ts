@@ -40,7 +40,11 @@ export function teamMemoryRoutes(service: TeamService) {
     c.json(
       await service.knowledge
         .chatRecall(c.get("actor"))
-        .repairs(z.uuid().parse(c.req.param("replyId"))),
+        .repairs(
+          z.uuid().parse(c.req.param("replyId")),
+          undefined,
+          c.req.query("revisions") === "1",
+        ),
     ),
   );
   app.post("/memory/repairs/:replyId", async (c) =>

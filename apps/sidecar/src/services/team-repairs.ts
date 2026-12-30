@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
+import { readRepairRevisions, proposeRepair } from "./team-repair-proposals";
 import {
   AppError,
   ErrorCode,
@@ -74,7 +75,7 @@ export class TeamRepairs {
       throw new AppError(ErrorCode.Forbidden, "TEAM_ACCESS_DENIED");
     this.changes = new ExperienceChanges(room, db, documents, wake);
   }
-  async access(report: TeamChatRecallReport, replyId?: string, raw?: unknown) {
+  async access(report: TeamChatRecallReport, replyId?: string, raw?: unknown, revisions = false) {
     const room = this.room;
     const rows = sources(report);
     if (!replyId)
@@ -101,10 +102,10 @@ export class TeamRepairs {
         this.wake(room.id);
       }
     }
-    return this.detail(source);
+    return this.detail(source, revisions);
   }
 
-  private async detail(source: Source) {
+  private async detail(source: Source, revisions = false) {
     const room = this.room;
     const { receipt, historical } = source;
     if (receipt.decision.outcome !== "unresolved") conflict();
@@ -146,6 +147,10 @@ export class TeamRepairs {
       canReview: !historical && last?.status === "drafted" && online(room, last.reviewer.id),
       memory,
       submittedAt,
+      revisions:
+        revisions && submittedAt && last?.verdict === "pass"
+          ? await readRepairRevisions(room, this.actor, this.changes, receipt, historical)
+          : undefined,
     });
   }
 
@@ -181,7 +186,7 @@ export class TeamRepairs {
   private async transition(source: Source, input: TeamRepairAction) {
     const room = this.room;
     const { replyId, round } = input;
-    const detail = await this.detail(source);
+    const detail = await this.detail(source, input.action === "resubmit");
     const rounds = ((room.repairs ??= {})[replyId] ??= []);
     const existing = rounds[round - 1];
     if (input.action === "start") {
@@ -209,31 +214,8 @@ export class TeamRepairs {
       return true;
     }
     if (!current.opinion || current.opinion.id !== input.opinionId) conflict();
-    if (input.action === "propose") {
-      const digest = createHash("sha256").update(JSON.stringify(input)).digest("hex");
-      if (existing.proposalDigest === digest) return false;
-      if (
-        !existing.acceptedAt ||
-        !detail.memory ||
-        detail.memory.pending ||
-        input.expectedSequence !== detail.memory.sequence
-      )
-        conflict();
-      await this.changes.access(this.actor, {
-        action: "propose",
-        roomId: room.id,
-        entryId: source.receipt.entryId,
-        expectedVersion: input.version,
-        expectedSequence: input.expectedSequence,
-        requestId: randomUUID(),
-        reason: "SOP repair",
-        content: input.content,
-      });
-      existing.submittedAt = nowIso();
-      existing.proposalSequence = input.expectedSequence + 1;
-      existing.proposalDigest = digest;
-      return true;
-    }
+    if (input.action === "propose" || input.action === "resubmit")
+      return proposeRepair(room, this.actor, this.changes, source.receipt, existing, detail, input);
     if (existing.decidedAt) {
       if (input.action === "accept" ? existing.acceptedAt : existing.returned === input.reason)
         return false;
