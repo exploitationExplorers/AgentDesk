@@ -31,6 +31,8 @@ export const TeamOrderConnectorSummary = z.object({
   orderField: z.string().trim().min(1).max(80),
   writable: z.boolean(),
   brandRank: z.boolean().optional(),
+  rankTrial: z.literal(true).optional(),
+  nativeRank: z.literal(true).optional(),
   supportsConditionalWrite: z.boolean().optional(),
   restoreOrder: z.boolean(),
   // Optional hint describing whether the upstream endpoint submits additional fields.
@@ -38,7 +40,15 @@ export const TeamOrderConnectorSummary = z.object({
 });
 export type TeamOrderConnectorSummary = z.infer<typeof TeamOrderConnectorSummary>;
 
+export const TeamOrderReceiptCheck = z.strictObject({
+  receiptId: z.string().regex(/^[0-9a-f]{64}$/),
+  observedValue: z.int(),
+  restoration: z.boolean(),
+});
+export type TeamOrderReceiptCheck = z.infer<typeof TeamOrderReceiptCheck>;
+
 export const TeamOrderReadbackSummary = z.object({
+  evidenceSource: z.enum(["catalogReadback", "nativeReceipt"]).optional(),
   receiptId: z.string().min(1).max(128).optional(),
   observedPosition: z.number().int().positive(),
   expectedPosition: z.number().int().positive(),

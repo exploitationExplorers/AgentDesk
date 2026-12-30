@@ -17,6 +17,13 @@ export const TeamRepairAction = z.discriminatedUnion("action", [
   decision.extend({ action: z.literal("accept") }),
   decision.extend({ action: z.literal("return"), reason: TeamChatReviewReason }),
   decision.extend({
+    action: z.literal("resubmit"),
+    previousProposal: version,
+    accessRevision: z.int().nonnegative(),
+    expectedSequence: version,
+    content: z.string().trim().min(1).max(4000),
+  }),
+  decision.extend({
     action: z.literal("propose"),
     expectedSequence: z.int().nonnegative(),
     content: z.string().trim().min(1).max(4000),
@@ -54,6 +61,33 @@ const summary = z.strictObject({
   historical: z.boolean(),
 });
 export const TeamRepairHistory = z.strictObject({ roomId: id, items: z.array(summary) });
+export const TeamRepairRevisions = z.strictObject({
+  attempts: z
+    .array(
+      z.strictObject({
+        proposal: version,
+        events: z
+          .array(
+            z.strictObject({
+              action: z.enum(["propose", "review", "reject", "approve"]),
+              at: z.iso.datetime(),
+              reason: z.string().optional(),
+            }),
+          )
+          .min(1),
+      }),
+    )
+    .min(1),
+  retry: z
+    .strictObject({
+      previousProposal: version,
+      accessRevision: z.int().nonnegative(),
+      expectedSequence: version,
+      base: z.string().min(1),
+    })
+    .optional(),
+});
+export type TeamRepairRevisions = z.infer<typeof TeamRepairRevisions>;
 export const TeamRepairDetail = summary.extend({
   roomId: id,
   question: z.string(),
@@ -63,6 +97,7 @@ export const TeamRepairDetail = summary.extend({
   reviewers: peer.array(),
   canStart: z.boolean(),
   canReview: z.boolean(),
+  revisions: TeamRepairRevisions.optional(),
   submittedAt: z.iso.datetime().optional(),
   memory: z
     .strictObject({ sequence: z.int().nonnegative(), content: z.string(), pending: z.boolean() })
